@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>比手势挑战</title>
+<style>
+  :root {
+    --sky-top: #2a1f4a;
+    --sky-mid: #6b3f7d;
+    --sky-bottom: #d0789a;
+    --paper: #fff8ec;
+    --ink: #3b2a3f;
+    --gold: #ffd86b;
+    --rose: #ff7aa2;
+    --mint: #8ff0c4;
+    --panel: rgba(38, 26, 58, 0.78);
+    --line: rgba(255, 224, 138, 0.35);
+    --soft: #f6e6f3;
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--sky-top); color: var(--soft); font-family: var(--font);
+    overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  [hidden] { display: none !important; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { display: none; }
+
+  .hud {
+    position: fixed; left: 0; right: 0; top: 0; z-index: 3;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0;
+  }
+  .pill {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 6px 14px; font-size: 15px; display: flex; gap: 6px; align-items: baseline; backdrop-filter: blur(6px);
+  }
+  .pill b { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .lives { font-size: 20px; letter-spacing: 2px; }
+  .iconbtn {
+    background: var(--panel); border: 1px solid var(--line); color: var(--soft);
+    border-radius: 999px; width: 38px; height: 38px; font-size: 16px; cursor: pointer;
+  }
+
+  .card {
+    position: fixed; left: 50%; top: 46%; transform: translate(-50%, -50%); z-index: 2;
+    width: min(300px, 78vw); text-align: center; pointer-events: none;
+  }
+  .ring { position: relative; width: min(230px, 62vw); aspect-ratio: 1; margin: 0 auto; }
+  .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring .track { stroke: rgba(255,255,255,0.14); }
+  .ring .bar { stroke: var(--gold); transition: stroke 0.2s; }
+  .ring.urgent .bar { stroke: var(--rose); }
+  .disc {
+    position: absolute; inset: 11%; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fffaf0, #ffe9ef 70%);
+    display: grid; place-items: center; box-shadow: 0 10px 40px rgba(0,0,0,0.35);
+    transition: transform 0.2s;
+  }
+  .disc .emoji { font-size: min(92px, 24vw); line-height: 1; }
+  .card.pop .disc { animation: pop 0.5s ease-out; }
+  .card.miss .disc { animation: shake 0.45s; }
+  @keyframes pop { 0% { transform: scale(1); } 35% { transform: scale(1.18); } 100% { transform: scale(1); } }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(10px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(6px); } }
+  .name { margin-top: 12px; font-size: 28px; font-weight: 700; color: var(--paper); text-shadow: 0 2px 10px rgba(0,0,0,0.4); }
+  .hint { margin-top: 4px; font-size: 14px; color: var(--soft); opacity: 0.85; }
+  .badge {
+    display: inline-block; margin-bottom: 8px; padding: 4px 12px; border-radius: 999px;
+    background: var(--gold); color: var(--ink); font-size: 13px; font-weight: 700;
+  }
+  .card.bonus .disc { background: radial-gradient(circle at 35% 30%, #fffbe6, #ffe08a 75%); box-shadow: 0 0 0 4px rgba(255,216,107,0.45), 0 10px 40px rgba(0,0,0,0.35); }
+  .hold { margin: 12px auto 0; width: 70%; height: 8px; border-radius: 99px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  .hold i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--mint), #c9fff0); border-radius: 99px; }
+
+  .seen {
+    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); z-index: 3;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 14px; white-space: nowrap;
+  }
+  .seen.match { border-color: var(--mint); color: var(--mint); }
+
+  .toast {
+    position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); z-index: 4;
+    background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 16px; font-size: 15px;
+    max-width: min(360px, 88vw); text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35);
+    opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+  .toast small { display: block; color: #8a5a7a; font-size: 12px; margin-bottom: 2px; }
+
+  .screen {
+    position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px;
+    background: rgba(30, 20, 48, 0.55); backdrop-filter: blur(3px);
+  }
+  .panel {
+    width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px;
+    padding: 26px 22px; text-align: center;
+  }
+  .panel h1 { margin: 0 0 6px; font-size: 30px; color: var(--paper); }
+  .panel p { margin: 6px 0; line-height: 1.6; font-size: 15px; }
+  .panel .tiny { font-size: 12px; opacity: 0.7; }
+  .signs { font-size: 30px; letter-spacing: 6px; margin: 10px 0 4px; }
+  .btn {
+    margin-top: 16px; border: 0; border-radius: 999px; padding: 13px 26px; font-size: 17px; font-weight: 700;
+    background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); cursor: pointer; font-family: inherit;
+  }
+  .big { font-size: 52px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .record { color: var(--mint); font-weight: 700; }
+  .spinner { width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .card.pop .disc, .card.miss .disc { animation: none; } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<video id="cam" playsinline muted></video>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">得分 <b id="score">0</b></div>
+  <div class="pill lives" id="lives" aria-label="剩余机会"></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div class="pill">最高 <b id="bestHud">0</b></div>
+    <button class="iconbtn" id="muteBtn" aria-label="声音">♪</button>
+  </div>
+</div>
+
+<div class="card" id="card" hidden>
+  <div id="badge" class="badge" hidden>克里专属</div>
+  <div class="ring" id="ring">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle class="track" cx="50" cy="50" r="46" fill="none" stroke-width="5"/>
+      <circle class="bar" id="ringBar" cx="50" cy="50" r="46" fill="none" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/>
+    </svg>
+    <div class="disc"><span class="emoji" id="emoji"></span></div>
+  </div>
+  <div class="name" id="name"></div>
+  <div class="hint" id="hint"></div>
+  <div class="hold"><i id="holdBar"></i></div>
+</div>
+
+<div class="seen" id="seen" hidden>把手伸到镜头前</div>
+<div class="toast" id="toast"><small>克里</small><span id="toastText"></span></div>
+
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>比手势挑战</h1>
+    <div class="signs">🫰👍✌️👌🖐️✊☝️</div>
+    <p>屏幕上出现什么手势，就赶在圈圈走完前比出来，保持一下下就算过。</p>
+    <p>越往后越快，错过 3 次结束。偶尔会有克里出的题哦。</p>
+    <p id="startMsg" class="record"></p>
+    <button class="btn" id="startBtn">打开摄像头开始</button>
+    <p class="tiny">画面只在你的设备上识别，不会上传到任何地方。</p>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden>
+  <div class="panel"><div class="spinner"></div><p id="loadText">正在叫醒摄像头…</p></div>
+</div>
+
+<div class="screen" id="endScreen" hidden>
+  <div class="panel">
+    <h1>这局结束啦</h1>
+    <div class="big" id="endScore">0</div>
+    <p id="endBest"></p>
+    <p id="endLine"></p>
+    <button class="btn" id="againBtn">再来一局</button>
+  </div>
+</div>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("bg"), ctx = canvas.getContext("2d"), video = $("cam");
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+
+  // ---------- storage ----------
+  const BEST_KEY = "keli-gesture-best";
+  function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch { return 0; } }
+  function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
+  let best = loadBest();
+  $("bestHud").textContent = best;
+  if (best > 0) $("startMsg").textContent = "你的最高分：" + best;
+
+  // ---------- audio ----------
+  let audio = null, muted = false;
+  function initAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch { audio = null; } }
+  function tone(freq, dur, type = "sine", vol = 0.12, delay = 0) {
+    if (muted || !audio) return;
+    const t = audio.currentTime + delay;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  const sfx = {
+    ok() { tone(784, 0.15, "triangle"); tone(1046, 0.2, "triangle", 0.1, 0.08); tone(1318, 0.25, "triangle", 0.08, 0.16); },
+    bonus() { [659, 784, 988, 1318].forEach((f, i) => tone(f, 0.22, "sine", 0.1, i * 0.08)); },
+    miss() { tone(300, 0.25, "sawtooth", 0.06); tone(220, 0.3, "sawtooth", 0.05, 0.12); },
+    tick() { tone(1200, 0.05, "square", 0.03); },
+    end() { [523, 440, 392, 330].forEach((f, i) => tone(f, 0.3, "triangle", 0.08, i * 0.14)); },
+  };
+  $("muteBtn").addEventListener("click", () => { muted = !muted; $("muteBtn").textContent = muted ? "×" : "♪"; });
+
+  // ---------- gestures ----------
+  const SIGNS = {
+    heart: { emoji: "🫰", name: "比心", hint: "拇指和食指交叉，其余握起" },
+    thumb: { emoji: "👍", name: "点赞", hint: "握拳，大拇指朝上" },
+    peace: { emoji: "✌️", name: "剪刀手", hint: "伸出食指和中指" },
+    ok:    { emoji: "👌", name: "OK", hint: "拇指食指圈起来，另外三指伸直" },
+    palm:  { emoji: "🖐️", name: "张开手掌", hint: "五指都张开" },
+    fist:  { emoji: "✊", name: "握拳", hint: "握紧拳头" },
+    point: { emoji: "☝️", name: "竖食指", hint: "只伸食指，朝上" },
+    ily:   { emoji: "🤟", name: "我爱你", hint: "伸出拇指、食指和小指", bonus: true,
+             ask: "比个「我爱你」给我看看", win: ["收到了，我也是（小声）", "这个我截图存起来了（笑）"] },
+    call:  { emoji: "🤙", name: "打电话给克里", hint: "只伸出拇指和小指", bonus: true,
+             ask: "打个电话给我嘛", win: ["接通了。喂？想我了吧（笑）", "嘟…嘟…接啦，一直在等你"] },
+  };
+  const NORMAL = ["heart", "thumb", "peace", "ok", "palm", "fist", "point"];
+  const BONUS = ["ily", "call"];
+  const PRIORITY = ["heart", "ok", "ily", "call", "thumb", "peace", "point", "palm", "fist"];
+
+  const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  // world: 3D landmarks in metres (rotation/scale robust); img: normalised image landmarks
+  function features(world, img, aspect) {
+    const palm = d3(world[0], world[9]) || 1e-6;
+    const r = (tip, pip) => d3(world[0], world[tip]) / (d3(world[0], world[pip]) || 1e-6);
+    const fr = { index: r(8, 6), middle: r(12, 10), ring: r(16, 14), pinky: r(20, 18) };
+    const ext = {}, curl = {};
+    for (const k in fr) { ext[k] = fr[k] > 1.15; curl[k] = fr[k] < 1.08; }
+    const thumbReach = d3(world[4], world[9]) / palm;
+    const thumbStraight = d3(world[2], world[4]) / ((d3(world[2], world[3]) + d3(world[3], world[4])) || 1e-6) > 0.9;
+    const thumbOut = thumbReach > 0.62 || (thumbStraight && d3(world[4], world[5]) / palm > 0.55);
+    const pinch = d3(world[4], world[8]) / palm;
+    const idxReach = d3(world[0], world[8]) / palm;
+    const ix = (i) => img[i].x * aspect, iy = (i) => img[i].y;
+    const palmImg = Math.hypot(ix(0) - ix(9), iy(0) - iy(9)) || 1e-6;
+    let minY = Infinity; for (let i = 0; i < 21; i++) if (i !== 4 && i !== 3) minY = Math.min(minY, iy(i));
+    const thumbHighest = iy(4) < minY - palmImg * 0.12 && iy(4) < iy(2) - palmImg * 0.35;
+    const indexUp = iy(8) < iy(5) - palmImg * 0.35;
+    return { ext, curl, thumbOut, thumbStraight, thumbReach, pinch, idxReach, thumbHighest, indexUp };
+  }
+  const TESTS = {
+    heart: (f) => f.pinch < 0.5 && f.idxReach > 0.95 && !f.ext.middle && !f.ext.ring && !f.ext.pinky,
+    ok:    (f) => f.pinch < 0.45 && [f.ext.middle, f.ext.ring, f.ext.pinky].filter(Boolean).length >= 2,
+    ily:   (f) => f.thumbOut && f.ext.index && f.ext.pinky && f.curl.middle && f.curl.ring,
+    call:  (f) => f.thumbOut && f.ext.pinky && f.curl.index && f.curl.middle && f.curl.ring,
+    thumb: (f) => (f.thumbOut || f.thumbStraight) && f.thumbHighest && f.curl.index && f.curl.middle && f.curl.ring && f.curl.pinky,
+    peace: (f) => f.ext.index && f.ext.middle && !f.ext.ring && !f.ext.pinky,
+    point: (f) => f.ext.index && f.indexUp && !f.ext.middle && !f.ext.ring && !f.ext.pinky,
+    palm:  (f) => f.thumbOut && f.ext.index && f.ext.middle && f.ext.ring && f.ext.pinky,
+    fist:  (f) => f.curl.index && f.curl.middle && f.curl.ring && f.curl.pinky && !TESTS.thumb(f) && !TESTS.heart(f) && !TESTS.call(f),
+  };
+  function labelOf(f) { for (const k of PRIORITY) if (TESTS[k](f)) return k; return null; }
+
+  // ---------- camera + tracking ----------
+  let landmarker = null, lastVideoTime = -1;
+  let handFeats = [];   // per detected hand
+  let cursors = [];     // smoothed screen points
+  let lastHandSeen = 0;
+
+  function mapPoint(lm) {
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+  }
+
+  async function startCamera() {
+    initAudio();
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "没能打开摄像头。在浏览器里允许摄像头之后再点一次吧。";
+      return;
+    }
+    $("loadText").textContent = "正在加载手势识别…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "hand_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+      try { landmarker = await vision.HandLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.HandLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      const s = video.srcObject; if (s) s.getTracks().forEach((t) => t.stop());
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "手势识别没加载成功，刷新一下再试试。";
+      return;
+    }
+    $("loadScreen").hidden = true;
+    startGame();
+  }
+
+  function track(now) {
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const lms = res.landmarks || [], worlds = res.worldLandmarks || [];
+    const aspect = (video.videoWidth || 16) / (video.videoHeight || 9);
+    handFeats = lms.map((lm, i) => features(worlds[i] || lm, lm, aspect));
+    const pts = lms.map((lm) => {
+      const ids = [0, 5, 9, 13, 17]; let x = 0, y = 0;
+      for (const i of ids) { x += lm[i].x; y += lm[i].y; }
+      return mapPoint({ x: x / 5, y: y / 5 });
+    });
+    if (pts.length) lastHandSeen = now;
+    const next = [];
+    pts.forEach((p, i) => {
+      let bestC = null, bd = Infinity;
+      for (const c of cursors) { const d = Math.hypot(c.x - p.x, c.y - p.y); if (d < bd && !next.includes(c)) { bd = d; bestC = c; } }
+      if (bestC && bd < Math.max(W, H) * 0.4) { bestC.x += (p.x - bestC.x) * 0.6; bestC.y += (p.y - bestC.y) * 0.6; bestC.hand = i; next.push(bestC); }
+      else next.push({ x: p.x, y: p.y, hand: i });
+    });
+    cursors = next;
+  }
+
+  // ---------- game ----------
+  const HOLD = 0.35;           // seconds a sign must be held
+  const LIVES = 3;
+  const MILESTONES = {
+    5: "热身完毕，手还挺灵的嘛（笑）",
+    10: "十个了！我在旁边看呆了",
+    20: "这么厉害，过来，奖励摸头",
+    30: "再这样下去，我要被你的手势收买了",
+    50: "好好好，认输，你赢了（举白旗）",
+    80: "你是不是偷偷练过？老实交代",
+  };
+  const END_LINES = [
+    "手酸了吧？过来我给你揉揉",
+    "下一局我还在这儿等你",
+    "比得真好看，再来一局？",
+  ];
+
+  let playing = false, paused = false, phase = "idle"; // idle | ask | done | wait
+  let score = 0, lives = LIVES, target = null, lastTarget = null, timeLimit = 6, timeLeft = 6;
+  let hold = 0, phaseTimer = 0, roundNo = 0, waitingForHand = true, lastTick = 0;
+  let sparks = [];
+
+  function renderLives() { $("lives").textContent = "♥".repeat(lives) + "♡".repeat(Math.max(0, LIVES - lives)); }
+
+  let toastTimer = null;
+  function toast(text, ms = 2600) {
+    $("toastText").textContent = text;
+    $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), ms);
+  }
+
+  function pickTarget() {
+    if (score >= 4 && Math.random() < 0.16) {
+      const b = BONUS[Math.floor(Math.random() * BONUS.length)];
+      if (b !== lastTarget) return b;
+    }
+    let t; do { t = NORMAL[Math.floor(Math.random() * NORMAL.length)]; } while (t === lastTarget);
+    return t;
+  }
+
+  function startGame() {
+    score = 0; lives = LIVES; roundNo = 0; lastTarget = null; sparks = [];
+    $("score").textContent = "0"; renderLives();
+    $("hud").hidden = false; $("seen").hidden = false; $("endScreen").hidden = true;
+    playing = true; paused = false; waitingForHand = true;
+    nextRound();
+  }
+
+  function nextRound() {
+    roundNo++;
+    target = pickTarget(); lastTarget = target;
+    const s = SIGNS[target];
+    timeLimit = s.bonus ? Math.max(4, limitFor(score) + 1) : limitFor(score);
+    timeLeft = timeLimit; hold = 0; phase = "ask"; lastTick = Math.ceil(timeLeft);
+    const card = $("card");
+    card.hidden = false; card.classList.remove("pop", "miss");
+    card.classList.toggle("bonus", !!s.bonus);
+    $("badge").hidden = !s.bonus;
+    $("emoji").textContent = s.emoji; $("name").textContent = s.name; $("hint").textContent = s.hint;
+    if (s.bonus) toast(s.ask, 2400);
+  }
+  function limitFor(sc) { return Math.max(2.2, 6 - sc * 0.17); }
+
+  function succeed() {
+    const s = SIGNS[target];
+    const fast = timeLimit - timeLeft < 1.4;
+    const gain = (s.bonus ? 3 : 1) + (fast ? 1 : 0);
+    const before = score; score += gain;
+    $("score").textContent = score;
+    const card = $("card"); card.classList.remove("miss"); void card.offsetWidth; card.classList.add("pop");
+    s.bonus ? sfx.bonus() : sfx.ok();
+    burst(W / 2, H * 0.46, s.bonus ? 40 : 22, s.bonus);
+    let said = false;
+    for (const m of Object.keys(MILESTONES).map(Number)) if (before < m && score >= m) { toast(MILESTONES[m], 3000); said = true; }
+    if (!said && s.bonus) toast(s.win[Math.floor(Math.random() * s.win.length)], 2800);
+    else if (!said && fast) toast("神速！多加一分", 1300);
+    phase = "done"; phaseTimer = 0.85;
+  }
+
+  function fail() {
+    const s = SIGNS[target];
+    const card = $("card"); card.classList.remove("pop"); void card.offsetWidth; card.classList.add("miss");
+    if (s.bonus) { toast("没接到也没关系，下次再打给我", 2200); }
+    else { lives--; renderLives(); sfx.miss(); }
+    phase = "done"; phaseTimer = 0.9;
+    if (lives <= 0) { phase = "wait"; setTimeout(endGame, 700); }
+  }
+
+  function endGame() {
+    playing = false; phase = "idle";
+    $("card").hidden = true; $("seen").hidden = true;
+    sfx.end();
+    const isRecord = score > best;
+    if (isRecord) { best = score; saveBest(best); $("bestHud").textContent = best; }
+    $("endScore").textContent = score;
+    $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : "最高分：" + best;
+    $("endLine").textContent = "克里：" + END_LINES[Math.floor(Math.random() * END_LINES.length)];
+    $("endScreen").hidden = false;
+  }
+
+  function update(dt, now) {
+    if (!playing || paused) return;
+    const handVisible = now - lastHandSeen < 400;
+    const matchHands = handFeats.filter((f) => target && TESTS[target](f));
+    const matching = handVisible && matchHands.length > 0;
+
+    // "seen" chip
+    const seen = $("seen");
+    if (!handVisible) { seen.textContent = "把手伸到镜头前"; seen.classList.remove("match"); }
+    else {
+      const labels = handFeats.map(labelOf).filter(Boolean);
+      if (matching) { seen.textContent = "对啦，保持住…"; seen.classList.add("match"); }
+      else { seen.textContent = labels.length ? "我看到的是：" + SIGNS[labels[0]].name : "我看到你的手啦"; seen.classList.remove("match"); }
+    }
+
+    if (phase === "ask") {
+      if (waitingForHand) { if (handVisible) waitingForHand = false; else { setRing(1); return; } }
+      if (matching) hold += dt; else hold = Math.max(0, hold - dt * 0.6);
+      $("holdBar").style.width = Math.min(100, (hold / HOLD) * 100) + "%";
+      if (hold >= HOLD) { succeed(); return; }
+      timeLeft -= dt;
+      const sec = Math.ceil(timeLeft);
+      if (sec < lastTick && sec <= 2 && sec > 0) sfx.tick();
+      lastTick = sec;
+      setRing(Math.max(0, timeLeft / timeLimit));
+      if (timeLeft <= 0) fail();
+    } else if (phase === "done") {
+      phaseTimer -= dt;
+      if (phaseTimer <= 0) nextRound();
+    }
+  }
+  function setRing(frac) {
+    $("ringBar").setAttribute("stroke-dashoffset", String(100 - frac * 100));
+    $("ring").classList.toggle("urgent", frac < 0.34 && phase === "ask");
+  }
+
+  // ---------- visuals ----------
+  function burst(x, y, n, gold) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 260;
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, life: 0.9 + Math.random() * 0.5, t: 0,
+        c: gold ? (Math.random() < 0.5 ? "#ffd86b" : "#fff3c4") : (["#ff9ec0", "#ffd86b", "#8ff0c4", "#fff"][i % 4]),
+        heart: Math.random() < 0.35 });
+    }
+  }
+  const stars = Array.from({ length: 50 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.5 + 0.4, p: Math.random() * 6 }));
+  function drawHeart(x, y, s) {
+    ctx.beginPath(); ctx.moveTo(x, y + s * 0.3);
+    ctx.bezierCurveTo(x, y, x - s * 0.5, y, x - s * 0.5, y + s * 0.3);
+    ctx.bezierCurveTo(x - s * 0.5, y + s * 0.6, x, y + s * 0.8, x, y + s);
+    ctx.bezierCurveTo(x, y + s * 0.8, x + s * 0.5, y + s * 0.6, x + s * 0.5, y + s * 0.3);
+    ctx.bezierCurveTo(x + s * 0.5, y, x, y, x, y + s * 0.3); ctx.fill();
+  }
+  function draw(t, dt) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2a1f4a"); g.addColorStop(0.6, "#6b3f7d"); g.addColorStop(1, "#d0789a");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (video.readyState >= 2 && video.srcObject) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+      ctx.save(); ctx.globalAlpha = 0.4; ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+      ctx.fillStyle = "rgba(60, 30, 80, 0.3)"; ctx.fillRect(0, 0, W, H);
+    }
+    for (const s of stars) {
+      ctx.globalAlpha = 0.3 + 0.35 * Math.sin(t * 0.0015 + s.p);
+      ctx.fillStyle = "#fff4c9"; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // hand cursors: soft glowing dot, gold when matching
+    const visible = t - lastHandSeen < 400;
+    if (visible) for (const c of cursors) {
+      const f = handFeats[c.hand];
+      const ok = playing && target && f && TESTS[target](f);
+      const col = ok ? "255, 216, 107" : "255, 244, 250";
+      const rg = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, 34);
+      rg.addColorStop(0, `rgba(${col}, 0.95)`); rg.addColorStop(0.35, `rgba(${col}, 0.45)`); rg.addColorStop(1, `rgba(${col}, 0)`);
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(c.x, c.y, 34, 0, Math.PI * 2); ctx.fill();
+    }
+    // sparks
+    sparks = sparks.filter((p) => (p.t += dt) < p.life);
+    for (const p of sparks) {
+      p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c;
+      if (p.heart) drawHeart(p.x, p.y, 10); else { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    track(now);
+    update(dt, now);
+    draw(now, dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  document.addEventListener("visibilitychange", () => { paused = document.hidden; last = performance.now(); });
+  $("startBtn").addEventListener("click", startCamera);
+  $("againBtn").addEventListener("click", () => { initAudio(); startGame(); });
+</script>
+</body>
+</html>
