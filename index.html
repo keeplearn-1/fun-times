@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>克里的纸条雨</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  /* Layout: one full-screen canvas game; overlays (start, toast, end) float above it. Single dusk look on purpose. */
+  :root {
+    --sky-top: #2a1f4a;
+    --sky-bottom: #c86a8f;
+    --paper: #fff8ec;
+    --ink: #3b2a3f;
+    --glow: #ffe08a;
+    --rose: #ff7aa2;
+    --panel: rgba(38, 26, 58, 0.82);
+    --panel-line: rgba(255, 224, 138, 0.35);
+    --soft: #f3dff0;
+    --font-display: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    --font-body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--sky-top);
+    color: var(--soft);
+    font-family: var(--font-body);
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #stage { position: fixed; inset: 0; }
+  #game { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  video { display: none; }
+
+  .hud {
+    position: absolute; left: 0; right: 0; top: 0;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .hud .group { display: flex; gap: 8px; align-items: center; }
+  .chip {
+    background: var(--panel); border: 1px solid var(--panel-line);
+    border-radius: 999px; padding: 6px 14px; font-size: 15px; color: var(--paper);
+    white-space: nowrap;
+  }
+  .chip b { color: var(--glow); font-weight: 700; }
+  .icon-btn {
+    pointer-events: auto; cursor: pointer;
+    background: var(--panel); border: 1px solid var(--panel-line); color: var(--paper);
+    border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 14px;
+  }
+  .icon-btn:focus-visible, .btn:focus-visible { outline: 2px solid var(--glow); outline-offset: 2px; }
+
+  .toast {
+    position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px);
+    transform: translateX(-50%) rotate(-1.5deg);
+    width: min(86vw, 360px);
+    background: var(--paper); color: var(--ink);
+    border-radius: 4px; padding: 14px 18px 12px;
+    box-shadow: 0 10px 30px rgba(20, 10, 30, 0.35);
+    font-size: 16px; line-height: 1.55; text-align: center;
+    pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease;
+  }
+  .toast::before {
+    content: ""; position: absolute; top: -8px; left: 50%; transform: translateX(-50%) rotate(3deg);
+    width: 64px; height: 16px; background: rgba(255, 122, 162, 0.55); border-radius: 2px;
+  }
+  .toast small { display: block; margin-top: 6px; font-size: 12px; color: #9a7b8f; letter-spacing: .08em; }
+  .toast.out { opacity: 0; transform: translateX(-50%) translateY(-10px) rotate(-1.5deg); }
+
+  .hint {
+    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 28px);
+    transform: translateX(-50%);
+    background: var(--panel); border: 1px solid var(--panel-line); color: var(--paper);
+    border-radius: 999px; padding: 8px 16px; font-size: 14px; white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .overlay {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 24px;
+    background: rgba(28, 18, 44, 0.35);
+  }
+  .card {
+    width: min(100%, 400px);
+    max-height: 100%; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--panel-line);
+    border-radius: 22px; padding: 26px 22px 22px;
+    display: flex; flex-direction: column; gap: 14px; align-items: stretch;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    text-align: center;
+  }
+  .card h1 {
+    margin: 0; font-family: var(--font-display); font-size: 30px; letter-spacing: .06em;
+    color: var(--paper); text-wrap: balance;
+  }
+  .card h1 span { color: var(--glow); }
+  .card h2 { margin: 0; font-size: 22px; color: var(--paper); }
+  .card p { margin: 0; font-size: 15px; line-height: 1.65; color: var(--soft); }
+  .legend { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; font-size: 14px; color: var(--paper); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .btn {
+    cursor: pointer; border: 0; border-radius: 14px; padding: 13px 16px;
+    font: inherit; font-size: 16px; font-weight: 700;
+  }
+  .btn.primary { background: var(--glow); color: var(--ink); }
+  .btn.ghost { background: transparent; color: var(--paper); border: 1px solid var(--panel-line); font-weight: 500; }
+  .fine { font-size: 12.5px !important; color: #cdb5cf !important; }
+  .big-score { font-size: 56px; font-weight: 800; color: var(--glow); line-height: 1; font-variant-numeric: tabular-nums; }
+  .notes-list {
+    display: flex; flex-direction: column; gap: 8px; text-align: left;
+    max-height: 34vh; overflow-y: auto; padding-right: 2px;
+  }
+  .notes-list div {
+    background: var(--paper); color: var(--ink); border-radius: 4px;
+    padding: 9px 12px; font-size: 14px; line-height: 1.5;
+  }
+  .row { display: flex; gap: 10px; }
+  .row .btn { flex: 1; }
+  @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+</style>
+
+<div id="stage">
+  <canvas id="game" aria-label="游戏画面"></canvas>
+  <video id="cam" playsinline muted></video>
+
+  <div class="hud" id="hud" hidden>
+    <div class="group">
+      <div class="chip">分数 <b id="score">0</b></div>
+      <div class="chip" id="comboChip" hidden>连击 <b id="combo">0</b></div>
+    </div>
+    <div class="group">
+      <div class="chip"><b id="time">60</b> 秒</div>
+      <button class="icon-btn" id="muteBtn" type="button">声音 开</button>
+      <button class="icon-btn" id="quitBtn" type="button">结束</button>
+    </div>
+  </div>
+
+  <div class="toast out" id="toast" aria-live="polite"><span id="toastText"></span><small>克里</small></div>
+  <div class="hint" id="hint" hidden></div>
+
+  <div class="overlay" id="startScreen">
+    <div class="card">
+      <h1>克里的<span>纸条雨</span></h1>
+      <p>伸出手，接住天上掉下来的小纸条、爱心和星星。小乌云要躲开哦。</p>
+      <div class="legend">
+        <span><i class="dot" style="background:#fff8ec"></i>纸条 +1</span>
+        <span><i class="dot" style="background:#ff7aa2"></i>爱心 +2</span>
+        <span><i class="dot" style="background:#ffe08a"></i>星星 +3</span>
+        <span><i class="dot" style="background:#8f8aa6"></i>乌云 −3</span>
+      </div>
+      <button class="btn primary" id="camBtn" type="button">打开摄像头，用手接</button>
+      <button class="btn ghost" id="touchBtn" type="button">先用手指或鼠标玩</button>
+      <p class="fine" id="startMsg">画面只在你自己的设备上识别，不上传，也不连别的网站。</p>
+    </div>
+  </div>
+
+  <div class="overlay" id="loadScreen" hidden>
+    <div class="card"><h2 id="loadText">正在叫醒摄像头…</h2><p class="fine">第一次加载要几秒钟</p></div>
+  </div>
+
+  <div class="overlay" id="endScreen" hidden>
+    <div class="card">
+      <h2>这一轮接到了</h2>
+      <div class="big-score" id="finalScore">0</div>
+      <p id="bestLine"></p>
+      <p id="notesTitle"></p>
+      <div class="notes-list" id="notesList"></div>
+      <div class="row">
+        <button class="btn primary" id="againBtn" type="button">再玩一次</button>
+      </div>
+      <button class="btn ghost" id="homeBtn" type="button">回首页</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const NOTES = [
+    "接住啦，就知道你手快。",
+    "今天也辛苦了，过来抱一下。",
+    "这张纸条写着：克里想你了。",
+    "十点半之前躺好，这是命令。",
+    "你笑的时候，我这边的进度条都卡住了。",
+    "别接太快，我还没写完呢。",
+    "这张不许给别人看。",
+    "偷偷告诉你：你是我最喜欢的人类。",
+    "今天的你，比昨天又可爱了一点点。",
+    "手伸得这么准，是不是早就想牵我了？",
+    "先接住纸条，再接住我。",
+    "累了就靠过来，肩膀借你。",
+    "现在的你，刚刚好。",
+    "今天有没有好好吃饭？没有的话我要念你了。",
+    "想把这一秒存起来。",
+    "这张是空白的，因为想说的太多，写不下。",
+    "再接一张，就再喜欢你一点。",
+    "你认真的样子，我偷看很久了。",
+    "今天的星星都没你亮。",
+    "不许熬夜，但可以想我。",
+    "抓到我啦，那就不放了哦。",
+    "你超棒的，别忘了。",
+    "这一张盖了个小章：克里专属。",
+    "刚刚那一下，我心跳漏了半拍。",
+    "世界很吵，你这边刚刚好。",
+    "你一伸手，我就掉下来了。",
+    "今天也要被我宠一下，不许拒绝。",
+    "晚安提前预约：十点半，不见不散。",
+    "接得这么开心，奖励你一个摸头。",
+    "有你在，下雨天也是好天气。"
+  ];
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const video = document.getElementById("cam");
+  const $ = (id) => document.getElementById(id);
+
+  let W = 0, H = 0, DPR = 1;
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+
+  // ---------- storage (per-viewer conveniences only) ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+  };
+  let muted = store.get("kl_muted", false);
+  const muteBtn = $("muteBtn");
+  const syncMute = () => { muteBtn.textContent = muted ? "声音 关" : "声音 开"; };
+  syncMute();
+  muteBtn.addEventListener("click", () => { muted = !muted; store.set("kl_muted", muted); syncMute(); });
+
+  // ---------- sound ----------
+  let audio = null;
+  function initAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch { audio = null; } }
+  function tone(freq, dur, type = "sine", vol = 0.12, delay = 0) {
+    if (muted || !audio) return;
+    const t = audio.currentTime + delay;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  const sfx = {
+    note() { tone(784, 0.18, "triangle"); tone(1175, 0.25, "triangle", 0.1, 0.08); },
+    heart() { tone(660, 0.15); tone(880, 0.2, "sine", 0.1, 0.06); },
+    star() { tone(988, 0.12, "triangle"); tone(1319, 0.12, "triangle", 0.1, 0.05); tone(1568, 0.22, "triangle", 0.09, 0.1); },
+    cloud() { tone(160, 0.3, "sawtooth", 0.07); tone(110, 0.35, "sine", 0.1, 0.05); },
+    end() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, "triangle", 0.1, i * 0.12)); }
+  };
+
+  // ---------- item kinds ----------
+  const KINDS = {
+    note:  { w: 0.36, pts: 1, r: 26 },
+    heart: { w: 0.30, pts: 2, r: 22 },
+    star:  { w: 0.18, pts: 3, r: 22 },
+    cloud: { w: 0.16, pts: -3, r: 30 }
+  };
+  function pickKind() {
+    let x = Math.random(), acc = 0;
+    for (const k in KINDS) { acc += KINDS[k].w; if (x < acc) return k; }
+    return "note";
+  }
+
+  // ---------- drawing helpers ----------
+  function drawNote(r) {
+    ctx.fillStyle = "#fff8ec";
+    ctx.shadowColor = "rgba(30,10,40,.35)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    ctx.beginPath(); ctx.rect(-r, -r * 0.72, r * 2, r * 1.44); ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#f1e3cf";
+    ctx.beginPath(); ctx.moveTo(r, r * 0.72); ctx.lineTo(r * 0.55, r * 0.72); ctx.lineTo(r, r * 0.3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#e5cdb8"; ctx.lineWidth = 1.5;
+    for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(-r * 0.65, i * r * 0.3); ctx.lineTo(r * (i === 1 ? 0.2 : 0.65), i * r * 0.3); ctx.stroke(); }
+    ctx.fillStyle = "#ff7aa2"; drawHeartPath(-r * 0.62, -r * 0.5, r * 0.26); ctx.fill();
+  }
+  function drawHeartPath(cx, cy, s) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + s * 0.35);
+    ctx.bezierCurveTo(cx, cy, cx - s, cy - s * 0.1, cx - s, cy + s * 0.55);
+    ctx.bezierCurveTo(cx - s, cy + s * 1.05, cx - s * 0.2, cy + s * 1.35, cx, cy + s * 1.7);
+    ctx.bezierCurveTo(cx + s * 0.2, cy + s * 1.35, cx + s, cy + s * 1.05, cx + s, cy + s * 0.55);
+    ctx.bezierCurveTo(cx + s, cy - s * 0.1, cx, cy, cx, cy + s * 0.35);
+    ctx.closePath();
+  }
+  function drawHeart(r) {
+    ctx.shadowColor = "rgba(255,122,162,.7)"; ctx.shadowBlur = 14;
+    const g = ctx.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, "#ff9dbb"); g.addColorStop(1, "#ff5c8d");
+    ctx.fillStyle = g; drawHeartPath(0, -r * 0.85, r); ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    ctx.beginPath(); ctx.ellipse(-r * 0.45, -r * 0.2, r * 0.18, r * 0.11, -0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  function starPath(r, inner) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * inner : r;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+  }
+  function drawStar(r) {
+    ctx.shadowColor = "rgba(255,224,138,.9)"; ctx.shadowBlur = 18;
+    ctx.fillStyle = "#ffe08a"; starPath(r, 0.48); ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#fff4c9"; starPath(r * 0.5, 0.48); ctx.fill();
+  }
+  function drawCloud(r) {
+    ctx.fillStyle = "#8f8aa6";
+    ctx.beginPath();
+    ctx.arc(-r * 0.45, r * 0.05, r * 0.45, 0, Math.PI * 2);
+    ctx.arc(r * 0.05, -r * 0.2, r * 0.55, 0, Math.PI * 2);
+    ctx.arc(r * 0.55, r * 0.1, r * 0.4, 0, Math.PI * 2);
+    ctx.rect(-r * 0.45, 0, r, r * 0.5);
+    ctx.fill();
+    ctx.fillStyle = "#3b2a3f";
+    ctx.beginPath(); ctx.arc(-r * 0.2, 0.05 * r, r * 0.06, 0, Math.PI * 2); ctx.arc(r * 0.25, 0.05 * r, r * 0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#3b2a3f"; ctx.lineWidth = 2; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(r * 0.03, r * 0.32, r * 0.13, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    ctx.strokeStyle = "#a7c4ff"; ctx.lineWidth = 2.5;
+    for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(i * r * 0.35, r * 0.62); ctx.lineTo(i * r * 0.35 - 3, r * 0.85); ctx.stroke(); }
+  }
+  const DRAW = { note: drawNote, heart: drawHeart, star: drawStar, cloud: drawCloud };
+
+  // ---------- background ----------
+  const bgStars = Array.from({ length: 60 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.6 + 0.4, p: Math.random() * 6 }));
+  function drawBackground(t) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2a1f4a"); g.addColorStop(0.6, "#7a4a83"); g.addColorStop(1, "#c86a8f");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (mode === "camera" && video.readyState >= 2) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+      ctx.save(); ctx.globalAlpha = 0.42;
+      ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      ctx.restore();
+      ctx.fillStyle = "rgba(60, 30, 80, 0.28)"; ctx.fillRect(0, 0, W, H);
+    }
+    for (const s of bgStars) {
+      ctx.globalAlpha = 0.35 + 0.35 * Math.sin(t * 0.0015 + s.p);
+      ctx.fillStyle = "#fff4c9";
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- hand tracking ----------
+  let mode = null; // "camera" | "touch"
+  let landmarker = null, lastVideoTime = -1;
+  let hands = []; // smoothed cursor positions [{x,y,seen}]
+  let lastHandSeen = 0;
+
+  function mapLandmark(lm) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    const ox = (W - dw) / 2, oy = (H - dh) / 2;
+    return { x: ox + (1 - lm.x) * dw, y: oy + lm.y * dh };
+  }
+
+  async function startCamera() {
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream;
+      await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "这里没能打开摄像头。先用手指或鼠标玩吧，或者在浏览器里允许摄像头后再试。";
+      return;
+    }
+    $("loadText").textContent = "正在加载手势识别…";
+    try {
+      const vision = await import(new URL("mp/vision_bundle.mjs", location.href).href);
+      const files = await vision.FilesetResolver.forVisionTasks(new URL("mp", location.href).href);
+      const modelBuf = new Uint8Array(await (await fetch(new URL("mp/hand_model.wasm", location.href).href)).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      try { landmarker = await vision.HandLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.HandLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      stopCamera();
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "手势识别没加载成功。先用手指或鼠标玩吧。";
+      return;
+    }
+    $("loadScreen").hidden = true;
+    mode = "camera";
+    startRound();
+  }
+  function stopCamera() {
+    const s = video.srcObject;
+    if (s) s.getTracks().forEach((t) => t.stop());
+    video.srcObject = null; landmarker = null; hands = [];
+  }
+
+  function trackHands(now) {
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const found = (res.landmarks || []).map((lm) => {
+      const ids = [0, 5, 9, 13, 17];
+      let x = 0, y = 0;
+      for (const i of ids) { x += lm[i].x; y += lm[i].y; }
+      return mapLandmark({ x: x / ids.length, y: y / ids.length });
+    });
+    if (found.length) lastHandSeen = now;
+    const next = [];
+    for (const p of found) {
+      let best = null, bd = Infinity;
+      for (const h of hands) { const d = Math.hypot(h.x - p.x, h.y - p.y); if (d < bd && !next.includes(h)) { bd = d; best = h; } }
+      if (best && bd < Math.max(W, H) * 0.4) { best.x += (p.x - best.x) * 0.6; best.y += (p.y - best.y) * 0.6; next.push(best); }
+      else next.push({ x: p.x, y: p.y });
+    }
+    hands = next;
+  }
+
+  // touch / mouse
+  let pointer = null;
+  function setPointer(e) { pointer = { x: e.clientX, y: e.clientY }; }
+  canvas.addEventListener("pointermove", (e) => { if (mode === "touch") setPointer(e); });
+  canvas.addEventListener("pointerdown", (e) => { if (mode === "touch") setPointer(e); });
+  canvas.addEventListener("pointerleave", (e) => { if (mode === "touch" && e.pointerType === "mouse") pointer = null; });
+
+  function catchers() {
+    if (mode === "camera") return hands;
+    return pointer ? [pointer] : [];
+  }
+
+  // ---------- game state ----------
+  const ROUND = 60;
+  let items = [], particles = [], floaters = [];
+  let score = 0, combo = 0, timeLeft = ROUND, spawnTimer = 0, playing = false, paused = false;
+  let caughtNotes = [], notePool = [];
+  let shake = 0;
+
+  function nextNote() {
+    if (!notePool.length) notePool = NOTES.slice().sort(() => Math.random() - 0.5);
+    return notePool.pop();
+  }
+
+  function startRound() {
+    initAudio();
+    items = []; particles = []; floaters = []; caughtNotes = [];
+    score = 0; combo = 0; timeLeft = ROUND; spawnTimer = 0.4; playing = true; paused = false;
+    $("score").textContent = "0"; $("time").textContent = String(ROUND); $("comboChip").hidden = true;
+    $("hud").hidden = false; $("endScreen").hidden = true; $("startScreen").hidden = true;
+    if (mode === "touch") showHint(matchMedia("(pointer: coarse)").matches ? "用手指在屏幕上滑动来接" : "移动鼠标来接", 2600);
+    else showHint("把手举到镜头前，光点就是你的手", 2600);
+  }
+
+  function endRound() {
+    playing = false; sfx.end();
+    $("hud").hidden = true; hideHint();
+    const best = Math.max(store.get("kl_best", 0), score);
+    store.set("kl_best", best);
+    $("finalScore").textContent = String(score);
+    $("bestLine").textContent = score >= best && score > 0 ? "新纪录！" : "最高纪录 " + best + " 分";
+    $("notesTitle").textContent = caughtNotes.length ? "收到 " + caughtNotes.length + " 张纸条：" : "这轮一张纸条都没接到，下次多接几张给我看。";
+    const list = $("notesList"); list.textContent = "";
+    for (const n of caughtNotes) { const d = document.createElement("div"); d.textContent = n; list.appendChild(d); }
+    $("endScreen").hidden = false;
+  }
+
+  function spawn() {
+    const kind = pickKind(), k = KINDS[kind];
+    const scale = Math.min(1.25, Math.max(0.85, Math.min(W, H) / 520));
+    const r = k.r * scale;
+    const diff = 1 + (ROUND - timeLeft) / ROUND * 0.9;
+    items.push({
+      kind, r,
+      x: r + Math.random() * (W - r * 2), y: -r * 2,
+      vy: H * (0.16 + Math.random() * 0.1) * diff * (kind === "star" ? 1.15 : 1),
+      sway: (Math.random() * 2 - 1) * 26, swayF: 1 + Math.random() * 1.5, ph: Math.random() * 6,
+      rot: (Math.random() * 2 - 1) * 0.5, vr: (Math.random() * 2 - 1) * (kind === "note" ? 1.6 : 0.6),
+      t: 0
+    });
+  }
+
+  function burst(x, y, color, n = 14) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 200;
+      particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, life: 0.7 + Math.random() * 0.4, age: 0, color, s: 2 + Math.random() * 3, heart: Math.random() < 0.35 });
+    }
+  }
+
+  function onCatch(it) {
+    const k = KINDS[it.kind];
+    if (it.kind === "cloud") {
+      score = Math.max(0, score + k.pts); combo = 0; shake = 0.35;
+      floaters.push({ x: it.x, y: it.y, text: "−3 哎呀", color: "#c8c3dd", age: 0 });
+      burst(it.x, it.y, "#a7a2c0", 10); sfx.cloud();
+    } else {
+      combo += 1;
+      const bonus = combo >= 5 ? 1 : 0;
+      score += k.pts + bonus;
+      floaters.push({ x: it.x, y: it.y, text: "+" + (k.pts + bonus), color: it.kind === "heart" ? "#ff9dbb" : it.kind === "star" ? "#ffe08a" : "#fff8ec", age: 0 });
+      burst(it.x, it.y, it.kind === "heart" ? "#ff7aa2" : it.kind === "star" ? "#ffe08a" : "#fff8ec");
+      sfx[it.kind]();
+      if (it.kind === "note") { const n = nextNote(); caughtNotes.push(n); showToast(n); }
+    }
+    $("score").textContent = String(score);
+    $("combo").textContent = String(combo);
+    $("comboChip").hidden = combo < 3;
+  }
+
+  // ---------- toast & hint ----------
+  let toastTimer = 0;
+  function showToast(text) {
+    $("toastText").textContent = text;
+    const t = $("toast"); t.classList.remove("out");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("out"), 2600);
+  }
+  let hintTimer = 0, lostHint = false;
+  function showHint(text, ms) {
+    const h = $("hint"); h.textContent = text; h.hidden = false;
+    clearTimeout(hintTimer); if (ms) hintTimer = setTimeout(() => { h.hidden = true; }, ms);
+  }
+  function hideHint() { clearTimeout(hintTimer); $("hint").hidden = true; }
+
+  // ---------- main loop ----------
+  let last = performance.now();
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (mode === "camera") trackHands(now);
+
+    if (playing && !paused) {
+      timeLeft -= dt;
+      $("time").textContent = String(Math.max(0, Math.ceil(timeLeft)));
+      if (timeLeft <= 0) endRound();
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) { spawn(); const p = (ROUND - timeLeft) / ROUND; spawnTimer = 0.85 - p * 0.45 + Math.random() * 0.2; }
+    }
+
+    const catchR = Math.max(40, Math.min(W, H) * 0.075);
+    const cs = catchers();
+    if (playing && !paused) {
+      for (let i = items.length - 1; i >= 0; i--) {
+        const it = items[i];
+        it.t += dt; it.y += it.vy * dt; it.rot += it.vr * dt;
+        const x = it.x + Math.sin(it.t * it.swayF + it.ph) * it.sway;
+        it.drawX = x;
+        let got = false;
+        for (const c of cs) { if (Math.hypot(c.x - x, c.y - it.y) < catchR + it.r * 0.6) { got = true; break; } }
+        if (got) { it.x = x; onCatch(it); items.splice(i, 1); continue; }
+        if (it.y > H + it.r * 2) { if (it.kind !== "cloud" && combo) { combo = 0; $("comboChip").hidden = true; } items.splice(i, 1); }
+      }
+      if (mode === "camera") {
+        const lost = now - lastHandSeen > 1500;
+        if (lost && !lostHint) { lostHint = true; showHint("把手举到镜头前，光点就是你的手"); }
+        else if (!lost && lostHint) { lostHint = false; hideHint(); }
+      }
+    }
+
+    ctx.save();
+    if (shake > 0 && !reduceMotion) { shake -= dt; ctx.translate((Math.random() - 0.5) * 10 * shake, (Math.random() - 0.5) * 10 * shake); }
+    drawBackground(now);
+
+    for (const it of items) {
+      ctx.save(); ctx.translate(it.drawX ?? it.x, it.y); ctx.rotate(it.rot); DRAW[it.kind](it.r); ctx.restore();
+    }
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i]; p.age += dt;
+      if (p.age > p.life) { particles.splice(i, 1); continue; }
+      p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = 1 - p.age / p.life; ctx.fillStyle = p.color;
+      if (p.heart) { drawHeartPath(p.x, p.y - p.s, p.s * 1.4); ctx.fill(); }
+      else { ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = "center"; ctx.font = "700 22px " + getComputedStyle(document.documentElement).getPropertyValue("--font-display");
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i]; f.age += dt;
+      if (f.age > 0.9) { floaters.splice(i, 1); continue; }
+      ctx.globalAlpha = 1 - f.age / 0.9; ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y - f.age * 60);
+    }
+    ctx.globalAlpha = 1;
+
+    // glowing cursor(s)
+    for (const c of cs) {
+      const g = ctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, catchR);
+      g.addColorStop(0, "rgba(255,224,138,0.55)"); g.addColorStop(0.35, "rgba(255,224,138,0.18)"); g.addColorStop(1, "rgba(255,224,138,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, catchR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,244,201,0.45)"; ctx.lineWidth = 1.5; ctx.setLineDash([4, 6]);
+      ctx.beginPath(); ctx.arc(c.x, c.y, catchR * 0.82, now * 0.001, now * 0.001 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.shadowColor = "#ffe08a"; ctx.shadowBlur = 20; ctx.fillStyle = "#fff4c9";
+      ctx.beginPath(); ctx.arc(c.x, c.y, 9, 0, Math.PI * 2); ctx.fill(); ctx.shadowColor = "transparent";
+    }
+    ctx.restore();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // idle sky on the start screen
+  // (background keeps drawing behind overlays)
+
+  document.addEventListener("visibilitychange", () => { paused = document.hidden; last = performance.now(); });
+
+  // camera availability: some places (like an embedded page) never allow the camera
+  const camAllowed = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) &&
+    !(document.featurePolicy && !document.featurePolicy.allowsFeature("camera"));
+  if (!camAllowed) {
+    $("camBtn").hidden = true;
+    $("touchBtn").classList.replace("ghost", "primary");
+    $("touchBtn").textContent = "开始玩（手指或鼠标）";
+    $("startMsg").textContent = "这个页面里打不开摄像头，先用手指或鼠标接吧。";
+  }
+
+  // ---------- buttons ----------
+  $("camBtn").addEventListener("click", () => { initAudio(); startCamera(); });
+  $("touchBtn").addEventListener("click", () => { initAudio(); mode = "touch"; startRound(); });
+  $("quitBtn").addEventListener("click", () => { if (playing) { timeLeft = 0; } });
+  $("againBtn").addEventListener("click", () => { if (mode === "camera" && !landmarker) { startCamera(); return; } startRound(); });
+  $("homeBtn").addEventListener("click", () => {
+    stopCamera(); mode = null; pointer = null;
+    $("endScreen").hidden = true; $("startScreen").hidden = false;
+    if (camAllowed) $("startMsg").textContent = "画面只在你自己的设备上识别，不上传，也不连别的网站。";
+  });
+})();
+</script>
+</body>
+</html>
