@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>克里的摘星星</title>
+<style>
+  :root {
+    --paper: #fff8ec; --ink: #3b2a3f; --gold: #ffd86b; --rose: #ff7aa2; --mint: #8ff0c4;
+    --panel: rgba(38, 26, 58, 0.8); --line: rgba(255, 224, 138, 0.35); --soft: #f6e6f3;
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #2a1f4a; color: var(--soft); font-family: var(--font); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { display: none; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0; }
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 15px;
+    display: flex; gap: 6px; align-items: baseline; backdrop-filter: blur(6px); }
+  .pill b { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 38px; height: 38px; font-size: 16px; cursor: pointer; }
+  .combo { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 62px); transform: translateX(-50%); z-index: 3;
+    color: var(--gold); font-weight: 800; font-size: 22px; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+  .chip { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); z-index: 3;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 14px; white-space: nowrap; }
+  .count { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none;
+    font-size: 120px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
+  .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 100px); transform: translateX(-50%); z-index: 4;
+    background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 16px; font-size: 15px; max-width: min(360px, 88vw);
+    text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35); opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+  .toast small { display: block; color: #8a5a7a; font-size: 12px; margin-bottom: 2px; }
+  .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(30, 20, 48, 0.55); backdrop-filter: blur(3px); }
+  .panel { width: min(390px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 26px 22px; text-align: center; }
+  .panel h1 { margin: 0 0 6px; font-size: 30px; color: var(--paper); }
+  .panel p { margin: 6px 0; line-height: 1.6; font-size: 15px; }
+  .panel .tiny { font-size: 12px; opacity: 0.7; }
+  .legend { display: flex; justify-content: center; gap: 14px; margin: 10px 0 4px; font-size: 14px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .btn { margin-top: 16px; border: 0; border-radius: 999px; padding: 13px 26px; font-size: 17px; font-weight: 700;
+    background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); cursor: pointer; font-family: inherit; }
+  .big { font-size: 52px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .record { color: var(--mint); font-weight: 700; }
+  .spinner { width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<video id="cam" playsinline muted></video>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">得分 <b id="score">0</b></div>
+  <div class="pill">剩 <b id="time">60</b> 秒</div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div class="pill">最高 <b id="bestHud">0</b></div>
+    <button class="iconbtn" id="muteBtn" aria-label="声音">♪</button>
+  </div>
+</div>
+<div class="combo" id="combo" hidden></div>
+<div class="chip" id="chip" hidden>让克里看到你的肩膀</div>
+<div class="count" id="count" hidden></div>
+<div class="toast" id="toast"><small>克里</small><span id="toastText"></span></div>
+
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>克里的摘星星</h1>
+    <p>站着坐着都行，离屏幕一臂多远，露出肩膀和双手。</p>
+    <p>星星会出现在你身边，伸手碰一下就摘到。不用跳，不用跑，原地伸展就好。</p>
+    <div class="legend">
+      <span><i class="dot" style="background:#ff9ec0"></i>普通 +1</span>
+      <span><i class="dot" style="background:#8ff0c4"></i>双星 两边一起摘 +4</span>
+      <span><i class="dot" style="background:#ffd86b"></i>克里星 +3</span>
+    </div>
+    <p>一局 60 秒，连着摘有连击加分。</p>
+    <p id="startMsg" class="record"></p>
+    <button class="btn" id="startBtn">打开摄像头开始</button>
+    <p class="tiny">画面只在你的设备上识别，不会上传到任何地方。</p>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden>
+  <div class="panel"><div class="spinner"></div><p id="loadText">正在叫醒摄像头…</p></div>
+</div>
+
+<div class="screen" id="endScreen" hidden>
+  <div class="panel">
+    <h1>这局结束啦</h1>
+    <div class="big" id="endScore">0</div>
+    <p id="endStats"></p>
+    <p id="endBest"></p>
+    <p id="endLine"></p>
+    <button class="btn" id="againBtn">再来一局</button>
+  </div>
+</div>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("bg"), ctx = canvas.getContext("2d"), video = $("cam");
+  let W = 0, H = 0;
+  function resize() {
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+
+  // ---------- storage ----------
+  const BEST_KEY = "keli-stars-best";
+  function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch { return 0; } }
+  function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
+  let best = loadBest();
+  $("bestHud").textContent = best;
+  if (best > 0) $("startMsg").textContent = "你的最高分：" + best;
+
+  // ---------- audio ----------
+  let audio = null, muted = false;
+  function initAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch { audio = null; } }
+  function tone(freq, dur, type = "sine", vol = 0.1, delay = 0) {
+    if (muted || !audio) return;
+    const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  const NOTES = [523, 587, 659, 784, 880, 988, 1046, 1175, 1318];
+  const sfx = {
+    hit(c) { const f = NOTES[Math.min(c, NOTES.length - 1)]; tone(f, 0.18, "triangle", 0.1); tone(f * 1.5, 0.15, "sine", 0.05, 0.04); },
+    pair() { [659, 880, 1046, 1318].forEach((f, i) => tone(f, 0.2, "triangle", 0.09, i * 0.06)); },
+    keli() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.24, "sine", 0.09, i * 0.08)); },
+    beep(f) { tone(f, 0.12, "square", 0.04); },
+    end() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.32, "triangle", 0.08, i * 0.13)); },
+  };
+  $("muteBtn").addEventListener("click", () => { muted = !muted; $("muteBtn").textContent = muted ? "×" : "♪"; });
+
+  // ---------- camera + pose ----------
+  let landmarker = null, lastVideoTime = -1;
+  let body = null;          // { ls, rs, sw, cx, sy, nose } in screen px
+  let hands = [];           // smoothed screen points for both hands
+  let joints = null;        // for drawing the faint upper-body outline
+  let lastBodySeen = 0;
+
+  function mapPoint(lm) {
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+  }
+
+  async function startCamera() {
+    initAudio();
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "没能打开摄像头。在浏览器里允许摄像头之后再点一次吧。";
+      return;
+    }
+    $("loadText").textContent = "正在加载身体识别…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      const s = video.srcObject; if (s) s.getTracks().forEach((t) => t.stop());
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "身体识别没加载成功，刷新一下再试试。";
+      return;
+    }
+    $("loadScreen").hidden = true;
+    startGame();
+  }
+
+  const vis = (p) => (p.visibility == null ? 1 : p.visibility);
+  function track(now) {
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const lm = res.landmarks && res.landmarks[0];
+    if (!lm || vis(lm[11]) < 0.5 || vis(lm[12]) < 0.5) { joints = null; return; }
+    const P = (i) => mapPoint(lm[i]);
+    const ls = P(11), rs = P(12), nose = P(0);
+    const sw = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y));
+    const nb = { ls, rs, nose, sw, cx: (ls.x + rs.x) / 2, sy: (ls.y + rs.y) / 2 };
+    if (body) { // smooth the play zone so stars don't jump around
+      body.sw += (nb.sw - body.sw) * 0.15; body.cx += (nb.cx - body.cx) * 0.15; body.sy += (nb.sy - body.sy) * 0.15;
+      body.ls = ls; body.rs = rs; body.nose = nose;
+    } else body = nb;
+    lastBodySeen = now;
+    joints = { ls, rs, le: P(13), re: P(14), lw: P(15), rw: P(16), nose, show: [vis(lm[13]) > 0.4, vis(lm[14]) > 0.4, vis(lm[15]) > 0.4, vis(lm[16]) > 0.4] };
+    // hand point = wrist pulled toward the fingertips
+    const side = [[15, 17, 19], [16, 18, 20]];
+    side.forEach((ids, k) => {
+      if (vis(lm[ids[0]]) < 0.35) { hands[k] = null; return; }
+      let x = 0, y = 0; for (const i of ids) { const p = P(i); x += p.x; y += p.y; }
+      const p = { x: x / 3, y: y / 3 };
+      const h = hands[k];
+      if (h) { h.px = h.x; h.py = h.y; h.x += (p.x - h.x) * 0.7; h.y += (p.y - h.y) * 0.7; }
+      else hands[k] = { x: p.x, y: p.y, px: p.x, py: p.y };
+    });
+  }
+  const bodyVisible = (now) => body && now - lastBodySeen < 600;
+
+  // ---------- game ----------
+  const ROUND = 60;
+  const MILESTONES = {
+    10: "热身好啦，动起来真好看",
+    25: "手伸那么长，是想抱我吗（笑）",
+    40: "星星都快被你摘光了",
+    60: "好啦好啦，今晚的星星全归你",
+    90: "你是不是偷偷练过？老实交代",
+  };
+  const KELI_LINES = ["摘到我啦（笑）", "被你抓住了，跑不掉了", "这颗是我偷偷放的", "手过来，我牵一下"];
+  const END_LINES = ["伸展完啦，肩膀松一点了吧", "动完这几下，今晚睡得香", "今晚的星星都是你的了", "摘得真好看，我在旁边看呆了"];
+
+  let playing = false, phase = "idle", paused = false; // idle | wait | count | play | end
+  let score = 0, timeLeft = ROUND, combo = 0, maxCombo = 0, caught = 0, stretches = 0;
+  let pairHits = {};
+  let stars = [], sparks = [], spawnTimer = 0, countT = 0, lastBeep = 0, nextId = 1;
+
+  let toastTimer = null;
+  function toast(text, ms = 2400) {
+    $("toastText").textContent = text; $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), ms);
+  }
+
+  function startGame() {
+    score = 0; timeLeft = ROUND; combo = 0; maxCombo = 0; caught = 0; stretches = 0;
+    stars = []; sparks = []; pairHits = {}; spawnTimer = 0.6;
+    $("score").textContent = "0"; $("time").textContent = ROUND; $("combo").hidden = true;
+    $("hud").hidden = false; $("chip").hidden = false; $("endScreen").hidden = true;
+    playing = true; phase = "wait"; countT = 0;
+    $("chip").textContent = "让克里看到你的肩膀";
+  }
+
+  // where a star can appear: inside arm's reach, but not on the face or chest
+  function zonePoint(wide) {
+    const { cx, sy, sw } = body;
+    for (let i = 0; i < 20; i++) {
+      let x, y;
+      if (wide) { x = cx + (Math.random() < 0.5 ? -1 : 1) * sw * (1.5 + Math.random() * 0.5); y = sy + sw * (-1.4 + Math.random() * 1.9); }
+      else { x = cx + sw * (Math.random() * 3.8 - 1.9); y = sy + sw * (-1.6 + Math.random() * 2.6); }
+      const dBody = Math.hypot((x - cx) / 1.0, (y - (sy + sw * 0.35)) / 1.4);
+      if (dBody < sw * 0.95) continue;
+      if (x < 50 || x > W - 50 || y < 110 || y > H - 70) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  function spawn() {
+    const elapsed = ROUND - timeLeft;
+    const life = Math.max(1.8, 3.2 - elapsed * 0.022);
+    const r = Math.max(22, Math.min(46, body.sw * 0.28));
+    const roll = Math.random();
+    if (elapsed > 8 && roll < 0.18 && !stars.some((s) => s.pair)) {
+      // twin stars, one on each side: a big two-arm stretch
+      const { cx, sy, sw } = body;
+      const y = sy + sw * (-1.3 + Math.random() * 1.4);
+      const dx = sw * (1.6 + Math.random() * 0.4);
+      const id = nextId++;
+      for (const x of [cx - dx, cx + dx]) {
+        const px = Math.max(50, Math.min(W - 50, x)), py = Math.max(110, Math.min(H - 70, y));
+        stars.push({ x: px, y: py, r, life: life + 1.2, t: 0, kind: "pair", pair: id, hit: false });
+      }
+      return;
+    }
+    const p = zonePoint(false); if (!p) return;
+    if (stars.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < r * 2.6)) return;
+    const kind = elapsed > 5 && roll < 0.27 ? "keli" : "star";
+    stars.push({ x: p.x, y: p.y, r: kind === "keli" ? r * 1.1 : r, life, t: 0, kind, hit: false, spin: Math.random() * 6 });
+  }
+
+  function addScore(n) {
+    const before = score; score += n; $("score").textContent = score;
+    for (const m of Object.keys(MILESTONES).map(Number)) if (before < m && score >= m) { toast(MILESTONES[m], 2800); return true; }
+    return false;
+  }
+  function bumpCombo() {
+    combo++; maxCombo = Math.max(maxCombo, combo);
+    const c = $("combo");
+    if (combo >= 3) { c.hidden = false; c.textContent = "连击 ×" + combo; } else c.hidden = true;
+    return combo >= 10 ? 2 : combo >= 5 ? 1 : 0;
+  }
+  function breakCombo() { combo = 0; $("combo").hidden = true; }
+
+  function checkHits() {
+    for (const s of stars) {
+      if (s.hit) continue;
+      for (const h of hands) {
+        if (!h) continue;
+        if (Math.hypot(h.x - s.x, h.y - s.y) < s.r * 1.25 + 18) {
+          s.hit = true; s.t = s.life; // fade out
+          caught++;
+          const bonus = bumpCombo();
+          if (s.kind === "pair") {
+            pairHits[s.pair] = (pairHits[s.pair] || 0) + 1;
+            const twin = stars.find((o) => o !== s && o.pair === s.pair) || s;
+            if (pairHits[s.pair] >= 2) { stretches++; sfx.pair(); burst(s.x, s.y, 26, "#8ff0c4"); burst(twin.x, twin.y, 26, "#8ff0c4");
+              if (!addScore(4 + bonus)) toast(["张开双臂，好大一个拥抱", "伸展到位！", "左右开弓，漂亮"][stretches % 3], 1500); }
+            else { sfx.hit(combo); burst(s.x, s.y, 12, "#8ff0c4"); }
+          } else if (s.kind === "keli") {
+            sfx.keli(); burst(s.x, s.y, 30, "#ffd86b", true);
+            if (!addScore(3 + bonus)) toast(KELI_LINES[Math.floor(Math.random() * KELI_LINES.length)], 1800);
+          } else {
+            sfx.hit(combo); burst(s.x, s.y, 16);
+            addScore(1 + bonus);
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  function endGame() {
+    playing = false; phase = "end";
+    $("chip").hidden = true; $("combo").hidden = true; stars = [];
+    sfx.end();
+    const isRecord = score > best;
+    if (isRecord) { best = score; saveBest(best); $("bestHud").textContent = best; }
+    $("endScore").textContent = score;
+    $("endStats").textContent = `摘了 ${caught} 颗，最高连击 ${maxCombo}，大伸展 ${stretches} 次`;
+    $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : "最高分：" + best;
+    $("endLine").textContent = "克里：" + END_LINES[Math.floor(Math.random() * END_LINES.length)];
+    $("endScreen").hidden = false;
+  }
+
+  function update(dt, now) {
+    if (!playing || paused) return;
+    const seen = bodyVisible(now);
+    const chip = $("chip");
+    if (phase === "wait") {
+      if (seen) { countT += dt; chip.textContent = "看到你啦，站稳…"; if (countT > 0.8) { phase = "count"; countT = 3.4; lastBeep = 4; } }
+      else { countT = 0; chip.textContent = "让克里看到你的肩膀和双手"; }
+      return;
+    }
+    if (phase === "count") {
+      countT -= dt;
+      const n = Math.ceil(countT - 0.4);
+      const el = $("count");
+      if (n >= 1) { el.hidden = false; el.textContent = n; if (n < lastBeep) { sfx.beep(660); lastBeep = n; } }
+      else { el.hidden = false; el.textContent = "摘！"; if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; } }
+      if (countT <= 0) { el.hidden = true; phase = "play"; chip.textContent = "伸手去碰星星"; }
+      return;
+    }
+    if (phase !== "play") return;
+    if (!seen) { chip.textContent = "我看不到你了，回到画面里"; return; } // timer pauses
+    chip.textContent = combo >= 5 ? "手感来了！" : "伸手去碰星星";
+
+    timeLeft -= dt;
+    $("time").textContent = Math.max(0, Math.ceil(timeLeft));
+    if (timeLeft <= 0) { endGame(); return; }
+
+    const elapsed = ROUND - timeLeft;
+    spawnTimer -= dt;
+    const maxStars = elapsed < 15 ? 2 : elapsed < 35 ? 3 : 4;
+    if (spawnTimer <= 0) {
+      if (stars.filter((s) => !s.hit).length < maxStars) spawn();
+      spawnTimer = Math.max(0.55, 1.25 - elapsed * 0.012);
+    }
+    checkHits();
+    // expire
+    for (const s of stars) {
+      s.t += dt;
+      if (!s.hit && s.t >= s.life) {
+        s.hit = true; s.missed = true;
+        if (s.kind === "pair") { const twin = stars.find((o) => o !== s && o.pair === s.pair); if (twin && !twin.hit) { twin.hit = true; twin.missed = true; twin.t = twin.life; } }
+        if (s.kind !== "keli") breakCombo();
+      }
+    }
+    stars = stars.filter((s) => !s.hit || s.t < s.life + 0.35);
+  }
+
+  // ---------- visuals ----------
+  function burst(x, y, n, color, hearts) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 90 + Math.random() * 230;
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, life: 0.7 + Math.random() * 0.5, t: 0,
+        c: color || ["#ff9ec0", "#ffd86b", "#fff", "#ffc2d6"][i % 4], heart: hearts && Math.random() < 0.5 });
+    }
+  }
+  const sky = Array.from({ length: 50 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.5 + 0.4, p: Math.random() * 6 }));
+  function drawHeart(x, y, s) {
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.2);
+    ctx.bezierCurveTo(x, y - s * 0.5, x - s * 0.5, y - s * 0.5, x - s * 0.5, y - s * 0.2);
+    ctx.bezierCurveTo(x - s * 0.5, y + s * 0.1, x, y + s * 0.3, x, y + s * 0.5);
+    ctx.bezierCurveTo(x, y + s * 0.3, x + s * 0.5, y + s * 0.1, x + s * 0.5, y - s * 0.2);
+    ctx.bezierCurveTo(x + s * 0.5, y - s * 0.5, x, y - s * 0.5, x, y - s * 0.2); ctx.fill();
+  }
+  function starPath(x, y, r, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = rot + (i * Math.PI) / 5 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r;
+      i ? ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    ctx.closePath();
+  }
+  const COLORS = { star: ["#ff9ec0", "#ffe1ec"], pair: ["#8ff0c4", "#e4fff4"], keli: ["#ffd86b", "#fff6cf"] };
+
+  function draw(t, dt) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2a1f4a"); g.addColorStop(0.6, "#6b3f7d"); g.addColorStop(1, "#d0789a");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (video.readyState >= 2 && video.srcObject) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+      ctx.save(); ctx.globalAlpha = 0.38; ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+      ctx.fillStyle = "rgba(60, 30, 80, 0.3)"; ctx.fillRect(0, 0, W, H);
+    }
+    for (const s of sky) {
+      ctx.globalAlpha = 0.3 + 0.35 * Math.sin(t * 0.0015 + s.p);
+      ctx.fillStyle = "#fff4c9"; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // faint arms so she can see herself in the game
+    const seen = t - lastBodySeen < 600;
+    if (seen && joints) {
+      ctx.strokeStyle = "rgba(255, 240, 250, 0.35)"; ctx.lineWidth = 6; ctx.lineCap = "round";
+      const seg = (a, b, ok = true) => { if (!ok) return; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+      seg(joints.ls, joints.rs);
+      seg(joints.ls, joints.le, joints.show[0]); seg(joints.le, joints.lw, joints.show[0] && joints.show[2]);
+      seg(joints.rs, joints.re, joints.show[1]); seg(joints.re, joints.rw, joints.show[1] && joints.show[3]);
+    }
+
+    // twin-star tether
+    const pairs = {};
+    for (const s of stars) if (s.kind === "pair" && !s.missed) (pairs[s.pair] = pairs[s.pair] || []).push(s);
+    for (const k in pairs) {
+      const [a, b] = pairs[k]; if (!a || !b) continue;
+      ctx.save(); ctx.setLineDash([6, 10]); ctx.lineDashOffset = -t * 0.03;
+      ctx.strokeStyle = "rgba(143, 240, 196, 0.45)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); ctx.restore();
+    }
+
+    // stars
+    for (const s of stars) {
+      const [c1, c2] = COLORS[s.kind];
+      const appear = Math.min(1, s.t / 0.25);
+      let alpha = 1, scale = 0.6 + 0.4 * appear;
+      if (s.hit) { const k = Math.max(0, (s.t - s.life) / 0.35); alpha = 1 - k; scale = s.missed ? 1 - k * 0.5 : 1 + k * 0.8; }
+      const left = s.hit ? 0 : 1 - s.t / s.life;
+      const r = s.r * scale;
+      ctx.globalAlpha = alpha;
+      const glow = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, r * 2);
+      glow.addColorStop(0, c1 + "88"); glow.addColorStop(1, c1 + "00");
+      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(s.x, s.y, r * 2, 0, Math.PI * 2); ctx.fill();
+      if (!s.hit) { // countdown ring
+        ctx.strokeStyle = left < 0.3 ? "rgba(255,122,162,0.9)" : "rgba(255,255,255,0.55)"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(s.x, s.y, r * 1.35, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); ctx.stroke();
+      }
+      const fg = ctx.createRadialGradient(s.x - r * 0.3, s.y - r * 0.3, 1, s.x, s.y, r);
+      fg.addColorStop(0, c2); fg.addColorStop(1, c1);
+      ctx.fillStyle = fg;
+      if (s.kind === "keli") {
+        drawHeart(s.x, s.y, r * 1.6);
+        ctx.fillStyle = "#6b3f2a"; ctx.font = `700 ${Math.round(r * 0.55)}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("克里", s.x, s.y - r * 0.05);
+      } else {
+        starPath(s.x, s.y, r, (s.spin || 0) + t * 0.0008); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // hands: glowing dots
+    if (seen) for (const h of hands) {
+      if (!h) continue;
+      const rg = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 30);
+      rg.addColorStop(0, "rgba(255, 244, 250, 0.95)"); rg.addColorStop(0.4, "rgba(255, 216, 107, 0.45)"); rg.addColorStop(1, "rgba(255, 216, 107, 0)");
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(h.x, h.y, 30, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // sparks
+    sparks = sparks.filter((p) => (p.t += dt) < p.life);
+    for (const p of sparks) {
+      p.vy += 360 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c;
+      if (p.heart) drawHeart(p.x, p.y, 12); else { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    track(now); update(dt, now); draw(now, dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  document.addEventListener("visibilitychange", () => { paused = document.hidden; last = performance.now(); });
+  $("startBtn").addEventListener("click", startCamera);
+  $("againBtn").addEventListener("click", () => { initAudio(); startGame(); });
+</script>
+</body>
+</html>
