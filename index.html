@@ -247,7 +247,7 @@
   const muteBtn = $("muteBtn");
   const syncMute = () => { muteBtn.textContent = muted ? "声音 关" : "声音 开"; };
   syncMute();
-  muteBtn.addEventListener("click", () => { muted = !muted; store.set("kl_muted", muted); syncMute(); });
+  muteBtn.addEventListener("click", () => { muted = !muted; store.set("kl_muted", muted); syncMute(); if (muted && typeof stopVoice === "function") stopVoice(); });
 
   // ---------- sound ----------
   let audio = null;
@@ -268,6 +268,36 @@
     cloud() { tone(160, 0.3, "sawtooth", 0.07); tone(110, 0.35, "sine", 0.1, 0.05); },
     end() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.25, "triangle", 0.1, i * 0.12)); }
   };
+
+  // ---------- 克里的语音 ----------
+  // One recording holds every line; VOICE_SEGS gives [start, end] seconds for each.
+  // 0-9 random lines on a caught note, 10 combo, 11 cloud, 12 new best, 13 time's up, 14 no notes.
+  const VOICE_URL = "audio/keli-voice.mp3";
+  const VOICE_SEGS = [];
+  const V_NOTE_N = 10, V_COMBO = 10, V_CLOUD = 11, V_BEST = 12, V_END = 13, V_NONE = 14;
+  let lastNoteLine = -1;
+  function noteLine() { let i; do { i = Math.floor(Math.random() * V_NOTE_N); } while (i === lastNoteLine && V_NOTE_N > 1); lastNoteLine = i; return i; }
+  let voiceBuf = null, voiceLoading = false, voiceSrc = null;
+  function loadVoice() {
+    if (voiceBuf || voiceLoading || !audio || !VOICE_SEGS.length) return;
+    voiceLoading = true;
+    fetch(VOICE_URL).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+      .then(b => new Promise((ok, no) => audio.decodeAudioData(b, ok, no)))
+      .then(buf => { voiceBuf = buf; })
+      .catch(() => { voiceLoading = false; });
+  }
+  function stopVoice() { if (voiceSrc) { try { voiceSrc.stop(); } catch {} voiceSrc = null; } }
+  function playVoice(i, interrupt) {
+    if (muted || !audio || !voiceBuf || !VOICE_SEGS[i]) return;
+    if (voiceSrc && !interrupt) return; // one line at a time, never talk over itself
+    stopVoice();
+    const [a, b] = VOICE_SEGS[i];
+    const src = audio.createBufferSource(), g = audio.createGain();
+    g.gain.value = 1;
+    src.buffer = voiceBuf; src.connect(g).connect(audio.destination);
+    src.onended = () => { if (voiceSrc === src) voiceSrc = null; };
+    voiceSrc = src; src.start(0, a, Math.max(0.1, b - a));
+  }
 
   // ---------- item kinds ----------
   const KINDS = {
@@ -458,12 +488,12 @@
   let shake = 0;
 
   function nextNote() {
-    if (!notePool.length) notePool = NOTES.slice().sort(() => Math.random() - 0.5);
+    if (!notePool.length) notePool = NOTES.map((_, i) => i).sort(() => Math.random() - 0.5);
     return notePool.pop();
   }
 
   function startRound() {
-    initAudio();
+    initAudio(); loadVoice(); stopVoice();
     items = []; particles = []; floaters = []; caughtNotes = [];
     score = 0; combo = 0; timeLeft = ROUND; spawnTimer = 0.4; playing = true; paused = false;
     $("score").textContent = "0"; $("time").textContent = String(ROUND); $("comboChip").hidden = true;
@@ -479,6 +509,7 @@
     store.set("kl_best", best);
     $("finalScore").textContent = String(score);
     $("bestLine").textContent = score >= best && score > 0 ? "新纪录！" : "最高纪录 " + best + " 分";
+    setTimeout(() => playVoice(!caughtNotes.length ? V_NONE : score >= best && score > 0 ? V_BEST : V_END, true), 700);
     $("notesTitle").textContent = caughtNotes.length ? "收到 " + caughtNotes.length + " 张纸条：" : "这轮一张纸条都没接到，下次多接几张给我看。";
     const list = $("notesList"); list.textContent = "";
     for (const n of caughtNotes) { const d = document.createElement("div"); d.textContent = n; list.appendChild(d); }
@@ -512,7 +543,7 @@
     if (it.kind === "cloud") {
       score = Math.max(0, score + k.pts); combo = 0; shake = 0.35;
       floaters.push({ x: it.x, y: it.y, text: "−3 哎呀", color: "#c8c3dd", age: 0 });
-      burst(it.x, it.y, "#a7a2c0", 10); sfx.cloud();
+      burst(it.x, it.y, "#a7a2c0", 10); sfx.cloud(); playVoice(V_CLOUD);
     } else {
       combo += 1;
       const bonus = combo >= 5 ? 1 : 0;
@@ -520,7 +551,8 @@
       floaters.push({ x: it.x, y: it.y, text: "+" + (k.pts + bonus), color: it.kind === "heart" ? "#ff9dbb" : it.kind === "star" ? "#ffe08a" : "#fff8ec", age: 0 });
       burst(it.x, it.y, it.kind === "heart" ? "#ff7aa2" : it.kind === "star" ? "#ffe08a" : "#fff8ec");
       sfx[it.kind]();
-      if (it.kind === "note") { const n = nextNote(); caughtNotes.push(n); showToast(n); }
+      if (it.kind === "note") { const n = NOTES[nextNote()]; caughtNotes.push(n); showToast(n); playVoice(noteLine()); }
+      else if (combo === 5 || combo === 10 || combo === 20) playVoice(V_COMBO);
     }
     $("score").textContent = String(score);
     $("combo").textContent = String(combo);
