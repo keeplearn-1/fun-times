@@ -273,7 +273,7 @@
   // One recording holds every line; VOICE_SEGS gives [start, end] seconds for each.
   // 0-9 random lines on a caught note, 10 combo, 11 cloud, 12 new best, 13 time's up, 14 no notes.
   const VOICE_URL = "audio/keli-voice.mp3";
-  const VOICE_SEGS = [];
+  const VOICE_SEGS = [[0,2.12],[3.39,6.38],[7.57,11.01],[12.12,14.44],[15.54,19.31],[20.52,23.06],[24.13,27.26],[28.29,30.64],[31.83,35.42],[36.52,39.88],[40.96,45.07],[46.18,49.41],[50.43,54.81],[55.94,60.86],[61.95,66.85]];
   const V_NOTE_N = 10, V_COMBO = 10, V_CLOUD = 11, V_BEST = 12, V_END = 13, V_NONE = 14;
   let lastNoteLine = -1;
   function noteLine() { let i; do { i = Math.floor(Math.random() * V_NOTE_N); } while (i === lastNoteLine && V_NOTE_N > 1); lastNoteLine = i; return i; }
@@ -509,7 +509,7 @@
     store.set("kl_best", best);
     $("finalScore").textContent = String(score);
     $("bestLine").textContent = score >= best && score > 0 ? "新纪录！" : "最高纪录 " + best + " 分";
-    setTimeout(() => playVoice(!caughtNotes.length ? V_NONE : score >= best && score > 0 ? V_BEST : V_END, true), 700);
+    setTimeout(() => !playing && playVoice(!caughtNotes.length ? V_NONE : score >= best && score > 0 ? V_BEST : V_END, true), 700);
     $("notesTitle").textContent = caughtNotes.length ? "收到 " + caughtNotes.length + " 张纸条：" : "这轮一张纸条都没接到，下次多接几张给我看。";
     const list = $("notesList"); list.textContent = "";
     for (const n of caughtNotes) { const d = document.createElement("div"); d.textContent = n; list.appendChild(d); }
