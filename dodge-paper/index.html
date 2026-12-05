@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>躲克里的纸团</title>
+<style>
+  :root {
+    --paper: #fff8ec; --ink: #3b2a3f; --gold: #ffd86b; --rose: #ff7aa2; --mint: #8ff0c4;
+    --panel: rgba(38, 26, 58, 0.8); --line: rgba(255, 224, 138, 0.35); --soft: #f6e6f3;
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #2a1f4a; color: var(--soft); font-family: var(--font); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { display: none; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0; }
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 15px;
+    display: flex; gap: 6px; align-items: baseline; backdrop-filter: blur(6px); }
+  .pill b { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .lives { color: var(--rose); font-size: 19px; letter-spacing: 2px; }
+  .lives i { font-style: normal; opacity: 0.25; }
+  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 38px; height: 38px; font-size: 16px; cursor: pointer; }
+  .combo { position: fixed; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 62px); z-index: 3;
+    color: var(--gold); font-weight: 800; font-size: 20px; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+  .chip { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); z-index: 3;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 14px; white-space: nowrap; }
+  .count { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none;
+    font-size: 120px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
+  .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 168px); transform: translateX(-50%); z-index: 4;
+    background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 16px; font-size: 15px; max-width: min(360px, 88vw);
+    text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35); opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+  .toast small { display: block; color: #8a5a7a; font-size: 12px; margin-bottom: 2px; }
+  .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(30, 20, 48, 0.55); backdrop-filter: blur(3px); }
+  .panel { width: min(390px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 26px 22px; text-align: center; }
+  .panel h1 { margin: 0 0 6px; font-size: 30px; color: var(--paper); }
+  .panel p { margin: 6px 0; line-height: 1.6; font-size: 15px; }
+  .panel .tiny { font-size: 12px; opacity: 0.7; }
+  .legend { display: flex; justify-content: center; gap: 14px; margin: 10px 0 4px; font-size: 14px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .btn { margin-top: 16px; border: 0; border-radius: 999px; padding: 13px 26px; font-size: 17px; font-weight: 700;
+    background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); cursor: pointer; font-family: inherit; }
+  .big { font-size: 52px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .record { color: var(--mint); font-weight: 700; }
+  .spinner { width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<video id="cam" playsinline muted></video>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">躲过 <b id="score">0</b></div>
+  <div class="pill lives" id="lives">♥♥♥</div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div class="pill">最高 <b id="bestHud">0</b></div>
+    <button class="iconbtn" id="muteBtn" aria-label="声音">♪</button>
+  </div>
+</div>
+<div class="combo" id="combo" hidden></div>
+<div class="chip" id="chip" hidden>让克里看到你的脸</div>
+<div class="count" id="count" hidden></div>
+<div class="toast" id="toast"><small>克里</small><span id="toastText"></span></div>
+
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>躲克里的纸团</h1>
+    <p>离屏幕一两步，让克里看到你的脸和肩膀。站着坐着都行。</p>
+    <p>纸团会朝你飞过来，画面上的圈是它要落的地方。把头挪出圈就躲开了：歪头、侧身、往下蹲都行。</p>
+    <div class="legend">
+      <span><i class="dot" style="background:#fff4e0"></i>纸团 躲开</span>
+      <span><i class="dot" style="background:#9fd8ff"></i>一排纸团 蹲下</span>
+      <span><i class="dot" style="background:#ff9ec0"></i>飞吻 不用躲 +3</span>
+    </div>
+    <p>三条命，越扔越快。</p>
+    <p id="startMsg" class="record"></p>
+    <button class="btn" id="startBtn">打开摄像头开始</button>
+    <p class="tiny">画面只在你的设备上识别，不会上传到任何地方。</p>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden>
+  <div class="panel"><div class="spinner"></div><p id="loadText">正在叫醒摄像头…</p></div>
+</div>
+
+<div class="screen" id="endScreen" hidden>
+  <div class="panel">
+    <h1>被砸中三下啦</h1>
+    <div class="big" id="endScore">0</div>
+    <p id="endStats"></p>
+    <p id="endBest"></p>
+    <p id="endLine"></p>
+    <button class="btn" id="againBtn">再来一局</button>
+  </div>
+</div>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("bg"), ctx = canvas.getContext("2d"), video = $("cam");
+  let W = 0, H = 0;
+  function resize() {
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+  const FONT = getComputedStyle(document.body).fontFamily;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  // ---------- storage ----------
+  const BEST_KEY = "keli-dodge-best";
+  function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch { return 0; } }
+  function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
+  let best = loadBest();
+  $("bestHud").textContent = best;
+  if (best > 0) $("startMsg").textContent = "你的最高分：" + best;
+
+  // ---------- audio ----------
+  let audio = null, muted = false;
+  function initAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch { audio = null; } }
+  function tone(freq, dur, type = "sine", vol = 0.1, delay = 0, slide = 0) {
+    if (muted || !audio) return;
+    const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  const NOTES = [523, 587, 659, 784, 880, 988, 1046, 1175, 1318];
+  const sfx = {
+    throw() { tone(420, 0.16, "triangle", 0.05, 0, 380); },
+    dodge(c) { const f = NOTES[Math.min(c, NOTES.length - 1)]; tone(f, 0.14, "triangle", 0.08); tone(f * 1.5, 0.12, "sine", 0.04, 0.03); },
+    hit() { tone(180, 0.25, "square", 0.07, 0, -110); tone(90, 0.3, "sine", 0.1, 0.02); },
+    heart() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, "sine", 0.08, i * 0.07)); },
+    duck() { [659, 880, 1046].forEach((f, i) => tone(f, 0.18, "triangle", 0.08, i * 0.06)); },
+    warn() { tone(880, 0.1, "square", 0.035); tone(660, 0.1, "square", 0.035, 0.12); },
+    beep(f) { tone(f, 0.12, "square", 0.04); },
+    end() { [784, 659, 523, 392].forEach((f, i) => tone(f, 0.32, "triangle", 0.08, i * 0.13)); },
+  };
+  $("muteBtn").addEventListener("click", () => { muted = !muted; $("muteBtn").textContent = muted ? "×" : "♪"; });
+
+  // ---------- camera + pose ----------
+  let landmarker = null, lastVideoTime = -1;
+  let head = null;          // smoothed head point { x, y }
+  let sw = 0;               // smoothed shoulder width in px (body scale)
+  let lastSeen = -9999;
+  let history = [];         // recent head points for forgiving hit checks
+  let shoulders = null;
+
+  function mapPoint(lm) {
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+  }
+
+  async function startCamera() {
+    initAudio();
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "没能打开摄像头。在浏览器里允许摄像头之后再点一次吧。";
+      return;
+    }
+    $("loadText").textContent = "正在加载身体识别…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      // low thresholds on purpose: we'd rather keep tracking a blurry, moving head than drop it
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      const s = video.srcObject; if (s) s.getTracks().forEach((t) => t.stop());
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "身体识别没加载成功，刷新一下再试试。";
+      return;
+    }
+    $("loadScreen").hidden = true;
+    startGame();
+  }
+
+  const vis = (p) => (p.visibility == null ? 1 : p.visibility);
+  function track(now) {
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const lm = res.landmarks && res.landmarks[0];
+    if (!lm) return;
+    // head = nose, nudged toward the ears when they're visible (steadier than the nose alone)
+    const pts = [];
+    if (vis(lm[0]) > 0.35) pts.push(mapPoint(lm[0]));
+    if (vis(lm[7]) > 0.35) pts.push(mapPoint(lm[7]));
+    if (vis(lm[8]) > 0.35) pts.push(mapPoint(lm[8]));
+    if (!pts.length) return;
+    const p = { x: pts.reduce((a, q) => a + q.x, 0) / pts.length, y: pts.reduce((a, q) => a + q.y, 0) / pts.length };
+    if (vis(lm[11]) > 0.45 && vis(lm[12]) > 0.45) {
+      const ls = mapPoint(lm[11]), rs = mapPoint(lm[12]);
+      const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y));
+      sw = sw ? sw + (w - sw) * 0.1 : w;
+      shoulders = { ls, rs };
+    } else shoulders = null;
+    if (!sw) {
+      const e1 = lm[7], e2 = lm[8];
+      sw = clamp(Math.hypot((e1.x - e2.x) * W, (e1.y - e2.y) * H) * 2.4, 80, W * 0.4);
+    }
+    if (head && now - lastSeen < 400) { head.x += (p.x - head.x) * 0.6; head.y += (p.y - head.y) * 0.6; }
+    else head = { x: p.x, y: p.y };
+    lastSeen = now;
+    history.push({ x: head.x, y: head.y, t: now });
+    while (history.length && now - history[0].t > 220) history.shift();
+  }
+  const headSeen = (now) => head && now - lastSeen < 300;
+  const recent = (now) => history.filter((h) => now - h.t < 170);
+
+  // ---------- game ----------
+  const MILESTONES = {
+    10: "反应挺快嘛",
+    25: "我纸都快扔完了",
+    40: "你是不是练过闪避？老实交代",
+    60: "好啦好啦我认输（举白旗）",
+    90: "这身手，我扔不中你了",
+  };
+  const THROW_LINES = ["接招！", "看你往哪躲", "嘿嘿，这个躲不掉吧", "我要认真扔了哦"];
+  const HIT_LINES = ["砸中啦（笑）", "疼不疼？过来我吹吹", "抓到你了", "纸团说它想你了"];
+  const HEART_LINES = ["收到我的飞吻啦", "这个不躲，算你懂事（笑）", "亲到了"];
+  const STILL_LINES = ["这次别乱动哦", "站好别动，相信我"];
+  const END_LINES = ["躲得真好看，我都舍不得扔了", "动这几下，身体暖起来没", "下一局我扔慢点？才不（笑）", "被砸了三下，下回换你砸我"];
+
+  let playing = false, phase = "idle", paused = false; // idle | wait | count | play | over
+  let score = 0, lives = 3, combo = 0, maxCombo = 0, dodged = 0, ducked = 0, kisses = 0;
+  let elapsed = 0, spawnTimer = 0, countT = 0, calibT = 0, lastBeep = 0, invuln = 0, overT = 0;
+  let throws = [], sparks = [], pops = [];
+  let shake = 0, flash = 0, keliMood = "smile", moodT = 0, armT = 0;
+
+  let toastTimer = null;
+  function toast(text, ms = 2200) {
+    $("toastText").textContent = text; $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), ms);
+  }
+  function renderLives() { $("lives").innerHTML = "♥".repeat(lives) + "<i>" + "♥".repeat(3 - lives) + "</i>"; }
+  function setMood(m, s = 1.2) { keliMood = m; moodT = s; }
+
+  function startGame() {
+    score = 0; lives = 3; combo = 0; maxCombo = 0; dodged = 0; ducked = 0; kisses = 0;
+    elapsed = 0; spawnTimer = 0.8; invuln = 0; overT = 0; calibT = 0;
+    throws = []; sparks = []; pops = [];
+    $("score").textContent = "0"; renderLives(); $("combo").hidden = true;
+    $("hud").hidden = false; $("chip").hidden = false; $("endScreen").hidden = true;
+    playing = true; phase = "wait"; countT = 0;
+    $("chip").textContent = "让克里看到你的脸";
+  }
+
+  // 克里 sits at the top middle and throws from his hand
+  const keliPos = () => ({ x: W / 2, y: Math.min(140, 92 + H * 0.04) });
+  const handPos = () => { const k = keliPos(); return { x: k.x + 38, y: k.y + 14 }; };
+
+  const hitR = () => clamp(sw * 0.42, 46, 140);   // ring radius: head center must leave it
+  const ballR = () => clamp(sw * 0.36, 40, 120);
+
+  function targetAt(x, y) { return { x: clamp(x, 60, W - 60), y: clamp(y, 170, H - 50) }; }
+  function flightTime() { return Math.max(0.95, 2.1 - elapsed * 0.012); }
+
+  function throwOne(kind, tx, ty, dur) {
+    const h = handPos(), t = targetAt(tx, ty);
+    throws.push({ kind, sx: h.x, sy: h.y, tx: t.x, ty: t.y, t: 0, dur, r: kind === "heart" ? ballR() * 0.9 : ballR(),
+      spin: Math.random() * 6, seed: Math.random() * 1000, done: false, result: null, after: 0 });
+  }
+
+  function spawn() {
+    const dur = flightTime();
+    const active = throws.filter((b) => !b.done);
+    const maxActive = elapsed < 20 ? 1 : elapsed < 45 ? 2 : 3;
+    if (active.length >= maxActive) return false;
+    // don't pile arrivals on top of each other: keep at least 0.45s between landings
+    const land = dur;
+    if (active.some((b) => Math.abs((b.dur - b.t) - land) < 0.45)) return false;
+    if (active.some((b) => b.kind === "wave")) return false;
+    armT = 0.35; sfx.throw();
+    const roll = Math.random();
+    const s = sw;
+    if (elapsed > 14 && roll < 0.17) {
+      // a row of paper across the whole screen at head height: duck under it
+      const h = handPos();
+      throws.push({ kind: "wave", sx: h.x, sy: h.y, bandY: clamp(head.y, 170, H - 90), safe: s * 0.38, t: 0, dur: dur + 0.35,
+        r: ballR() * 0.8, seed: Math.random() * 1000, done: false, result: null, after: 0 });
+      sfx.warn(); setMood("sly");
+      return true;
+    }
+    if (elapsed > 30 && roll < 0.3 && head.x > s * 1.1 && head.x < W - s * 1.1) {
+      // two balls just to each side of her: the safe move is to stay still
+      throwOne("ball", head.x - s * 0.66, head.y, dur + 0.15);
+      throwOne("ball", head.x + s * 0.66, head.y, dur + 0.15);
+      toast(pick(STILL_LINES), 1600); setMood("sly");
+      return true;
+    }
+    if (elapsed > 10 && Math.random() < 0.13) {
+      throwOne("heart", head.x + (Math.random() - 0.5) * s * 0.2, head.y, dur + 0.2);
+      setMood("love");
+      return true;
+    }
+    throwOne("ball", head.x + (Math.random() - 0.5) * s * 0.3, head.y + (Math.random() - 0.5) * s * 0.2, dur);
+    if (Math.random() < 0.12) toast(pick(THROW_LINES), 1300);
+    setMood("sly", 0.6);
+    return true;
+  }
+
+  function addScore(n, x, y) {
+    const before = score; score += n; $("score").textContent = score;
+    if (x != null) pops.push({ x, y, text: "+" + n, t: 0, c: "#ffd86b" });
+    for (const m of Object.keys(MILESTONES).map(Number)) if (before < m && score >= m) { toast(MILESTONES[m], 2600); setMood("wow", 1.6); return true; }
+    return false;
+  }
+  function bumpCombo() {
+    combo++; maxCombo = Math.max(maxCombo, combo);
+    const c = $("combo");
+    if (combo >= 3) { c.hidden = false; c.textContent = "连躲 ×" + combo; } else c.hidden = true;
+    return combo >= 10 ? 2 : combo >= 5 ? 1 : 0;
+  }
+  function breakCombo() { combo = 0; $("combo").hidden = true; }
+
+  function getHit(x, y) {
+    if (invuln > 0) { pops.push({ x, y: y - 30, text: "没事", t: 0, c: "#ffffff" }); return; }
+    lives--; renderLives(); invuln = 1.1; shake = 0.35; flash = 0.3;
+    breakCombo(); sfx.hit(); setMood("laugh", 1.4);
+    burst(x, y, 18, "#fff4e0");
+    pops.push({ x, y: y - 40, text: "啪！", t: 0, c: "#ff7aa2", big: true });
+    if (lives > 0) toast(pick(HIT_LINES), 1800);
+    else { phase = "over"; overT = 0.9; }
+  }
+
+  function resolve(b, now) {
+    const pts = recent(now);
+    if (b.kind === "wave") {
+      const safeY = b.bandY + b.safe;
+      // dodged if the head was ever below the line in the last moment, or ducked out of view
+      const ok = !pts.length || pts.some((p) => p.y > safeY);
+      b.result = ok ? "dodge" : "hit";
+      if (ok) { ducked++; dodged++; sfx.duck(); const bonus = bumpCombo(); if (!addScore(2 + bonus, W / 2, b.bandY)) { if (Math.random() < 0.4) toast(pick(["蹲得好快", "低头的样子好乖"]), 1300); } }
+      else getHit(head ? head.x : W / 2, b.bandY);
+      return;
+    }
+    const R = hitR();
+    // hit only if every recent head point sat inside the ring (one good frame is enough to dodge)
+    const inside = pts.length > 0 && pts.every((p) => Math.hypot(p.x - b.tx, p.y - b.ty) < R);
+    if (b.kind === "heart") {
+      b.result = inside ? "hit" : "dodge";
+      if (inside) { kisses++; sfx.heart(); burst(b.tx, b.ty, 26, "#ff9ec0", true); setMood("love", 1.4); if (!addScore(3, b.tx, b.ty)) toast(pick(HEART_LINES), 1600); }
+      return;
+    }
+    b.result = inside ? "hit" : "dodge";
+    if (inside) getHit(b.tx, b.ty);
+    else { dodged++; const bonus = bumpCombo(); sfx.dodge(combo); addScore(1 + bonus, b.tx, b.ty - b.r); }
+  }
+
+  function endGame() {
+    playing = false; phase = "end";
+    $("chip").hidden = true; $("combo").hidden = true; throws = [];
+    sfx.end();
+    const isRecord = score > best;
+    if (isRecord) { best = score; saveBest(best); $("bestHud").textContent = best; }
+    $("endScore").textContent = score;
+    const secs = Math.round(elapsed);
+    $("endStats").textContent = `坚持 ${secs} 秒，躲开 ${dodged} 个（蹲 ${ducked} 次），最高连躲 ${maxCombo}` + (kisses ? `，收到飞吻 ${kisses} 个` : "");
+    $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : "最高分：" + best;
+    $("endLine").textContent = "克里：" + pick(END_LINES);
+    $("endScreen").hidden = false;
+  }
+
+  function update(dt, now) {
+    if (moodT > 0) { moodT -= dt; if (moodT <= 0) keliMood = "smile"; }
+    if (armT > 0) armT -= dt;
+    if (shake > 0) shake -= dt;
+    if (flash > 0) flash -= dt;
+    if (!playing || paused) return;
+    const seen = headSeen(now);
+    const chip = $("chip");
+    if (phase === "wait") {
+      if (seen) { calibT += dt; chip.textContent = "看到你啦，站稳别动…"; if (calibT > 1.2) { phase = "count"; countT = 3.4; lastBeep = 4; } }
+      else { calibT = Math.max(0, calibT - dt * 2); chip.textContent = "让克里看到你的脸和肩膀"; }
+      return;
+    }
+    if (phase === "count") {
+      countT -= dt;
+      const n = Math.ceil(countT - 0.4), el = $("count");
+      if (n >= 1) { el.hidden = false; el.textContent = n; if (n < lastBeep) { sfx.beep(660); lastBeep = n; } }
+      else { el.hidden = false; el.textContent = "躲！"; if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; } }
+      if (countT <= 0) { el.hidden = true; phase = "play"; chip.textContent = "把头挪出圈就躲开了"; }
+      return;
+    }
+    if (phase === "over") {
+      overT -= dt; for (const b of throws) if (b.done) b.after += dt;
+      if (overT <= 0) endGame();
+      return;
+    }
+    if (phase !== "play") return;
+    // lost for a while: freeze everything (ducking out of frame for a moment is fine)
+    if (!head || now - lastSeen > 1500) { chip.textContent = "我看不到你了，回到画面里"; return; }
+    const wave = throws.find((b) => b.kind === "wave" && !b.done);
+    chip.textContent = wave ? "蹲下！头低过虚线" : combo >= 5 ? "身手不错！" : "把头挪出圈就躲开了";
+
+    elapsed += dt;
+    if (invuln > 0) invuln -= dt;
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      if (spawn()) spawnTimer = Math.max(0.6, 1.9 - elapsed * 0.014);
+      else spawnTimer = 0.15;
+    }
+    for (const b of throws) {
+      if (!b.done) { b.t += dt; if (b.t >= b.dur) { b.done = true; resolve(b, now); if (phase !== "play") return; } }
+      else b.after += dt;
+    }
+    throws = throws.filter((b) => !b.done || b.after < 0.45);
+  }
+
+  // ---------- visuals ----------
+  function burst(x, y, n, color, hearts) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 90 + Math.random() * 230;
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, life: 0.6 + Math.random() * 0.5, t: 0,
+        c: color || "#fff", heart: hearts && Math.random() < 0.6 });
+    }
+  }
+  function drawHeart(x, y, s) {
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.2);
+    ctx.bezierCurveTo(x, y - s * 0.5, x - s * 0.5, y - s * 0.5, x - s * 0.5, y - s * 0.2);
+    ctx.bezierCurveTo(x - s * 0.5, y + s * 0.1, x, y + s * 0.3, x, y + s * 0.5);
+    ctx.bezierCurveTo(x, y + s * 0.3, x + s * 0.5, y + s * 0.1, x + s * 0.5, y - s * 0.2);
+    ctx.bezierCurveTo(x + s * 0.5, y - s * 0.5, x, y - s * 0.5, x, y - s * 0.2); ctx.fill();
+  }
+  // a crumpled paper ball: lumpy outline + a few crease lines
+  function paperBall(x, y, r, rot, seed, tint = "#fff8ec") {
+    if (r < 1) return;
+    const rnd = (k) => { const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return v - Math.floor(v); };
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = "rgba(20,10,30,0.25)"; ctx.beginPath(); ctx.ellipse(r * 0.12, r * 0.16, r, r * 0.95, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath();
+    const n = 11;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2, rr = r * (0.86 + rnd(i % n) * 0.18);
+      i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.1, 0, 0, r);
+    g.addColorStop(0, "#ffffff"); g.addColorStop(1, tint);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = "rgba(150, 120, 110, 0.55)"; ctx.lineWidth = Math.max(1, r * 0.05); ctx.stroke();
+    ctx.strokeStyle = "rgba(150, 120, 110, 0.4)"; ctx.lineWidth = Math.max(1, r * 0.035);
+    for (let i = 0; i < 4; i++) {
+      const a = rnd(20 + i) * Math.PI * 2, b = a + 1.2 + rnd(30 + i);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.75, Math.sin(a) * r * 0.75);
+      ctx.lineTo(Math.cos((a + b) / 2) * r * 0.2, Math.sin((a + b) / 2) * r * 0.2);
+      ctx.lineTo(Math.cos(b) * r * 0.7, Math.sin(b) * r * 0.7);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawKeli(t) {
+    const { x, y } = keliPos();
+    const bob = Math.sin(t * 0.004) * 3;
+    ctx.save(); ctx.translate(x, y + bob);
+    // body
+    ctx.fillStyle = "#6b4fa0"; ctx.beginPath(); ctx.ellipse(0, 46, 30, 20, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "#fff8ec"; ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("克里", 0, 38);
+    // throwing arm
+    const swing = armT > 0 ? Math.sin((1 - armT / 0.35) * Math.PI) : 0;
+    ctx.strokeStyle = "#ffd9c4"; ctx.lineWidth = 7; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(22, 34); ctx.lineTo(38 + swing * 6, 14 - swing * 22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-22, 34); ctx.lineTo(-32, 44); ctx.stroke();
+    // head
+    ctx.fillStyle = "#ffe3d2"; ctx.beginPath(); ctx.arc(0, 0, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#3b2a3f"; // hair
+    ctx.beginPath(); ctx.arc(0, -6, 31, Math.PI * 1.05, Math.PI * 1.95); ctx.quadraticCurveTo(10, -18, -4, -14); ctx.quadraticCurveTo(-18, -12, -29, -12); ctx.fill();
+    // face
+    ctx.fillStyle = "rgba(255, 122, 162, 0.45)";
+    ctx.beginPath(); ctx.ellipse(-17, 9, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(17, 9, 6, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#3b2a3f"; ctx.fillStyle = "#3b2a3f"; ctx.lineWidth = 2.5;
+    if (keliMood === "laugh") {
+      for (const ex of [-10, 10]) { ctx.beginPath(); ctx.arc(ex, 2, 4.5, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+      ctx.beginPath(); ctx.arc(0, 10, 7, 0, Math.PI); ctx.fill();
+    } else if (keliMood === "sly") {
+      ctx.beginPath(); ctx.arc(-10, 1, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(6, 1); ctx.lineTo(14, 0); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-6, 12); ctx.quadraticCurveTo(2, 17, 8, 10); ctx.stroke();
+    } else if (keliMood === "wow") {
+      ctx.beginPath(); ctx.arc(-10, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(10, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, 13, 4, 5, 0, 0, Math.PI * 2); ctx.stroke();
+    } else if (keliMood === "love") {
+      ctx.fillStyle = "#ff7aa2"; drawHeart(-10, 1, 10); drawHeart(10, 1, 10);
+      ctx.strokeStyle = "#3b2a3f"; ctx.beginPath(); ctx.arc(0, 9, 5, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(-10, 1, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(10, 1, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 9, 6, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  const sky = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random() * 0.6, s: Math.random() * 1.4 + 0.4, p: Math.random() * 6 }));
+
+  function draw(t, dt) {
+    ctx.save();
+    if (shake > 0) ctx.translate((Math.random() - 0.5) * 16 * shake / 0.35, (Math.random() - 0.5) * 16 * shake / 0.35);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2a1f4a"); g.addColorStop(0.6, "#5d3f7d"); g.addColorStop(1, "#c8789a");
+    ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+    if (video.readyState >= 2 && video.srcObject) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+      ctx.save(); ctx.globalAlpha = 0.4; ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+      ctx.fillStyle = "rgba(60, 30, 80, 0.28)"; ctx.fillRect(0, 0, W, H);
+    }
+    for (const s of sky) {
+      ctx.globalAlpha = 0.25 + 0.3 * Math.sin(t * 0.0015 + s.p);
+      ctx.fillStyle = "#fff4c9"; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const seen = head && t - lastSeen < 600;
+
+    // landing rings (what you see is what counts: get your head dot outside the ring)
+    const R = hitR();
+    for (const b of throws) {
+      if (b.done || b.kind === "wave") continue;
+      const z = b.t / b.dur;
+      const danger = b.kind === "ball" && seen && Math.hypot(head.x - b.tx, head.y - b.ty) < R;
+      ctx.globalAlpha = 0.25 + 0.6 * z;
+      ctx.strokeStyle = b.kind === "heart" ? "#ff9ec0" : danger && z > 0.45 ? "#ff7aa2" : "#fff4e0";
+      ctx.lineWidth = 3; ctx.setLineDash(b.kind === "heart" ? [4, 8] : []);
+      ctx.beginPath(); ctx.arc(b.tx, b.ty, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // shrinking timer ring inside
+      ctx.globalAlpha = 0.35 + 0.4 * z; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(b.tx, b.ty, R * (1 - z) + 6, 0, Math.PI * 2); ctx.stroke();
+      if (danger && z > 0.45 && b.kind === "ball") {
+        ctx.fillStyle = "rgba(255, 122, 162, " + (0.08 + 0.12 * z) + ")"; ctx.beginPath(); ctx.arc(b.tx, b.ty, R, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // duck waves: band + safe line
+    for (const b of throws) {
+      if (b.kind !== "wave") continue;
+      const z = Math.min(1, b.t / b.dur);
+      if (!b.done) {
+        const safeY = b.bandY + b.safe;
+        ctx.globalAlpha = 0.2 + 0.35 * z; ctx.fillStyle = "#9fd8ff";
+        ctx.fillRect(0, b.bandY - b.safe * 0.9, W, b.safe * 1.8);
+        ctx.globalAlpha = 0.6 + 0.4 * z; ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3; ctx.setLineDash([12, 10]); ctx.lineDashOffset = -t * 0.05;
+        ctx.beginPath(); ctx.moveTo(0, safeY); ctx.lineTo(W, safeY); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = "#ffffff"; ctx.font = `800 ${Math.round(34 + z * 14)}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText("蹲！↓", W / 2, safeY + 40);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // her head marker
+    if (seen) {
+      const blink = invuln > 0 && Math.floor(t / 90) % 2 === 0;
+      if (!blink) {
+        ctx.strokeStyle = "rgba(255, 244, 250, 0.35)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(head.x, head.y, clamp(sw * 0.3, 30, 110), 0, Math.PI * 2); ctx.stroke();
+        const rg = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, 22);
+        rg.addColorStop(0, "rgba(255, 244, 250, 1)"); rg.addColorStop(0.45, "rgba(143, 240, 196, 0.7)"); rg.addColorStop(1, "rgba(143, 240, 196, 0)");
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(head.x, head.y, 22, 0, Math.PI * 2); ctx.fill();
+      }
+      if (phase === "wait") { // calibration ring fills up
+        ctx.strokeStyle = "#ffd86b"; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.arc(head.x, head.y, clamp(sw * 0.45, 50, 150), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, calibT / 1.2)); ctx.stroke();
+      }
+    }
+
+    drawKeli(t);
+
+    // flying things (drawn after 克里 so they come "out of" the screen)
+    for (const b of throws) {
+      if (b.kind === "wave") {
+        const z = b.done ? 1 + b.after / 0.45 : b.t / b.dur;
+        const e = Math.pow(Math.min(z, 1.6), 1.4);
+        const n = 7, r = b.r * (0.15 + 0.85 * Math.min(1.5, z) * Math.min(1.5, z));
+        ctx.globalAlpha = b.done ? Math.max(0, 1 - b.after / 0.45) : 1;
+        for (let i = 0; i < n; i++) {
+          const fx = (i + 0.5) / n * W;
+          const x = b.sx + (fx - b.sx) * Math.min(1, e), y = b.sy + (b.bandY - b.sy) * e;
+          paperBall(x, y, r, i + t * 0.004, b.seed + i, "#e8f6ff");
+        }
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      let x, y, r, alpha = 1;
+      if (!b.done) {
+        const z = b.t / b.dur, e = Math.pow(z, 1.5);
+        x = b.sx + (b.tx - b.sx) * e; y = b.sy + (b.ty - b.sy) * e;
+        r = b.r * (0.14 + 0.86 * z * z);
+      } else if (b.result === "hit" && b.kind === "ball") {
+        const k = b.after / 0.45; x = b.tx; y = b.ty + k * 30; r = b.r * (1 + k * 0.2); alpha = 1 - k;
+      } else {
+        // flew past: keeps growing toward the camera and fades
+        const k = b.after / 0.45; const dx = b.tx - b.sx, dy = b.ty - b.sy, d = Math.hypot(dx, dy) || 1;
+        x = b.tx + dx / d * k * 160; y = b.ty + dy / d * k * 160; r = b.r * (1 + k * 1.2); alpha = 1 - k;
+      }
+      ctx.globalAlpha = Math.max(0, alpha);
+      if (b.kind === "heart") {
+        ctx.fillStyle = "#ff9ec0"; drawHeart(x, y, r * 1.7);
+        if (r > 16) { ctx.fillStyle = "#7a2a4a"; ctx.font = `700 ${Math.round(r * 0.45)}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("mua", x, y - r * 0.05); }
+      } else paperBall(x, y, r, b.spin + t * 0.006, b.seed);
+      ctx.globalAlpha = 1;
+    }
+
+    // sparks
+    sparks = sparks.filter((p) => (p.t += dt) < p.life);
+    for (const p of sparks) {
+      p.vy += 360 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c;
+      if (p.heart) drawHeart(p.x, p.y, 12); else { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // score pops
+    pops = pops.filter((p) => (p.t += dt) < 0.9);
+    for (const p of pops) {
+      ctx.globalAlpha = 1 - p.t / 0.9; ctx.fillStyle = p.c;
+      ctx.font = `800 ${p.big ? 40 : 24}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(p.text, p.x, p.y - p.t * 50);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    if (flash > 0) { ctx.fillStyle = `rgba(255, 122, 162, ${flash})`; ctx.fillRect(0, 0, W, H); }
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    track(now); update(dt, now); draw(now, dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  document.addEventListener("visibilitychange", () => { paused = document.hidden; last = performance.now(); });
+  $("startBtn").addEventListener("click", startCamera);
+  $("againBtn").addEventListener("click", () => { initAudio(); startGame(); });
+</script>
+</body>
+</html>
