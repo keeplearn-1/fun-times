@@ -73,11 +73,11 @@
   <div class="panel">
     <h1>拳击打泡泡</h1>
     <p>退后一两步，让克里看到你的肩膀和双手。</p>
-    <p>泡泡从两边飘过来，左右开拳打破它，越打越快。</p>
+    <p>泡泡会在你身边随机冒出来，出拳打破它，越打越快。</p>
     <div class="legend">
       <span><i class="dot" style="background:#9fd8ff"></i>泡泡 +1</span>
       <span><i class="dot" style="background:#ffd86b"></i>克里泡泡 +3</span>
-      <span><i class="dot" style="background:linear-gradient(135deg,#ff9ec0,#8ff0c4)"></i>双泡泡 两边都打 +4</span>
+      <span><i class="dot" style="background:linear-gradient(135deg,#ff9ec0,#8ff0c4)"></i>双泡泡 两个都打 +4</span>
       <span><i class="dot" style="background:#ff7aa2"></i>出拳快 重拳 +1</span>
     </div>
     <p>一局 60 秒。</p>
@@ -320,12 +320,13 @@
   function bubbleRadius() { return clamp(body.sw * 0.33, 30, 60); }
 
   // a resting spot beside her body, within a punch's reach
+  // a random spot anywhere within a punch's reach (sides, above her head, low), never on her face or chest
   function target(side, r) {
     const { cx, sy, sw } = body;
-    for (let i = 0; i < 16; i++) {
-      const x = clamp(cx + side * sw * rand(0.95, 2.1), r + 12, W - r - 12);
-      const y = clamp(sy + sw * rand(-1.25, 0.9), 96 + r, H - 64 - r);
-      if (Math.abs(x - cx) < sw * 0.8 && y < sy + sw * 0.4) continue; // keep off her face and chest
+    for (let i = 0; i < 20; i++) {
+      const x = clamp(cx + (side ? side * sw * rand(0.9, 2.3) : sw * rand(-2.3, 2.3)), r + 12, W - r - 12);
+      const y = clamp(sy + sw * rand(-1.9, 1.1), 96 + r, H - 64 - r);
+      if (Math.abs(x - cx) < sw * 0.8 && y > sy - sw * 1.25 && y < sy + sw * 0.6) continue;
       if (bubbles.some((b) => !b.gone && Math.hypot(b.tx - x, b.ty - y) < r * 2.3)) continue;
       return { x, y };
     }
@@ -336,41 +337,33 @@
     const k = level();
     const r = bubbleRadius() * (kind === "keli" ? 1.12 : 1);
     const t = target(side, r); if (!t) return null;
+    // later in the round, some bubbles drift slowly while they wait
+    const drift = k > 0.35 && Math.random() < 0.25 + 0.5 * k ? body.sw * rand(0.15, 0.25 + 0.45 * k) : 0, da = rand(0, Math.PI * 2);
     const b = {
-      id: nextId++, kind, side, r,
-      sx: side < 0 ? -r * 1.6 : W + r * 1.6, sy: t.y + rand(-0.5, 0.5) * body.sw,
-      tx: t.x, ty: t.y, x: 0, y: 0,
-      travel: 2.0 - 1.1 * k,           // seconds to float in (faster later)
-      life: 2.9 - 1.5 * k + (kind === "pair" ? 0.8 : 0), // seconds it waits beside her
+      id: nextId++, kind, side: t.x < body.cx ? -1 : 1, r,
+      tx: t.x, ty: t.y, x: t.x, y: t.y, vx: Math.cos(da) * drift, vy: Math.sin(da) * drift,
+      travel: 0.28,                    // seconds to pop into view
+      life: 2.3 - 1.3 * k + (kind === "pair" ? 0.6 : 0), // seconds before it floats away (shorter later)
       t: 0, phase: "in", wob: rand(0, 6), hue: rand(185, 215), gone: false, ...extra,
     };
-    b.x = b.sx; b.y = b.sy;
     bubbles.push(b);
     return b;
   }
 
-  function sideCounts() {
-    let l = 0, r = 0;
-    for (const b of bubbles) if (!b.gone && !b.popped) (b.side < 0 ? l++ : r++);
-    return [l, r];
-  }
-
   function spawn() {
     const k = level();
-    const [l, r] = sideCounts();
-    const side = l === r ? (Math.random() < 0.5 ? -1 : 1) : l < r ? -1 : 1;
     const roll = Math.random();
     if (k > 0.15 && roll < 0.14 && !bubbles.some((b) => b.kind === "pair" && !b.gone && !b.popped)) {
       const id = nextId++;
       const a = makeBubble(-1, "pair", { pair: id }), b = makeBubble(1, "pair", { pair: id });
-      if (a && b) { b.ty = a.ty = (a.ty + b.ty) / 2; b.sy = a.sy; return; }
+      if (a && b) return;
       bubbles = bubbles.filter((x) => x !== a && x !== b);
       return;
     }
     const kind = k > 0.08 && roll < 0.24 ? "keli" : "bubble";
-    makeBubble(side, kind);
-    // later on, bubbles sometimes come in from both sides at once
-    if (k > 0.5 && Math.random() < 0.3 * k) makeBubble(-side, "bubble");
+    makeBubble(0, kind);
+    // later on, two pop up at once
+    if (k > 0.3 && Math.random() < 0.45 * k) makeBubble(0, "bubble");
   }
 
   function addScore(n) {
@@ -449,7 +442,6 @@
     $("endScreen").hidden = false;
   }
 
-  const easeOut = (u) => 1 - Math.pow(1 - u, 3);
 
   function moveBubbles(dt) {
     for (const b of bubbles) {
@@ -458,10 +450,16 @@
       if (b.popped) { if (b.t > 0.05) b.gone = true; continue; }
       const bob = Math.sin(b.wob) * b.r * 0.12;
       if (b.phase === "in") {
-        const u = Math.min(1, b.t / b.travel), e = easeOut(u);
-        b.x = b.sx + (b.tx - b.sx) * e; b.y = b.sy + (b.ty - b.sy) * e + bob;
-        if (u >= 1) { b.phase = "wait"; b.t = 0; }
+        b.x = b.tx; b.y = b.ty + bob;
+        if (b.t >= b.travel) { b.phase = "wait"; b.t = 0; }
       } else if (b.phase === "wait") {
+        if (b.vx || b.vy) { // wander, bouncing inside her reach
+          b.tx += b.vx * dt; b.ty += b.vy * dt;
+          const { cx, sy, sw } = body;
+          if (b.tx < Math.max(b.r + 12, cx - sw * 2.4) || b.tx > Math.min(W - b.r - 12, cx + sw * 2.4)) b.vx *= -1;
+          if (b.ty < Math.max(96 + b.r, sy - sw * 2) || b.ty > Math.min(H - 64 - b.r, sy + sw * 1.2)) b.vy *= -1;
+          b.tx = clamp(b.tx, b.r + 12, W - b.r - 12); b.ty = clamp(b.ty, 96 + b.r, H - 64 - b.r);
+        }
         b.x = b.tx + Math.cos(b.wob * 0.7) * b.r * 0.08; b.y = b.ty + bob;
         if (b.t >= b.life) { b.phase = "out"; b.t = 0; }
       } else if (b.phase === "out") {
@@ -504,10 +502,10 @@
 
     const k = level();
     spawnTimer -= dt;
-    const maxAlive = 2 + Math.floor(k * 5);
+    const maxAlive = 3 + Math.floor(k * 6);
     if (spawnTimer <= 0) {
       if (bubbles.filter((b) => !b.popped).length < maxAlive) spawn();
-      spawnTimer = 1.25 - 0.75 * k;
+      spawnTimer = 0.95 - 0.57 * k;
     }
     moveBubbles(dt);
     checkHits(now);
@@ -534,7 +532,7 @@
 
   function drawBubble(b, t) {
     let alpha = 1, r = b.r;
-    if (b.phase === "in") { alpha = Math.min(1, b.t / 0.3); }
+    if (b.phase === "in") { const u = Math.min(1, b.t / b.travel); alpha = u; r *= 0.3 + 0.7 * (1 + 1.6 * Math.pow(u - 1, 3) + 0.6 * Math.pow(u - 1, 2)); }
     if (b.phase === "out") { alpha = Math.max(0, 1 - b.t / 0.9); }
     const squish = 1 + Math.sin(b.wob * 1.7) * 0.04;
     ctx.save();
