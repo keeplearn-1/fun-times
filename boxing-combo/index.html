@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>克里拳馆</title>
+<style>
+  :root {
+    --paper: #fff8ec; --ink: #3b2a3f; --gold: #ffd86b; --rose: #ff7aa2; --mint: #8ff0c4; --sky: #9fd8ff;
+    --panel: rgba(38, 26, 58, 0.82); --line: rgba(255, 224, 138, 0.35); --soft: #f6e6f3;
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #2a1f4a; color: var(--soft); font-family: var(--font); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  canvas#bg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { display: none; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0; flex-wrap: wrap; }
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 15px;
+    display: flex; gap: 6px; align-items: baseline; backdrop-filter: blur(6px); }
+  .pill b { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 38px; height: 38px; font-size: 16px; cursor: pointer; }
+  .combo { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); transform: translateX(-50%); z-index: 3;
+    color: var(--gold); font-weight: 800; font-size: 22px; text-shadow: 0 2px 10px rgba(0,0,0,0.45); }
+  .chip { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); z-index: 3;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 14px; white-space: nowrap; }
+  .count { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none; text-align: center;
+    font-size: 110px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
+  .count.small { font-size: 54px; }
+  .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 100px); transform: translateX(-50%); z-index: 4;
+    background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 16px; font-size: 15px; max-width: min(360px, 88vw);
+    text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35); opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+  .toast small { display: block; color: #8a5a7a; font-size: 12px; margin-bottom: 2px; }
+  .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+    background: rgba(30, 20, 48, 0.55); backdrop-filter: blur(3px); }
+  .panel { width: min(430px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 22px 18px; text-align: center; }
+  .panel h1 { margin: 0 0 6px; font-size: 30px; color: var(--paper); }
+  .panel p { margin: 6px 0; line-height: 1.6; font-size: 15px; }
+  .panel .tiny { font-size: 12px; opacity: 0.7; }
+  .moves { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 4px; }
+  .move { background: rgba(255,255,255,0.06); border-radius: 14px; padding: 8px 6px; }
+  .move canvas { width: 84px; height: 84px; display: block; margin: 0 auto; }
+  .move b { display: block; font-size: 16px; margin-top: 2px; }
+  .move span { display: block; font-size: 12.5px; line-height: 1.45; opacity: 0.85; }
+  .btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .btn { border: 0; border-radius: 999px; padding: 13px 24px; font-size: 17px; font-weight: 700;
+    background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); cursor: pointer; font-family: inherit; }
+  .btn.ghost { background: transparent; color: var(--soft); border: 1px solid var(--line); font-weight: 600; }
+  .big { font-size: 52px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .record { color: var(--mint); font-weight: 700; }
+  .spinner { width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .practice { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); transform: translateX(-50%); z-index: 3;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(420px, calc(100% - 32px)); }
+  .practice .chip { position: static; transform: none; white-space: normal; text-align: center; }
+  .practice .btns { margin-top: 0; }
+  .practice .btn { padding: 10px 20px; font-size: 15px; }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<video id="cam" playsinline muted></video>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">回合 <b id="round">1</b>/3</div>
+  <div class="pill">得分 <b id="score">0</b></div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div class="pill">最高 <b id="bestHud">0</b></div>
+    <button class="iconbtn" id="muteBtn" aria-label="声音">♪</button>
+  </div>
+</div>
+<div class="combo" id="combo" hidden></div>
+<div class="chip" id="chip" hidden>让克里看到你的肩膀</div>
+<div class="count" id="count" hidden></div>
+<div class="toast" id="toast"><small>克里</small><span id="toastText"></span></div>
+
+<div class="practice" id="practiceBar" hidden>
+  <div class="chip" id="practiceCounts">随便出拳，看看克里认得准不准</div>
+  <div class="btns">
+    <button class="btn" id="practiceGo">开始比赛</button>
+    <button class="btn ghost" id="practiceBack">回首页</button>
+  </div>
+</div>
+
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>克里拳馆</h1>
+    <p>拳法卡片往下掉，掉进圈里那一刻出那一拳。</p>
+    <div class="moves">
+      <div class="move"><canvas data-demo="jab"></canvas><b style="color:#ff7aa2">直拳</b><span>拳头从下巴前<br>直直往前打出去</span></div>
+      <div class="move"><canvas data-demo="hook"></canvas><b style="color:#9fd8ff">勾拳</b><span>手肘抬平<br>从侧面横着往里扫</span></div>
+      <div class="move"><canvas data-demo="upper"></canvas><b style="color:#8ff0c4">上勾拳</b><span>拳头从胸口下面<br>往上掏</span></div>
+      <div class="move"><canvas data-demo="duck"></canvas><b style="color:#ffd86b">下蹲</b><span>膝盖一弯<br>往下蹲一下</span></div>
+    </div>
+    <p>左边的卡用左手，右边的卡用右手。三个回合，越来越快。</p>
+    <p id="startMsg" class="record"></p>
+    <div class="btns">
+      <button class="btn" id="startBtn">开始</button>
+      <button class="btn ghost" id="practiceBtn">先练练手</button>
+    </div>
+    <p class="tiny">退后一两步，让镜头看到肩膀和双手。画面只在你的设备上识别。</p>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden>
+  <div class="panel"><div class="spinner"></div><p id="loadText">正在叫醒摄像头…</p></div>
+</div>
+
+<div class="screen" id="endScreen" hidden>
+  <div class="panel">
+    <h1>下课啦</h1>
+    <div class="big" id="endScore">0</div>
+    <p id="endStats"></p>
+    <p id="endBest"></p>
+    <p id="endLine"></p>
+    <div class="btns">
+      <button class="btn" id="againBtn">再来一局</button>
+      <button class="btn ghost" id="homeBtn">回首页</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { HandTracker, DuckTracker, accepts } from "./punch.js";
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("bg"), ctx = canvas.getContext("2d"), video = $("cam");
+  const FONT = getComputedStyle(document.body).fontFamily;
+  let W = 0, H = 0;
+  function resize() {
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, u) => a + (b - a) * u;
+  const ease = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const params = new URLSearchParams(location.hash.slice(1).replace(/,/g, "&"));
+  const testMode = params.has("test"), debug = params.has("debug");
+
+  // ---------- punch names, colours, little figures ----------
+  const COLORS = { jab: "#ff7aa2", hook: "#9fd8ff", upper: "#8ff0c4", duck: "#ffd86b" };
+  const NAMES = { jab: "直拳", hook: "勾拳", upper: "上勾拳", duck: "下蹲" };
+  const punchName = (type, hand) => (type === "duck" ? "下蹲" : (hand === 0 ? "左" : "右") + NAMES[type]);
+
+  function bez(u, a, b, c) { const v = 1 - u; return [v * v * a[0] + 2 * v * u * b[0] + u * u * c[0], v * v * a[1] + 2 * v * u * b[1] + u * u * c[1]]; }
+  // where the punching glove is (100×100 box) at strike progress s; sx = -1 screen-left hand, +1 screen-right hand
+  function glovePath(type, sx, s) {
+    const g = [50 + 11 * sx, 44];
+    if (type === "jab") return { x: lerp(g[0], 50 + 3 * sx, s), y: lerp(44, 39, s), r: lerp(7, 14, s), e: [lerp(50 + 17 * sx, 50 + 11 * sx, s), lerp(72, 58, s)] };
+    if (type === "hook") { const [x, y] = bez(s, g, [50 + 32 * sx, 28], [50 - 6 * sx, 39]); return { x, y, r: lerp(7, 10, s), e: [lerp(50 + 17 * sx, 50 + 27 * sx, s), lerp(72, 47, s)] }; }
+    if (type === "upper") { const [x, y] = bez(s, g, [50 + 13 * sx, 76], [50 + 3 * sx, 31]); return { x, y, r: lerp(7, 10, s), e: [50 + 15 * sx, lerp(72, 66, s)] }; }
+    return { x: g[0], y: g[1], r: 7, e: [50 + 17 * sx, 72] };
+  }
+  function glove(c, x, y, r, col) {
+    c.fillStyle = col; c.beginPath(); c.ellipse(x, y, r, r * 0.9, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.55)"; c.beginPath(); c.ellipse(x - r * 0.25, y - r * 0.35, r * 0.35, r * 0.18, -0.4, 0, Math.PI * 2); c.fill();
+  }
+  // a little front-view boxer, as she sees herself in the mirror
+  function drawFigure(c, type, hand, s, trace) {
+    const sx = hand === 0 ? -1 : 1, col = COLORS[type];
+    const dy = type === "duck" ? 15 * s : 0;
+    c.save(); c.translate(0, dy);
+    c.lineCap = "round"; c.lineJoin = "round";
+    c.strokeStyle = "rgba(255,240,250,0.8)"; c.lineWidth = 3.5;
+    c.beginPath(); c.moveTo(31, 56); c.lineTo(69, 56); c.moveTo(36, 56); c.lineTo(38, 100); c.moveTo(64, 56); c.lineTo(62, 100); c.stroke();
+    c.fillStyle = "#fff0f6"; c.beginPath(); c.arc(50, 29, 11, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#3b2a3f"; c.beginPath(); c.arc(46, 29, 1.4, 0, Math.PI * 2); c.arc(54, 29, 1.4, 0, Math.PI * 2); c.fill();
+    const act = type === "duck" ? null : glovePath(type, sx, s), rest = glovePath("rest", -sx, 0);
+    const arm = (shx, p) => { c.beginPath(); c.moveTo(shx, 56); c.lineTo(p.e[0], p.e[1]); c.lineTo(p.x, p.y); c.stroke(); };
+    if (type === "duck") {
+      const a = glovePath("rest", -1, 0), b = glovePath("rest", 1, 0);
+      arm(31, a); arm(69, b); glove(c, a.x, a.y, a.r, col); glove(c, b.x, b.y, b.r, col);
+    } else {
+      arm(50 - 19 * sx, rest); glove(c, rest.x, rest.y, rest.r, "#f7c6d6");
+      if (trace) {
+        c.save(); c.setLineDash([3, 4]); c.strokeStyle = col; c.lineWidth = 2; c.beginPath();
+        for (let i = 0; i <= 14; i++) { const p = glovePath(type, sx, i / 14); i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y); }
+        c.stroke(); c.restore();
+      }
+      arm(50 + 19 * sx, act);
+      if (type === "jab" && s > 0.6) { // speed lines: it's coming at you
+        c.strokeStyle = col; c.lineWidth = 2;
+        for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + 0.3, r1 = act.r + 4, r2 = act.r + 9; c.beginPath(); c.moveTo(act.x + Math.cos(a) * r1, act.y + Math.sin(a) * r1); c.lineTo(act.x + Math.cos(a) * r2, act.y + Math.sin(a) * r2); c.stroke(); }
+      }
+      glove(c, act.x, act.y, act.r, col);
+    }
+    c.restore();
+    if (type === "duck" && trace) { // arrow down beside the head
+      c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(84, 20); c.lineTo(84, 46); c.stroke();
+      c.beginPath(); c.moveTo(78, 42); c.lineTo(90, 42); c.lineTo(84, 51); c.fill();
+      c.save(); c.setLineDash([4, 4]); c.beginPath(); c.moveTo(10, 15); c.lineTo(76, 15); c.stroke(); c.restore();
+    }
+  }
+
+  // looping demos on the start screen
+  const demos = [...document.querySelectorAll("canvas[data-demo]")].map((cv) => {
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = 84 * DPR; cv.height = 84 * DPR;
+    return { cv, c: cv.getContext("2d"), type: cv.dataset.demo, k: (84 / 100) * DPR };
+  });
+  function drawDemos(t) {
+    if ($("startScreen").hidden) return;
+    const L = 2.4, p = ((t / 1000) % L) / L, hand = Math.floor(t / 1000 / L) % 2 ? 0 : 1;
+    const s = p < 0.2 ? 0 : p < 0.42 ? ease((p - 0.2) / 0.22) : p < 0.62 ? 1 : p < 0.85 ? 1 - ease((p - 0.62) / 0.23) : 0;
+    for (const d of demos) {
+      d.c.setTransform(d.k, 0, 0, d.k, 0, 0); d.c.clearRect(0, 0, 100, 100);
+      drawFigure(d.c, d.type, hand, s, true);
+    }
+  }
+
+  // ---------- storage ----------
+  const BEST_KEY = "keli-boxing-best";
+  function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch { return 0; } }
+  function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
+  let best = loadBest();
+  $("bestHud").textContent = best;
+  if (best > 0) $("startMsg").textContent = "你的最高分：" + best;
+
+  // ---------- audio ----------
+  let audio = null, muted = false, noiseBuf = null;
+  function initAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      if (!noiseBuf) {
+        noiseBuf = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.15), audio.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+      }
+    } catch { audio = null; }
+  }
+  function tone(freq, dur, type = "sine", vol = 0.1, delay = 0) {
+    if (muted || !audio) return;
+    const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  // a padded "thump" on the mitt
+  function thump(pitch = 1, vol = 1) {
+    if (muted || !audio) return;
+    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(180 * pitch, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.4 * vol, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.18);
+    if (noiseBuf) {
+      const n = audio.createBufferSource(), f = audio.createBiquadFilter(), ng = audio.createGain();
+      n.buffer = noiseBuf; f.type = "bandpass"; f.frequency.value = 1400 * pitch; ng.gain.value = 0.35 * vol;
+      n.connect(f).connect(ng).connect(audio.destination); n.start(t);
+    }
+  }
+  const sfx = {
+    perfect(c) { thump(1.15 + Math.min(c, 16) * 0.02, 1); tone(1318, 0.12, "triangle", 0.05, 0.03); },
+    good() { thump(1, 0.9); },
+    soft() { thump(0.85, 0.55); },
+    duck() { [523, 392].forEach((f, i) => tone(f, 0.16, "triangle", 0.07, i * 0.07)); },
+    miss() { tone(260, 0.2, "sine", 0.04); },
+    beep(f) { tone(f, 0.12, "square", 0.04); },
+    bell() { [0, 0.28].forEach((d) => { tone(1568, 0.9, "sine", 0.07, d); tone(2349, 0.6, "sine", 0.03, d); }); },
+    end() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.32, "triangle", 0.08, i * 0.13)); },
+  };
+  $("muteBtn").addEventListener("click", () => { muted = !muted; $("muteBtn").textContent = muted ? "×" : "♪"; });
+
+  // ---------- camera + pose ----------
+  let landmarker = null, lastVideoTime = -1, camReady = false;
+  let body = null, joints = null, lastBodySeen = 0;
+  const hands = [new HandTracker(0), new HandTracker(1)], duck = new DuckTracker();
+  const wrists = [null, null]; // screen points for the little gloves
+  const flash = [0, 0];       // glove glow after a punch
+  let events = [];            // punches waiting to be judged this frame
+  let live = null;            // debug readout
+
+  function mapPoint(lm) {
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+  }
+
+  async function startCamera(then) {
+    initAudio();
+    if (camReady || testMode) { then(); return; }
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "没能打开摄像头。在浏览器里允许摄像头之后再点一次吧。";
+      return;
+    }
+    $("loadText").textContent = "正在加载身体识别…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.35 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      const s = video.srcObject; if (s) s.getTracks().forEach((t) => t.stop());
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "身体识别没加载成功，刷新一下再试试。";
+      return;
+    }
+    camReady = true;
+    $("loadScreen").hidden = true;
+    then();
+  }
+
+  const vis = (p) => (p.visibility == null ? 1 : p.visibility);
+  const d3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+  function setBody(cx, sy, sw, now) {
+    if (body) { body.sw += (sw - body.sw) * 0.15; body.cx += (cx - body.cx) * 0.15; body.sy += (sy - body.sy) * 0.15; }
+    else body = { cx, sy, sw };
+    lastBodySeen = now;
+  }
+
+  function track(now) {
+    if (testMode) { setBody(W / 2, H * 0.45, Math.min(W, H) * 0.28, now); return; }
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const T = now / 1000;
+    const lm = res.landmarks && res.landmarks[0], wl = res.worldLandmarks && res.worldLandmarks[0];
+    if (!lm || vis(lm[11]) < 0.4 || vis(lm[12]) < 0.4) {
+      joints = null;
+      const e = duck.lost(T); if (e) events.push(e);
+      return;
+    }
+    const P = (i) => mapPoint(lm[i]);
+    const ls = P(11), rs = P(12);
+    setBody((ls.x + rs.x) / 2, (ls.y + rs.y) / 2, Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)), now);
+    const sw = body.sw;
+    const le = P(13), re = P(14), lw = P(15), rw = P(16);
+    joints = { ls, rs, le, re, lw, rw, show: [vis(lm[13]) > 0.3, vis(lm[14]) > 0.3, vis(lm[15]) > 0.3, vis(lm[16]) > 0.3] };
+
+    // head height, for ducking
+    if (vis(lm[0]) > 0.4) { const e = duck.push(T, P(0).y / sw); if (e) events.push(e); }
+    else { const e = duck.lost(T); if (e) events.push(e); }
+
+    const swW = wl ? d3(wl[11], wl[12]) : 0, swN = Math.abs(lm[11].x - lm[12].x) || 0.1;
+    live = { drop: duck.drop };
+    // her left hand shows on the screen's left (the view is mirrored)
+    [[15, 11, 12], [16, 12, 11]].forEach(([w, s, o], k) => {
+      if (vis(lm[w]) < 0.35) return;
+      const pw = P(w), ps = P(s), po = P(o);
+      const L = Math.hypot(po.x - ps.x, po.y - ps.y) || 1, ux = (po.x - ps.x) / L, uy = (po.y - ps.y) / L;
+      const dx = pw.x - ps.x, dy = pw.y - ps.y;
+      const side = (dx * ux + dy * uy) / sw, up = -dy / sw;
+      const pe = P(s === 11 ? 13 : 14), elev = vis(lm[s === 11 ? 13 : 14]) > 0.3 ? -(pe.y - ps.y) / sw : -0.7;
+      let fwd, ext;
+      if (wl && swW > 0.05) { fwd = -(wl[w].z - wl[s].z) / swW; ext = d3(wl[w], wl[s]) / swW; }
+      else { fwd = -(lm[w].z - lm[s].z) / swN; ext = Math.hypot(dx, dy) / sw; }
+      wrists[k] = { x: pw.x, y: pw.y, e: k ? re : le, seen: now };
+      live["h" + k] = { side, up, fwd, ext, elev };
+      const e = hands[k].push({ t: T, side, up, fwd, ext, elev });
+      if (e) events.push(e);
+    });
+  }
+  const bodyVisible = (now) => body && now - lastBodySeen < 1200;
+
+  // #test: no camera; keys throw punches. A S D = left jab/hook/upper, J K L = right, space = duck
+  if (testMode) {
+    const keys = { a: [0, "jab"], s: [0, "hook"], d: [0, "upper"], j: [1, "jab"], k: [1, "hook"], l: [1, "upper"] };
+    window.addEventListener("keydown", (e) => {
+      const t = performance.now() / 1000;
+      if (e.key === " ") { events.push({ type: "duck", t }); e.preventDefault(); return; }
+      const m = keys[e.key.toLowerCase()]; if (!m) return;
+      const scores = { jab: 0.1, hook: 0.1, upper: 0.1 }; scores[m[1]] = 1;
+      events.push({ hand: m[0], type: m[1], scores, t });
+      flash[m[0]] = 0.35;
+    });
+  }
+
+  // ---------- rounds and combos ----------
+  // L/R = left/right hand, J = 直拳, H = 勾拳, U = 上勾拳, D = 下蹲
+  const ROUNDS = [
+    { beat: 0.95, lead: 1.9, len: 30, intro: "第 1 回合", sub: "直拳 + 勾拳",
+      combos: ["LJ RJ", "LJ LJ RJ", "LJ RH", "RJ LH", "LJ RJ LH", "LH RH"] },
+    { beat: 0.82, lead: 1.65, len: 30, intro: "第 2 回合", sub: "加上勾拳",
+      combos: ["LJ RU", "RU LH", "LU RU", "LJ RJ LU", "LH RU LH", "RJ LU RH", "LJ RJ"] },
+    { beat: 0.7, lead: 1.45, len: 32, intro: "最后一回合", sub: "还要下蹲躲",
+      combos: ["LJ RJ D", "D LH RH", "LJ RJ LH RU", "LU RH D RJ", "RJ LH D LH", "LJ RU LH RJ", "D RJ LJ"] },
+  ];
+  const TOK = { J: "jab", H: "hook", U: "upper" };
+  function buildRound(r, t0) {
+    const R = ROUNDS[r], out = [];
+    let t = 1.4, prev = -1, n = 0;
+    while (t < R.len - 1.5) {
+      let i;
+      do { i = r === 0 && n < 2 ? n : Math.floor(Math.random() * R.combos.length); } while (i === prev && R.combos.length > 1 && !(r === 0 && n < 2));
+      prev = i; n++;
+      for (const tok of R.combos[i].split(" ")) {
+        out.push(tok === "D" ? { type: "duck", hand: -1, T: t0 + t } : { type: TOK[tok[1]], hand: tok[0] === "L" ? 0 : 1, T: t0 + t });
+        t += R.beat;
+      }
+      t += R.beat * (r === 2 ? 1.4 : 1.8);
+    }
+    return { cues: out, end: t0 + R.len };
+  }
+
+  // ---------- game state ----------
+  const WIN = { PERFECT: 0.2, GOOD: 0.4, OK: 0.65 };
+  const MILESTONES = { 20: "热身完毕，拳头开始有风了", 50: "这组合拳打得我心服口服", 90: "你是不是偷偷去学拳击了？老实交代", 140: "好啦好啦，克里拳馆你当馆长" };
+  const PERFECT_LINES = ["漂亮！", "完美！", "就是这样！", "帅！"];
+  const REST_LINES = [
+    "喝口水，甩甩手。下一回合加上勾拳，拳头从下往上掏",
+    "最后一回合会快一点，看到黄色的卡就蹲下去",
+  ];
+  const END_LINES = ["出了一身汗吧，过来，给你擦擦", "今天的拳都打在我心上了（笑）", "拳头收一收，换我抱一下", "教练给你打满分，再来一局也行"];
+
+  let phase = "idle", paused = false; // idle | wait | count | play | rest | end | practice
+  let score = 0, combo = 0, maxCombo = 0, perfects = 0, hits = 0, wrongs = 0, misses = 0, totalCues = 0;
+  let round = 0, st = 0, roundEnd = 0, cues = [], restT = 0, countT = 0, lastBeep = 0, hintAt = 0;
+  let sparks = [], floaters = [], rings = [], shake = 0, bigLabel = null;
+  const practiceCounts = { jab: 0, hook: 0, upper: 0, duck: 0 };
+
+  let toastTimer = null;
+  function toast(text, ms = 2400) {
+    $("toastText").textContent = text; $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), ms);
+  }
+
+  function showScreen(id) { for (const s of ["startScreen", "loadScreen", "endScreen"]) $(s).hidden = s !== id; }
+
+  function startGame() {
+    score = 0; combo = 0; maxCombo = 0; perfects = 0; hits = 0; wrongs = 0; misses = 0; totalCues = 0;
+    round = 0; st = 0; cues = []; sparks = []; floaters = []; rings = []; events = []; bigLabel = null;
+    $("score").textContent = "0"; $("round").textContent = "1"; $("combo").hidden = true;
+    showScreen(null); $("practiceBar").hidden = true;
+    $("hud").hidden = false; $("chip").hidden = false;
+    phase = "wait"; countT = 0;
+  }
+
+  function startPractice() {
+    showScreen(null); $("hud").hidden = true; $("chip").hidden = true; $("combo").hidden = true;
+    $("practiceBar").hidden = false; cues = []; events = []; bigLabel = null;
+    for (const k in practiceCounts) practiceCounts[k] = 0;
+    updatePracticeCounts();
+    phase = "practice";
+  }
+  function updatePracticeCounts() {
+    const c = practiceCounts;
+    $("practiceCounts").textContent = c.jab + c.hook + c.upper + c.duck === 0
+      ? "随便出拳，看看克里认得准不准"
+      : `直拳 ${c.jab} · 勾拳 ${c.hook} · 上勾拳 ${c.upper} · 下蹲 ${c.duck}`;
+  }
+
+  function beginRound(r) {
+    round = r; $("round").textContent = r + 1;
+    const b = buildRound(r, st);
+    cues = b.cues; roundEnd = b.end; totalCues += cues.length;
+    phase = "play"; sfx.bell();
+    $("chip").textContent = ROUNDS[r].sub;
+  }
+
+  // lanes: left hand on the left, right hand on the right, ducks in the middle
+  function laneX(c) { return c.hand === 0 ? clamp(W * 0.2, 70, W * 0.3) : c.hand === 1 ? W - clamp(W * 0.2, 70, W * 0.3) : W / 2; }
+  const hitY = () => clamp(H * 0.62, 220, H - 140);
+  const cardSize = () => clamp(Math.min(W, H) * 0.19, 66, 124);
+
+  function addScore(n) {
+    const before = score; score += n; $("score").textContent = score;
+    for (const m of Object.keys(MILESTONES).map(Number)) if (before < m && score >= m) { toast(MILESTONES[m], 2800); return; }
+  }
+  function setCombo(v) {
+    combo = v; maxCombo = Math.max(maxCombo, combo);
+    const c = $("combo");
+    if (combo >= 3) { c.hidden = false; c.textContent = "连击 ×" + combo; } else c.hidden = true;
+  }
+
+  function float(x, y, text, c, size = 22, life = 0.9) { floaters.push({ x, y, text, c, t: 0, size, life }); }
+  function burst(x, y, n, color) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 240;
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.45 + Math.random() * 0.35, t: 0, c: Math.random() < 0.3 ? "#fff" : color, s: 2 + Math.random() * 3 });
+    }
+  }
+
+  function judge(ev, nowS) {
+    if (ev.hand != null) flash[ev.hand] = 0.35;
+    if (phase === "practice") {
+      practiceCounts[ev.type]++; updatePracticeCounts();
+      bigLabel = { text: punchName(ev.type, ev.hand), type: ev.type, hand: ev.hand, t: 0 };
+      ev.type === "duck" ? sfx.duck() : sfx.good();
+      return;
+    }
+    if (phase !== "play") return;
+    const te = st - Math.max(0, nowS - ev.t);
+    const fits = (c) => !c.judged && (ev.type === "duck" ? c.type === "duck" : c.type !== "duck" && c.hand === ev.hand);
+    let cue = null, bd = 1e9;
+    for (const c of cues) if (fits(c)) { const d = Math.abs(te - c.T); if (d <= WIN.OK && d < bd) { cue = c; bd = d; } }
+    if (!cue) {
+      // nothing to hit: still show what she threw, so she learns the moves
+      const x = ev.type === "duck" ? W / 2 : laneX({ hand: ev.hand });
+      float(x, hitY() + cardSize() * 0.9, punchName(ev.type, ev.hand), COLORS[ev.type], 16, 0.7);
+      if (ev.hand != null && nowS > hintAt && cues.some((c) => !c.judged && c.type !== "duck" && c.hand !== ev.hand && Math.abs(te - c.T) < WIN.OK)) {
+        hintAt = nowS + 6; toast("换另一只手哦，看卡片在哪一边", 1600);
+      }
+      return;
+    }
+    cue.judged = true; cue.hitAt = st;
+    const x = laneX(cue), y = hitY();
+    const right = ev.type === "duck" || accepts(ev, cue.type);
+    if (right) {
+      cue.result = "hit"; hits++;
+      const grade = bd <= WIN.PERFECT ? 3 : bd <= WIN.GOOD ? 2 : 1;
+      setCombo(combo + 1);
+      const bonus = combo >= 16 ? 2 : combo >= 8 ? 1 : 0;
+      addScore(grade + bonus);
+      if (grade === 3) { perfects++; shake = 0.12; }
+      if (cue.type === "duck") sfx.duck(); else grade === 3 ? sfx.perfect(combo) : sfx.good();
+      burst(x, y, grade === 3 ? 20 : 12, COLORS[cue.type]);
+      rings.push({ x, y, r: cardSize() * 0.55, t: 0, c: COLORS[cue.type] });
+      float(x, y - cardSize() * 0.75, grade === 3 ? pick(PERFECT_LINES) : grade === 2 ? "不错" : "打中", grade === 3 ? "#ffd86b" : "#fff4c9", grade === 3 ? 26 : 22);
+      float(x, y + cardSize() * 0.85, punchName(cue.type, cue.hand) + " +" + (grade + bonus), COLORS[cue.type], 17);
+    } else {
+      cue.result = "wrong"; wrongs++;
+      addScore(1); sfx.soft();
+      rings.push({ x, y, r: cardSize() * 0.5, t: 0, c: "rgba(255,255,255,0.7)" });
+      float(x, y - cardSize() * 0.75, "差一点", "#fff4c9", 20);
+      float(x, y + cardSize() * 0.85, "看着像" + NAMES[ev.type], COLORS[ev.type], 16, 1.2);
+    }
+  }
+
+  function endGame() {
+    phase = "end";
+    $("chip").hidden = true; $("combo").hidden = true; cues = [];
+    sfx.end();
+    const isRecord = score > best;
+    if (isRecord) { best = score; saveBest(best); $("bestHud").textContent = best; }
+    $("endScore").textContent = score;
+    $("endStats").textContent = `打中 ${hits}/${totalCues}，完美 ${perfects} 次，最高连击 ${maxCombo}`;
+    $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : "最高分：" + best;
+    $("endLine").textContent = "克里：" + pick(END_LINES);
+    $("endScreen").hidden = false;
+  }
+
+  function update(dt, now) {
+    const nowS = now / 1000;
+    const evs = events; events = [];
+    for (const f of [0, 1]) flash[f] = Math.max(0, flash[f] - dt);
+    if (paused) return;
+    if (phase === "practice") { for (const e of evs) judge(e, nowS); return; }
+    if (["idle", "end"].includes(phase)) return;
+    const seen = bodyVisible(now), chip = $("chip"), el = $("count");
+    if (phase === "wait") {
+      if (seen) { countT += dt; chip.textContent = "看到你啦，双拳护住下巴…"; if (countT > 0.8) { phase = "count"; countT = 3.4; lastBeep = 4; } }
+      else { countT = 0; chip.textContent = "让克里看到你的肩膀和双手"; }
+      return;
+    }
+    if (phase === "count") {
+      countT -= dt;
+      const n = Math.ceil(countT - 0.4);
+      el.hidden = false; el.classList.remove("small");
+      if (n >= 1) { el.textContent = n; if (n < lastBeep) { sfx.beep(660); lastBeep = n; } }
+      else { el.textContent = "开打！"; if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; } }
+      if (countT <= 0) { el.hidden = true; beginRound(0); }
+      return;
+    }
+    if (phase === "rest") {
+      restT -= dt;
+      el.hidden = false; el.classList.add("small");
+      const R = ROUNDS[round + 1];
+      el.innerHTML = restT > 3 ? `${R.intro}<br><span style="font-size:24px;color:#fff4c9">${R.sub}</span>` : String(Math.ceil(restT));
+      if (restT <= 3 && Math.ceil(restT) < lastBeep) { sfx.beep(660); lastBeep = Math.ceil(restT); }
+      if (restT <= 0) { el.hidden = true; el.classList.remove("small"); beginRound(round + 1); }
+      return;
+    }
+    // play
+    if (!seen) { chip.textContent = "我看不到你了，回到画面里"; return; } // song time and cards pause
+    chip.textContent = combo >= 8 ? "手感来了！" : ROUNDS[round].sub;
+    st += dt;
+    for (const e of evs) judge(e, nowS);
+    for (const c of cues) if (!c.judged && st > c.T + WIN.OK) {
+      c.judged = true; c.result = "miss"; c.hitAt = st; misses++;
+      setCombo(0); sfx.miss();
+      float(laneX(c), hitY() - cardSize() * 0.75, "漏了", "rgba(255,255,255,0.6)", 18);
+    }
+    if (st > roundEnd && cues.every((c) => c.judged)) {
+      if (round < ROUNDS.length - 1) {
+        phase = "rest"; restT = 6; lastBeep = 4; sfx.bell();
+        toast(REST_LINES[round], 3800);
+        chip.textContent = "休息一下";
+      } else endGame();
+    }
+  }
+
+  // ---------- visuals ----------
+  const sky = Array.from({ length: 50 }, () => ({ x: Math.random(), y: Math.random() * 0.7, s: Math.random() * 1.5 + 0.4, p: Math.random() * 6 }));
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+  }
+  function drawCard(c, x, y, S, alpha) {
+    ctx.save(); ctx.globalAlpha = alpha;
+    roundRect(x - S / 2, y - S / 2, S, S, S * 0.22);
+    ctx.fillStyle = "rgba(38,26,58,0.78)"; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = COLORS[c.type]; ctx.stroke();
+    ctx.save(); ctx.translate(x - S * 0.42, y - S * 0.47); ctx.scale(S * 0.84 / 100, S * 0.84 / 100);
+    ctx.beginPath(); ctx.rect(0, 0, 100, 100); ctx.clip();
+    drawFigure(ctx, c.type, c.hand, 1, true);
+    ctx.restore();
+    ctx.fillStyle = COLORS[c.type]; ctx.font = `800 ${Math.round(S * 0.2)}px ${FONT}`;
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillText(punchName(c.type, c.hand), x, y + S / 2 + 6);
+    ctx.restore();
+  }
+
+  function drawLanes(t) {
+    const S = cardSize(), y = hitY();
+    const lanes = [{ hand: 0 }, { hand: 1 }];
+    if (round === 2 || cues.some((c) => c.type === "duck")) lanes.push({ hand: -1 });
+    for (const l of lanes) {
+      const x = laneX(l);
+      const soon = cues.some((c) => !c.judged && laneX(c) === x && Math.abs(c.T - st) < 0.25);
+      ctx.save();
+      ctx.strokeStyle = soon ? "rgba(255,216,107,0.95)" : "rgba(255,240,250,0.35)";
+      ctx.lineWidth = soon ? 5 : 3; ctx.setLineDash(soon ? [] : [8, 8]); ctx.lineDashOffset = -t * 0.02;
+      roundRect(x - S * 0.58, y - S * 0.58, S * 1.16, S * 1.16, S * 0.28); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "rgba(255,240,250,0.35)"; ctx.font = `700 13px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.fillText(l.hand === 0 ? "左手" : l.hand === 1 ? "右手" : "蹲", x, y - S * 0.62);
+    }
+  }
+
+  function drawCues() {
+    const R = ROUNDS[round], S = cardSize(), yH = hitY(), top = -S;
+    for (const c of cues) {
+      const x = laneX(c);
+      if (c.judged) {
+        const age = st - c.hitAt; if (age > 0.3 || c.result === "miss") continue;
+        drawCard(c, x, yH, S * (1 + age * 1.2), 1 - age / 0.3);
+        continue;
+      }
+      const ahead = c.T - st;
+      if (ahead > R.lead) continue;
+      const y = ahead >= 0 ? lerp(yH, top, ahead / R.lead) : yH + (-ahead) * 60;
+      drawCard(c, x, y, S, ahead < 0 ? Math.max(0.25, 1 + ahead * 1.5) : Math.min(1, (R.lead - ahead) * 4));
+    }
+  }
+
+  function drawGlove(p, k, now) {
+    const R = clamp((body ? body.sw : 160) * 0.17, 16, 34), f = flash[k];
+    let ang = -Math.PI / 2; if (p.e) ang = Math.atan2(p.y - p.e.y, p.x - p.e.x);
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(ang);
+    if (f > 0) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 2.4);
+      g.addColorStop(0, `rgba(255,216,107,${f * 2})`); g.addColorStop(1, "rgba(255,216,107,0)");
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 2.4, 0, Math.PI * 2); ctx.fill();
+    }
+    const g = ctx.createRadialGradient(-R * 0.25, -R * 0.35, 2, 0, 0, R);
+    g.addColorStop(0, "#ffb3c8"); g.addColorStop(1, "#e8406f");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, R, R * 0.88, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff4f7"; roundRect(-R * 1.45, -R * 0.55, R * 0.6, R * 1.1, R * 0.2); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.55)"; ctx.beginPath(); ctx.ellipse(R * 0.2, -R * 0.42, R * 0.32, R * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function draw(t, dt) {
+    ctx.save();
+    if (shake > 0) { shake -= dt; const m = 6 * (shake / 0.12); ctx.translate(rand(-m, m), rand(-m, m)); }
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2a1f4a"); g.addColorStop(0.6, "#4f3a7d"); g.addColorStop(1, "#7f88c9");
+    ctx.fillStyle = g; ctx.fillRect(-10, -10, W + 20, H + 20);
+    if (video.readyState >= 2 && video.srcObject) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+      ctx.save(); ctx.globalAlpha = 0.38; ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+      ctx.fillStyle = "rgba(50, 30, 90, 0.3)"; ctx.fillRect(0, 0, W, H);
+    }
+    for (const s of sky) {
+      ctx.globalAlpha = 0.3 + 0.35 * Math.sin(t * 0.0015 + s.p);
+      ctx.fillStyle = "#fff4c9"; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    const seen = t - lastBodySeen < 700;
+    if (seen && joints) {
+      ctx.strokeStyle = "rgba(255, 240, 250, 0.3)"; ctx.lineWidth = 6; ctx.lineCap = "round";
+      const seg = (a, b, ok = true) => { if (!ok) return; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+      seg(joints.ls, joints.rs);
+      seg(joints.ls, joints.le, joints.show[0]); seg(joints.le, joints.lw, joints.show[0] && joints.show[2]);
+      seg(joints.rs, joints.re, joints.show[1]); seg(joints.re, joints.rw, joints.show[1] && joints.show[3]);
+    }
+
+    if (["play", "rest"].includes(phase)) { drawLanes(t); drawCues(); }
+
+    if (seen) [0, 1].forEach((k) => { const w = wrists[k]; if (w && t - w.seen < 400) drawGlove(w, k, t); });
+
+    rings = rings.filter((p) => (p.t += dt) < 0.35);
+    for (const p of rings) {
+      const u = p.t / 0.35;
+      ctx.globalAlpha = 1 - u; ctx.strokeStyle = p.c; ctx.lineWidth = 5 * (1 - u) + 1;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + u * 0.9), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    sparks = sparks.filter((p) => (p.t += dt) < p.life);
+    for (const p of sparks) {
+      p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2); ctx.fill();
+    }
+    floaters = floaters.filter((p) => (p.t += dt) < p.life);
+    for (const p of floaters) {
+      ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c;
+      ctx.font = `800 ${p.size}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(p.text, p.x, p.y - p.t * 40);
+    }
+    ctx.globalAlpha = 1;
+
+    // practice: what Keli just saw, big in the middle
+    if (phase === "practice" && bigLabel) {
+      bigLabel.t += dt;
+      const u = bigLabel.t, a = u < 1.2 ? 1 : Math.max(0, 1 - (u - 1.2) / 0.6);
+      if (a > 0) {
+        const S = clamp(Math.min(W, H) * 0.28, 100, 180), x = W / 2, y = H * 0.36, pop = 1 + 0.25 * Math.max(0, 1 - u * 6);
+        ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.scale(pop, pop);
+        drawCard({ type: bigLabel.type, hand: bigLabel.hand }, 0, 0, S, 1);
+        ctx.restore();
+      }
+    }
+
+    if (debug && live) {
+      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(8, H - 120, 420, 110);
+      ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+      const f = (v) => (v == null ? "  -  " : (v >= 0 ? " " : "") + v.toFixed(2));
+      [0, 1].forEach((k) => { const h = live["h" + k]; if (h) ctx.fillText(`${k ? "R" : "L"} side${f(h.side)} up${f(h.up)} fwd${f(h.fwd)} ext${f(h.ext)} elb${f(h.elev)}`, 14, H - 114 + k * 16); });
+      ctx.fillText(`duck drop ${f(live.drop)}`, 14, H - 82);
+      if (lastEv) ctx.fillText(`last ${lastEv.hand ?? "-"} ${lastEv.type} ` + (lastEv.scores ? `j${f(lastEv.scores.jab)} h${f(lastEv.scores.hook)} u${f(lastEv.scores.upper)}` : ""), 14, H - 64);
+    }
+    ctx.restore();
+  }
+  let lastEv = null;
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    track(now);
+    if (events.length) lastEv = events[events.length - 1];
+    update(dt, now); draw(now, dt); drawDemos(now);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  document.addEventListener("visibilitychange", () => { paused = document.hidden; last = performance.now(); });
+  const goHome = () => {
+    phase = "idle"; $("hud").hidden = true; $("chip").hidden = true; $("practiceBar").hidden = true; $("combo").hidden = true; $("count").hidden = true;
+    $("startMsg").textContent = best > 0 ? "你的最高分：" + best : "";
+    showScreen("startScreen");
+  };
+  $("startBtn").addEventListener("click", () => startCamera(startGame));
+  $("practiceBtn").addEventListener("click", () => startCamera(startPractice));
+  $("practiceGo").addEventListener("click", () => { initAudio(); startGame(); });
+  $("practiceBack").addEventListener("click", goHome);
+  $("againBtn").addEventListener("click", () => { initAudio(); startGame(); });
+  $("homeBtn").addEventListener("click", goHome);
+</script>
+</body>
+</html>

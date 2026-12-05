@@ -4,3 +4,4 @@
 - gesture-challenge/：比手势挑战
 - reach-stars/：克里的摘星星，原地伸手摘星星的体感小游戏（不用跳）
 - dodge-paper/：躲克里的纸团，左右躲、蹲下躲的体感小游戏
+- boxing-combo/：克里拳馆，跟着卡片打直拳、勾拳、上勾拳和下蹲的组合拳小游戏
