@@ -128,7 +128,7 @@
 </div>
 
 <script type="module">
-  import { HandTracker, DuckTracker, accepts } from "./punch.js";
+  import { HandTracker, DuckTracker, accepts, readArms } from "./punch.js";
 
   const $ = (id) => document.getElementById(id);
   const canvas = $("bg"), ctx = canvas.getContext("2d"), video = $("cam");
@@ -396,24 +396,14 @@
     if (vis(lm[0]) > 0.4) { const e = duck.push(T, P(0).y / sw); if (e) events.push(e); }
     else { const e = duck.lost(T); if (e) events.push(e); }
 
-    const swW = wl ? d3(wl[11], wl[12]) : 0, swN = Math.abs(lm[11].x - lm[12].x) || 0.1;
     live = { drop: duck.drop };
     // k = 0 is whichever arm is on the screen's left, k = 1 the screen's right, so cards on the
     // left always mean the hand she sees on the left, even if a phone hands us a pre-mirrored picture
-    const sides = ls.x <= rs.x ? [[15, 11, 12], [16, 12, 11]] : [[16, 12, 11], [15, 11, 12]];
-    sides.forEach(([w, s, o], k) => {
-      if (vis(lm[w]) < 0.35) return;
-      const pw = P(w), ps = P(s), po = P(o);
-      const L = Math.hypot(po.x - ps.x, po.y - ps.y) || 1, ux = (po.x - ps.x) / L, uy = (po.y - ps.y) / L;
-      const dx = pw.x - ps.x, dy = pw.y - ps.y;
-      const side = (dx * ux + dy * uy) / sw, up = -dy / sw;
-      const pe = P(s === 11 ? 13 : 14), elev = vis(lm[s === 11 ? 13 : 14]) > 0.3 ? -(pe.y - ps.y) / sw : -0.7;
-      let fwd, ext;
-      if (wl && swW > 0.05) { fwd = -(wl[w].z - wl[s].z) / swW; ext = d3(wl[w], wl[s]) / swW; }
-      else { fwd = -(lm[w].z - lm[s].z) / swN; ext = Math.hypot(dx, dy) / sw; }
-      wrists[k] = { x: pw.x, y: pw.y, e: pe, seen: now };
-      live["h" + k] = { side, up, fwd, ext, elev };
-      const e = hands[k].push({ t: T, side, up, fwd, ext, elev });
+    readArms(lm, wl, P, sw, vis).forEach((a, k) => {
+      if (!a) return;
+      wrists[k] = { x: a.pw.x, y: a.pw.y, e: a.pe, seen: now };
+      live["h" + k] = a;
+      const e = hands[k].push({ t: T, ...a });
       if (e) events.push(e);
     });
   }
@@ -572,10 +562,10 @@
       rings.push({ x, y, r: cardSize() * 0.55, t: 0, c: COLORS[cue.type] });
       float(x, y - cardSize() * 0.8, grade === 3 ? pick(PERFECT_LINES) : grade === 2 ? "不错" : "打中", grade === 3 ? "#ffd86b" : "#fff4c9", Math.round(cardSize() * 0.26));
     } else {
-      cue.result = "wrong"; wrongs++;
-      addScore(1); sfx.soft();
-      rings.push({ x, y, r: cardSize() * 0.5, t: 0, c: "rgba(255,255,255,0.7)" });
-      float(x, y - cardSize() * 0.8, "像" + NAMES[ev.type], COLORS[ev.type], Math.round(cardSize() * 0.24), 1.1);
+      // not the asked-for punch: say what it looked like, but leave the card open so a second try
+      // (or a misread first try) can still land it before the card passes
+      cue.judged = false; cue.wrongTry = ev.type;
+      if (!cue.hinted) { cue.hinted = true; sfx.soft(); float(x, y - cardSize() * 0.8, "像" + NAMES[ev.type], COLORS[ev.type], Math.round(cardSize() * 0.24), 1.1); }
     }
   }
 
@@ -629,7 +619,9 @@
     st += dt;
     for (const e of evs) judge(e, nowS);
     for (const c of cues) if (!c.judged && st > c.T + WIN.OK) {
-      c.judged = true; c.result = "miss"; c.hitAt = st; misses++;
+      c.judged = true; c.hitAt = st;
+      if (c.wrongTry) { c.result = "wrong"; wrongs++; addScore(1); rings.push({ x: laneX(c), y: hitY(), r: cardSize() * 0.5, t: 0, c: "rgba(255,255,255,0.7)" }); continue; }
+      c.result = "miss"; misses++;
       setCombo(0); sfx.miss();
       float(laneX(c), hitY() - cardSize() * 0.8, "漏了", "rgba(255,255,255,0.6)", Math.round(cardSize() * 0.22));
     }
@@ -780,7 +772,7 @@
       ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(8, H - 120, 420, 110);
       ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "left"; ctx.textBaseline = "top";
       const f = (v) => (v == null ? "  -  " : (v >= 0 ? " " : "") + v.toFixed(2));
-      [0, 1].forEach((k) => { const h = live["h" + k]; if (h) ctx.fillText(`${k ? "R" : "L"} side${f(h.side)} up${f(h.up)} fwd${f(h.fwd)} ext${f(h.ext)} elb${f(h.elev)}`, 14, H - 114 + k * 16); });
+      [0, 1].forEach((k) => { const h = live["h" + k]; if (h) ctx.fillText(`${k ? "R" : "L"} in${f(h.side)} up${f(h.up)} elb${f(h.ux)},${f(h.uy)} arm${f(h.fx)},${f(h.fy)} fwd${f(h.fwd)} fc${f(hands[k].hist.length ? hands[k].hist[hands[k].hist.length - 1].fc : 0)}`, 14, H - 114 + k * 16); });
       ctx.fillText(`duck drop ${f(live.drop)}`, 14, H - 82);
       if (lastEv) ctx.fillText(`last ${lastEv.hand ?? "-"} ${lastEv.type} ` + (lastEv.scores ? `j${f(lastEv.scores.jab)} h${f(lastEv.scores.hook)} u${f(lastEv.scores.upper)}` : ""), 14, H - 64);
     }
