@@ -18,6 +18,7 @@
   video { display:none; }
   .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
     padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 24px); background:radial-gradient(circle at 50% 20%, #4a3446, #241b26 75%); text-align:center; overflow-y:auto; }
+  #startScreen { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 20px); }
   h1 { font-size:34px; margin:0 0 6px; color:var(--gold); letter-spacing:2px; }
   .sub { font-size:16px; opacity:.85; margin:0 0 18px; line-height:1.5; }
   .moves { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:min(100%,420px); margin-bottom:16px; }
@@ -32,6 +33,11 @@
   .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
   .opt { display:flex; align-items:center; gap:8px; font-size:15px; margin:4px 0; justify-content:center; }
   .opt input { width:20px; height:20px; accent-color:#f3b54a; }
+  .levels { display:flex; gap:8px; justify-content:center; margin:4px 0 10px; }
+  .lv { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:8px 14px; font-size:16px; font-family:inherit; cursor:pointer; min-width:92px; }
+  .lv small { display:block; font-size:12px; opacity:.75; margin-top:2px; }
+  .lv.on { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border-color:transparent; font-weight:700; }
+  .trained { font-size:15px; line-height:1.7; margin:4px 0 6px; color:var(--mint); }
   .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:10px; }
   .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center;
     padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0; pointer-events:none; }
@@ -66,14 +72,21 @@
   <h1>淘气猫捣乱</h1>
   <p class="sub">一只猫趴在架子上，想把家里弄得一团糟。<br>用你的身体阻止它。</p>
   <div class="moves">
-    <div class="move"><div class="ic">☕</div><b>接杯子</b><span>发光的圈出现在哪，<br>就把手伸过去</span></div>
+    <div class="move"><div class="ic">☕</div><b>接杯子</b><span>手伸进发光的圈；<br>绿色的圈要蹲下去接</span></div>
     <div class="move"><div class="ic">🧶</div><b>蹲一下</b><span>毛线球飞过来，<br>头低过虚线</span></div>
-    <div class="move"><div class="ic">🙌</div><b>举双手</b><span>猫偷偷靠近时，<br>两只手举过头吓跑它</span></div>
-    <div class="move"><div class="ic">↔️</div><b>歪过去挡</b><span>猫往哪边跑，<br>身体就往哪边歪</span></div>
-    <div class="move" style="grid-column:span 2"><div class="ic">👀</div><b>别动</b><span>猫盯着你看的时候，站着别动，趁机喘口气</span></div>
+    <div class="move"><div class="ic">🙌</div><b>举双手</b><span>猫偷偷靠近时，<br>两只手举过头</span></div>
+    <div class="move"><div class="ic">↔️</div><b>挡住它</b><span>猫往哪边跑，<br>你就往哪边挪</span></div>
+    <div class="move"><div class="ic">🐈</div><b>半蹲撑住</b><span>猫跳上你肩膀赖着，<br>蹲住几秒它才下来</span></div>
+    <div class="move"><div class="ic">👀</div><b>别动</b><span>猫盯着你的时候，<br>站着别动，喘口气</span></div>
   </div>
-  <p class="tips">手机竖着立好，人往后站，让画面拍到<b>头、肩膀和举起来的手</b>。<br>一局两分半，中间猫会去喝水，你也歇一下。<br>漏接了不扣分，猫只会得意一下。</p>
+  <div class="levels" id="levels">
+    <button class="lv" data-lv="easy">轻松<small>2 分钟</small></button>
+    <button class="lv on" data-lv="normal">普通<small>2 分半</small></button>
+    <button class="lv" data-lv="strength">力量<small>3 分钟 · 多蹲</small></button>
+  </div>
+  <label class="opt"><input type="checkbox" id="smallSpace"> 地方小（不用跨步）</label>
   <label class="opt"><input type="checkbox" id="noDuck"> 今天不想蹲</label>
+  <p class="tips">手机竖着立好，人往后站，拍到<b>头、肩膀和举起来的手</b>。中场猫会去喝水，你也歇一下。漏了不扣分，猫只会得意一下。</p>
   <div class="row"><button class="btn" id="startBtn">开始</button></div>
   <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，先看看</button></div>
   <div class="msg" id="startMsg"></div>
@@ -95,9 +108,10 @@
     <div class="stat"><b id="sYarn">0</b><span>躲开毛线</span></div>
     <div class="stat"><b id="sScare">0</b><span>吓跑猫</span></div>
     <div class="stat"><b id="sBlock">0</b><span>挡住猫</span></div>
-    <div class="stat"><b id="sFreeze">0</b><span>没被发现</span></div>
+    <div class="stat"><b id="sHold">0</b><span>撑住猫</span></div>
     <div class="stat"><b id="sAll">0%</b><span>化解率</span></div>
   </div>
+  <p class="trained" id="trained"></p>
   <p class="catline" id="endLine"></p>
   <div class="row"><button class="btn" id="againBtn">再来一局</button></div>
   <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button></div>
@@ -217,7 +231,14 @@ const center = () => (body.ls && body.rs ? { x: (body.ls.x + body.rs.x) / 2, y: 
 const wrists = () => [body.lw, body.rw].filter(Boolean);
 
 // ---------------- game state ----------------
-const GAME_LEN = 150, BREAK_AT = 72, BREAK_LEN = 10;
+const LEVELS = {
+  easy:     { len: 120, speed: 1.15, gap: [1.8, 1.3], reach: [1.0, 1.3], r: 0.68, lowP: 0.15, doubleP: 0,    hold: 3, w: { yarn: 1.6, hold: 0.8, scare: 2.2, block: 2 } },
+  normal:   { len: 150, speed: 1.0,  gap: [1.5, 0.9], reach: [1.15, 1.5], r: 0.6, lowP: 0.3,  doubleP: 0.25, hold: 5, w: { yarn: 2.4, hold: 1.4, scare: 2.2, block: 2.2 } },
+  strength: { len: 180, speed: 0.95, gap: [1.4, 0.9], reach: [1.2, 1.6], r: 0.58, lowP: 0.5,  doubleP: 0.2,  hold: 8, w: { yarn: 3.0, hold: 2.2, scare: 1.8, block: 2.2 } },
+};
+let LV = LEVELS.normal, lvKey = "normal", smallSpace = false;
+let GAME_LEN = 150, BREAK_AT = 72; const BREAK_LEN = 10;
+let pendingKind = null, pendingSide = null;
 let phase = "idle"; // idle | wait | count | play | break | end
 let preview = false, paused = false, noDuck = false;
 let T = 0, playT = 0, calibT = 0, countT = 0, lastBeep = 9, breakT = 0, nextEvT = 0, breakDone = false;
@@ -226,11 +247,12 @@ let ev = null, stats, fx = [], pops = [];
 const cat = { x: 0, y: 0, tx: 0, mood: "idle", moodT: 0, paw: 0, scale: 1, onShelf: true, ground: null, blink: 0 };
 const shelfY = () => Math.max(70, H * 0.17);
 
-function resetStats() { stats = { cup: [0, 0], yarn: [0, 0], scare: [0, 0], block: [0, 0], freeze: [0, 0] }; }
+function resetStats() { stats = { cup: [0, 0], yarn: [0, 0], scare: [0, 0], block: [0, 0], freeze: [0, 0], hold: [0, 0], squats: 0, reaches: 0, holdSec: 0, sides: 0 }; }
 resetStats();
 
 function startGame(withCam) {
-  preview = !withCam; noDuck = $("noDuck").checked;
+  preview = !withCam; noDuck = $("noDuck").checked; smallSpace = $("smallSpace").checked;
+  LV = LEVELS[lvKey]; GAME_LEN = LV.len; BREAK_AT = Math.round(LV.len / 2) - 3; pendingKind = null;
   resetStats(); ev = null; fx = []; pops = []; T = 0; playT = 0; breakDone = false; base = null;
   cat.x = cat.tx = W / 2; cat.y = shelfY(); cat.onShelf = true; cat.scale = 1; setMood("idle");
   ["startScreen", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true));
@@ -252,38 +274,45 @@ function setMood(m, t = 0) { cat.mood = m; cat.moodT = t; }
 // each event: telegraph (cat moves / winds up) then a judge window
 function schedule() {
   const p = playT / GAME_LEN;
-  const pool = [["cup", 5], ["freeze", 1.1]];
-  if (playT > 14) pool.push(["scare", 2.2]);
-  if (playT > 24 && !noDuck) pool.push(["yarn", 2.6]);
-  if (playT > 38) pool.push(["block", 2.2]);
+  if (pendingKind) { const k = pendingKind; pendingKind = null; return makeEvent(k, p, pendingSide); }
+  const pool = [["cup", 5], ["freeze", 1.0]];
+  if (playT > 12) pool.push(["scare", LV.w.scare]);
+  if (playT > 20 && !noDuck) pool.push(["yarn", LV.w.yarn]);
+  if (playT > 26 && !noDuck) pool.push(["hold", LV.w.hold]);
+  if (playT > 32) pool.push(["block", LV.w.block]);
   // avoid the same kind three times in a row, and freezes back to back
   const recent = stats._last || [];
   let kind, guard = 0;
   do {
     const tot = pool.reduce((a, b) => a + b[1], 0); let r = Math.random() * tot;
     kind = pool.find((x) => (r -= x[1]) < 0)[0];
-  } while (guard++ < 20 && ((recent[0] === kind && recent[1] === kind) || (kind === "freeze" && recent[0] === "freeze")));
+  } while (guard++ < 20 && ((recent[0] === kind && recent[1] === kind) || ((kind === "freeze" || kind === "hold") && recent[0] === kind)));
   stats._last = [kind, recent[0]];
   makeEvent(kind, p);
 }
-function makeEvent(kind, p) {
+function makeEvent(kind, p, forceSide) {
   const sw = base ? base.sw : body.sw, c = center() || { x: W / 2, y: H / 2 };
   const noseY = base ? base.noseY : (body.nose ? body.nose.y : H * 0.45);
-  const speed = lerp(1, 0.78, p); // later = a bit faster, never a race
+  const speed = LV.speed * lerp(1, 0.8, p); // later = a bit faster, never a race
   const e = { kind, t: 0, done: false, result: null, speed, t0: performance.now() };
   if (kind === "cup") {
     // target: out to a side at head/shoulder height, or above the head
-    const spots = ["left", "right", "left", "right", "up"];
-    let side = pick(spots);
+    let side = forceSide || pick(["left", "right", "left", "right", "up"]);
     const upY = noseY - sw * 1.35;
     if (side === "up" && upY < shelfY() + 60) side = pick(["left", "right"]);
     const dir = side === "left" ? -1 : 1;
-    const tx = side === "up" ? c.x + (Math.random() - 0.5) * sw * 0.6 : c.x + dir * sw * lerp(1.05, 1.35, Math.random());
-    const ty = side === "up" ? upY : noseY + sw * lerp(-0.5, 0.35, Math.random());
-    e.side = side; e.tx = clamp(tx, 50, W - 50); e.ty = clamp(ty, shelfY() + 70, H - 90);
-    e.walk = 0.7 * speed; e.fall = 1.7 * speed; e.r = sw * 0.62; e.dur = e.walk + e.fall + 0.35;
+    // low cup: falls to chest height in front of you; you have to squat to be under it
+    e.low = side !== "up" && !noDuck && !forceSide && Math.random() < LV.lowP;
+    let tx, ty;
+    if (e.low) { tx = c.x + dir * sw * lerp(0.45, 0.8, Math.random()); ty = noseY + sw * 1.0; e.squatY = noseY + sw * 0.42; }
+    else if (side === "up") { tx = c.x + (Math.random() - 0.5) * sw * 0.6; ty = upY; }
+    else { tx = c.x + dir * sw * lerp(LV.reach[0], LV.reach[1], Math.random()); ty = noseY + sw * lerp(-0.5, 0.3, Math.random()); }
+    e.side = side; e.tx = clamp(tx, 50, W - 50); e.ty = clamp(ty, shelfY() + 70, H - 110);
+    e.walk = 0.7 * speed; e.fall = (e.low ? 2.1 : 1.7) * speed; e.r = sw * LV.r; e.dur = e.walk + e.fall + 0.35;
+    if (!forceSide && Math.random() < LV.doubleP && !e.low) e.double = side === "up" ? pick(["left", "right"]) : side === "left" ? "right" : "left";
+    if (forceSide) e.walk = 0.35 * speed;
     cat.tx = clamp(e.tx, 60, W - 60);
-    say(side === "up" ? "上面，接杯子" : side === "left" ? "左边接" : "右边接");
+    say(e.low ? "蹲下接" : side === "up" ? "上面，接杯子" : side === "left" ? "左边接" : "右边接");
   } else if (kind === "yarn") {
     e.lineY = noseY + sw * 0.5; e.wind = 1.0 * speed; e.fly = 1.0 * speed; e.dur = e.wind + e.fly + 0.4;
     e.from = { x: cat.x, y: shelfY() }; cat.tx = clamp(c.x + (Math.random() - 0.5) * sw, 60, W - 60);
@@ -297,8 +326,12 @@ function makeEvent(kind, p) {
     const dir = Math.random() < 0.5 ? -1 : 1;
     e.dir = dir; e.run = 2.4 * speed; e.dur = e.run + 0.4; e.held = 0; e.need = 0.3;
     e.from = { x: c.x, y: H - 140 }; e.to = { x: dir < 0 ? 50 : W - 50, y: H - 140 };
-    e.cx0 = base ? base.cx : c.x; e.shift = sw * 0.38;
-    say(dir < 0 ? "它往左跑了，往左歪" : "它往右跑了，往右歪");
+    e.cx0 = base ? base.cx : c.x; e.step = !smallSpace; e.shift = sw * (e.step ? 0.75 : 0.38);
+    say(e.step ? (dir < 0 ? "它往左跑了，往左跨一步" : "它往右跑了，往右跨一步") : (dir < 0 ? "它往左跑了，往左歪" : "它往右跑了，往右歪"));
+  } else if (kind === "hold") {
+    e.need = LV.hold; e.held = 0; e.win = LV.hold + 4.5; e.dur = e.win; e.squatY = noseY + sw * 0.38; e.lastSay = 99;
+    e.side = Math.random() < 0.5 ? "ls" : "rs";
+    say(`猫跳到你肩上了，半蹲撑住，${LV.hold}秒`);
   } else if (kind === "freeze") {
     e.look = 3.2; e.dur = e.look + 0.6; e.move = 0; e.frames = 0; e.settle = 0.6;
     say("嘘，别动");
@@ -314,7 +347,8 @@ function judge(e, dt, now) {
     const tArr = e.walk + e.fall;
     if (e.t > tArr - 0.45 && e.t < tArr + 0.35) {
       const hit = wrists().some((w) => Math.hypot(w.x - e.tx, w.y - e.ty) < e.r);
-      if (hit) return ok("good");
+      const squatOk = !e.low || (body.nose && body.nose.y > e.squatY);
+      if (hit && squatOk) return ok("good");
     }
     if (e.t >= tArr + 0.35) return ok("miss");
   } else if (e.kind === "yarn") {
@@ -339,16 +373,26 @@ function judge(e, dt, now) {
     if (moved > e.shift) e.held += dt; else e.held = Math.max(0, e.held - dt * 0.5);
     if (e.held >= e.need) return ok("good");
     if (e.t >= e.run) return ok("miss");
+  } else if (e.kind === "hold") {
+    const down = body.nose && body.nose.y > e.squatY;
+    if (down) e.held += dt;
+    const left = Math.ceil(e.need - e.held);
+    if (down && left !== e.lastSay && left > 0 && left <= 5) { e.lastSay = left; sfx.beep(520); }
+    if (e.held >= e.need) return ok("good");
+    if (e.t >= e.win) return ok("miss");
   } else if (e.kind === "freeze") {
     if (e.t > e.settle && e.t < e.look) { e.move += body.moveE; e.frames++; }
     if (e.t >= e.look) return ok(e.frames && e.move / e.frames < 0.8 ? "good" : "miss");
   }
 }
-const GOOD = { cup: ["接住！", "稳稳的", "好手！"], yarn: ["躲开啦", "低头好快", "毛线落空"], scare: ["喵！吓跑了", "它逃回架子了"], block: ["挡住了！", "它撞到你身上了"], freeze: ["它没发现你", "像块木头"] };
-const MISS = { cup: ["啪嚓…", "杯子碎了一个"], yarn: ["被毛线砸到啦", "头上挂了根毛线"], scare: ["它溜过去了", "它在你脚边打滚"], block: ["它溜走了", "差一点"], freeze: ["被发现啦", "它扑过来蹭你"] };
+const GOOD = { hold: ["撑住了！", "它满意地跳下去了"], cup: ["接住！", "稳稳的", "好手！"], yarn: ["躲开啦", "低头好快", "毛线落空"], scare: ["喵！吓跑了", "它逃回架子了"], block: ["挡住了！", "它撞到你身上了"], freeze: ["它没发现你", "像块木头"] };
+const MISS = { hold: ["它还赖着…下次撑久一点", "差一点点"], cup: ["啪嚓…", "杯子碎了一个"], yarn: ["被毛线砸到啦", "头上挂了根毛线"], scare: ["它溜过去了", "它在你脚边打滚"], block: ["它溜走了", "差一点"], freeze: ["被发现啦", "它扑过来蹭你"] };
 function finish(e, r) {
   if (e.done) return; e.done = true; e.result = r; e.after = 0;
   stats[e.kind][1]++; if (r === "good") stats[e.kind][0]++;
+  if (r === "good") { if (e.kind === "cup") { if (e.low) stats.squats++; else stats.reaches++; } if (e.kind === "yarn") stats.squats++; if (e.kind === "block") stats.sides++; }
+  if (e.kind === "hold") stats.holdSec += Math.min(e.held, e.need);
+  if (e.double) { pendingKind = "cup"; pendingSide = e.double; }
   const p = popPos(e);
   if (r === "good") {
     sfx.good(); burst(p.x, p.y, e.kind === "cup" ? "#ffe39a" : "#bff3da");
@@ -362,7 +406,7 @@ function finish(e, r) {
 function popPos(e) {
   if (e.kind === "cup") return { x: e.tx, y: e.ty };
   if (e.kind === "yarn") return body.nose || { x: W / 2, y: H / 2 };
-  if (e.kind === "scare") return { x: cat.x, y: cat.y };
+  if (e.kind === "scare" || e.kind === "hold") return { x: cat.x, y: cat.y - 40 };
   if (e.kind === "block") return { x: lerp(e.from.x, e.to.x, 0.6), y: e.from.y - 40 };
   return body.nose || { x: W / 2, y: H / 2 };
 }
@@ -405,8 +449,8 @@ function update(dt, now) {
 
   // play
   playT += dt; $("timeHud").textContent = fmt(Math.max(0, GAME_LEN - playT));
-  if (!ev || (ev.done && ev.after > 0.7)) {
-    if (ev && ev.done) { ev = null; nextEvT = lerp(1.6, 0.9, playT / GAME_LEN); returnCat(); }
+  if (!ev || (ev.done && ev.after > (pendingKind ? 0.25 : 0.7))) {
+    if (ev && ev.done) { ev = null; nextEvT = pendingKind ? 0.15 : lerp(LV.gap[0], LV.gap[1], playT / GAME_LEN); returnCat(); }
     if (!ev) {
       if (playT >= GAME_LEN) return endGame();
       if (!breakDone && playT >= BREAK_AT) { breakDone = true; phase = "break"; breakT = BREAK_LEN; say("中场休息，猫去喝水了"); return; }
@@ -422,6 +466,9 @@ function update(dt, now) {
 }
 function calibrate() { const c = center(); base = { noseY: body.nose ? body.nose.y : H * 0.45, cx: c ? c.x : W / 2, sw: body.sw || 150 }; }
 function cueText(e) {
+  if (e.kind === "hold") return e.held > 0 && body.nose && body.nose.y > e.squatY ? `🐈 撑住！还剩 ${Math.max(0, Math.ceil(e.need - e.held))} 秒` : "🐈 半蹲下去，撑住它";
+  if (e.kind === "cup" && e.low) return "🟢 蹲下去接，头低过虚线";
+  if (e.kind === "block" && e.step) return e.dir < 0 ? "⬅️ 往左跨一步，挡住它" : "➡️ 往右跨一步，挡住它";
   return { cup: e.side === "up" ? "☕ 往上伸手接杯子" : e.side === "left" ? "☕ 左边伸手接" : "☕ 右边伸手接",
     yarn: "🧶 蹲！头低过虚线", scare: "🙌 两手举过头，吓跑它", block: e.dir < 0 ? "⬅️ 身体往左歪，挡住它" : "➡️ 身体往右歪，挡住它",
     freeze: "👀 别动…" }[e.kind];
@@ -435,6 +482,12 @@ function animateEvent(e) {
     const k = clamp(e.t / e.creep, 0, 1), s = k * k * (3 - 2 * k);
     cat.onShelf = false; cat.ground = { x: lerp(e.from.x, e.to.x, s), y: lerp(e.from.y, e.to.y, s) }; cat.scale = lerp(1, 1.6, s);
   }
+  if (e.kind === "hold") {
+    if (e.done && e.result === "good") { cat.onShelf = true; cat.ground = null; cat.scale = 1; return; }
+    const sh = body[e.side] || body.nose; if (!sh) return;
+    cat.onShelf = false; cat.ground = { x: sh.x + (e.side === "ls" ? -10 : 10), y: sh.y + 10 }; cat.scale = 0.95;
+    if (!e.done) setMood(e.held > 0 ? "sneaky" : "smug");
+  }
   if (e.kind === "block") {
     const k = clamp(e.t / e.run, 0, 1);
     let x = lerp(e.from.x, e.to.x, k);
@@ -445,12 +498,18 @@ function animateEvent(e) {
 function endGame() {
   phase = "end"; ev = null; $("hud").hidden = true; $("chip").hidden = true; bigText("");
   stopCamera(); sfx.start();
-  const keys = ["cup", "yarn", "scare", "block", "freeze"];
+  const keys = ["cup", "yarn", "scare", "block", "freeze", "hold"];
   let g = 0, n = 0; keys.forEach((k) => { g += stats[k][0]; n += stats[k][1]; });
   const rate = n ? Math.round((g / n) * 100) : 0;
   $("sCup").textContent = `${stats.cup[0]}/${stats.cup[1]}`; $("sYarn").textContent = noDuck ? "—" : `${stats.yarn[0]}/${stats.yarn[1]}`;
   $("sScare").textContent = `${stats.scare[0]}/${stats.scare[1]}`; $("sBlock").textContent = `${stats.block[0]}/${stats.block[1]}`;
-  $("sFreeze").textContent = `${stats.freeze[0]}/${stats.freeze[1]}`; $("sAll").textContent = rate + "%";
+  $("sHold").textContent = noDuck ? "—" : `${stats.hold[0]}/${stats.hold[1]}`; $("sAll").textContent = rate + "%";
+  const bits = [];
+  if (stats.squats) bits.push(`下蹲 ${stats.squats} 次`);
+  if (stats.holdSec >= 1) bits.push(`静蹲 ${Math.round(stats.holdSec)} 秒`);
+  if (stats.reaches) bits.push(`伸手够 ${stats.reaches} 次`);
+  if (stats.sides) bits.push(`${smallSpace ? "侧身" : "跨步"} ${stats.sides} 次`);
+  $("trained").textContent = bits.length ? "这一局练到了：" + bits.join(" · ") : "";
   const endings = rate >= 80 ? [["猫认输了", "它跳下架子，蹭了蹭你的腿，在你脚边团成一团睡着了。今天的家，是你守住的。"]]
     : rate >= 55 ? [["打成平手", "碎了几个杯子，但它也累了，趴在你旁边呼噜呼噜。下一局它还会来的。"]]
     : [["猫赢了这一局", "它坐在一地毛线中间，得意地舔着爪子。没关系，它明天还会来，你也是。"]];
@@ -465,7 +524,8 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 // preview taps: tap = do whatever the current event asks
 cv.addEventListener("pointerdown", (e) => {
   if (!preview || phase !== "play" || !ev || ev.done) return;
-  if (ev.kind === "cup") { body.lw = { x: ev.tx, y: ev.ty }; setTimeout(() => (body.lw = null), 900); }
+  if (ev.kind === "cup") { body.lw = { x: ev.tx, y: ev.ty }; const y0 = body.nose.y; if (ev.low) body.nose.y = ev.squatY + 20; setTimeout(() => { body.lw = null; body.nose.y = y0; }, 900); }
+  if (ev.kind === "hold") { const y0 = body.nose.y; body.nose.y = ev.squatY + 20; setTimeout(() => (body.nose.y = y0), (ev.need + 0.5) * 1000); }
   if (ev.kind === "yarn") { const y0 = body.nose.y; body.nose.y = ev.lineY + 30; setTimeout(() => (body.nose.y = y0), 900); }
   if (ev.kind === "scare") { body.lw = { x: body.nose.x - 40, y: body.nose.y - body.sw }; body.rw = { x: body.nose.x + 40, y: body.nose.y - body.sw }; setTimeout(() => (body.lw = body.rw = null), 900); }
   if (ev.kind === "block") { const d = ev.dir * body.sw * 0.6; body.ls.x += d; body.rs.x += d; setTimeout(() => { body.ls.x -= d; body.rs.x -= d; }, 900); }
@@ -575,7 +635,8 @@ function drawEvent(e) {
   const sw = base ? base.sw : body.sw;
   if (e.kind === "cup") {
     const tArr = e.walk + e.fall;
-    if (!e.done) ring(e.tx, e.ty, e.r, e.t / tArr, "#ffe39a");
+    if (!e.done) ring(e.tx, e.ty, e.r, e.t / tArr, e.low ? "#8fe8c0" : "#ffe39a");
+    if (e.low && !e.done) dashLine(e.squatY, "rgba(143,232,192,.9)", "蹲到头低过这条线");
     if (e.t > e.walk && !(e.done && e.result === "good")) {
       const k = clamp((e.t - e.walk) / e.fall, 0, 1.2);
       const sx = cat.x, sy = shelfY() - 10;
@@ -609,11 +670,23 @@ function drawEvent(e) {
     const c = center(); if (c) { const k = clamp(((c.x - e.cx0) * e.dir) / e.shift, 0, 1);
       ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(W * 0.2, H * 0.66, W * 0.6, 12); ctx.fillStyle = "#bff3da"; ctx.fillRect(W * 0.2, H * 0.66, W * 0.6 * k, 12); }
   }
+  if (e.kind === "hold" && !e.done) {
+    dashLine(e.squatY, "rgba(143,232,192,.9)", "头低过这条线，撑住");
+    const n = body.nose || { x: W / 2, y: H / 2 }, k = clamp(e.held / e.need, 0, 1);
+    ctx.save(); ctx.lineWidth = 10; ctx.strokeStyle = "rgba(255,255,255,.2)"; ctx.beginPath(); ctx.arc(W / 2, H * 0.62, 46, 0, 6.28); ctx.stroke();
+    ctx.strokeStyle = "#8fe8c0"; ctx.beginPath(); ctx.arc(W / 2, H * 0.62, 46, -1.57, -1.57 + 6.28 * k); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.font = "bold 36px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(Math.max(0, Math.ceil(e.need - e.held))), W / 2, H * 0.62); ctx.restore();
+  }
   if (e.kind === "freeze" && !e.done) {
     const k = clamp(1 - e.t / e.look, 0, 1);
     ctx.fillStyle = "rgba(20,10,20,.25)"; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(W * 0.25, H - 120, W * 0.5, 10); ctx.fillStyle = "#ffe39a"; ctx.fillRect(W * 0.25, H - 120, W * 0.5 * k, 10);
   }
+}
+function dashLine(y, color, label) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = color; ctx.font = "bold 16px " + getComputedStyle(document.body).fontFamily; ctx.textAlign = "left"; ctx.fillText(label, 12, y - 10);
 }
 function drawShards(x, y, t) { ctx.fillStyle = "#9fd4ff"; for (let i = 0; i < 6; i++) { const a = i * 1.05; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (8 + t * 40), y); ctx.lineTo(x + Math.cos(a) * (14 + t * 40), y - 6); ctx.lineTo(x + Math.cos(a) * (18 + t * 40), y + 3); ctx.fill(); } }
 function drawHands() {
@@ -646,10 +719,11 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__game = { get phase() { return phase; }, get ev() { return ev; }, get stats() { return stats; }, get base() { return base; }, skip(s) { playT += s; }, body, forceEvent(k) { ev = null; makeEvent(k, 0.3); } };
+window.__game = { get phase() { return phase; }, get ev() { return ev; }, get stats() { return stats; }, get base() { return base; }, skip(s) { playT += s; }, body, forceEvent(k, side) { ev = null; makeEvent(k, 0.3, side); }, setLevel(k) { lvKey = k; } };
 
 function pause(on) { if (phase === "idle" || phase === "end") return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
 $("startBtn").onclick = () => { testMode ? (initAudio(), $("startScreen").hidden = true, startGame(true)) : startCamera(); };
+document.querySelectorAll(".lv").forEach((b) => (b.onclick = () => { lvKey = b.dataset.lv; document.querySelectorAll(".lv").forEach((x) => x.classList.toggle("on", x === b)); }));
 $("previewBtn").onclick = () => { initAudio(); startGame(false); };
 $("pauseBtn").onclick = () => pause(true);
 $("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
