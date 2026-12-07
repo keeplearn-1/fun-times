@@ -43,7 +43,7 @@
   .bubble { position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 66px); transform:translateX(-50%); z-index:3; width:min(92vw,460px); background:rgba(255,248,236,.95); color:var(--ink); border-radius:18px; padding:12px 16px; font-size:19px; line-height:1.45; box-shadow:0 8px 24px rgba(0,0,0,.35); text-align:left; transition:opacity .4s; }
   .bubble b { display:block; font-size:14px; color:#9a6a12; margin-bottom:2px; }
   .letter { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) rotate(-2deg); z-index:4; width:min(86vw,380px); background:#fffaf0; color:#3b2f22; border-radius:6px; padding:22px 20px; font-size:19px; line-height:1.7; box-shadow:0 12px 40px rgba(0,0,0,.5); text-align:left; font-family:"Kaiti SC","STKaiti","KaiTi",var(--font); }
-  .letter small { display:block; text-align:right; margin-top:10px; font-size:16px; }
+  .letter #letterBody small { display:block; text-align:right; margin-top:10px; font-size:16px; }
   .end h2 { font-size:26px; color:var(--gold); margin:8px 0 6px; }
   .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:min(100%,420px); margin:10px 0; }
   .stat { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:14px; padding:9px 4px; }
@@ -66,7 +66,7 @@
   <div><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button></div>
 </div>
 <div class="bubble" id="bubble" hidden></div>
-<div class="letter" id="letter" hidden></div>
+<div class="letter" id="letter" hidden><div id="letterBody"></div><div class="row" style="margin-top:14px"><button class="btn" id="letterBtn" style="font-size:17px;padding:10px 26px">收好信，继续</button></div></div>
 <button class="canopyBtn" id="canopyBtn" hidden>⛱ 收船篷</button>
 <div class="chip" id="chip" hidden></div>
 
@@ -79,7 +79,7 @@
   </div>
   <div class="label">今天怎么玩</div>
   <div class="seg" id="poseSeg"><button class="on" data-m="stand">站着</button><button data-m="sit">坐着</button></div>
-  <p class="how">手机竖着放在面前，拍到你的<b>头、肩膀和双手</b>就行。<br>手在身体哪一边<b>往下划</b>，就是哪一边的桨。左边划船往右偏，右边划船往左偏，两边轮流划就直走。一只手也能划完全程。<br>站着玩时，遇到矮桥就<b>舒服地屈膝</b>，船篷会跟着你降下来。不用低头，也不用蹲很深。</p>
+  <p class="how">手机竖着放在面前，拍到你的<b>头、肩膀和双手</b>就行。<br><b>身体往哪边歪，船就往哪边走。</b><br><b>手往下划</b>，船就走得快，一只手也行。<br>船停下来的时候，<b>直接伸手</b>去碰河上的东西。<br>站着玩遇到矮桥，<b>舒服地屈膝</b>，船篷降到线就锁住，马上可以站起来。</p>
   <div class="row"><button class="btn" id="startBtn">上船</button></div>
   <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，点屏幕玩</button></div>
   <div class="msg" id="startMsg"></div>
@@ -109,7 +109,8 @@
   <div class="q">好控制吗？<div class="seg" data-q="control"><button>很顺</button><button>还行</button><button>别扭</button></div></div>
   <div class="q">有运动感吗？<div class="seg" data-q="effort"><button>轻松</button><button>适中</button><button>吃力</button></div></div>
   <div class="q">想再玩吗？<div class="seg" data-q="again"><button>想</button><button>还行</button><button>不太想</button></div></div>
-  <textarea id="comment" placeholder="（可选）最好玩的瞬间？哪里想退出？"></textarea>
+  <div class="q">这一趟的长度？<div class="seg" data-q="length"><button>太短</button><button>刚好</button><button>终于结束了</button></div></div>
+  <textarea id="comment" placeholder="（可选）有没有哪一刻，你是因为想做某件事才动起来的？哪里想退出？"></textarea>
   <div class="row"><button class="btn" id="saveBtn">保存反馈</button></div>
   <div class="row"><button class="btn ghost" id="copyBtn">复制反馈，贴给克里和师父</button><button class="btn ghost" id="againBtn">再送一趟</button></div>
   <div class="msg" id="endMsg"></div>
@@ -206,7 +207,7 @@ function ingest(lm, now) {
   const nose = pt(0, .35), ls = pt(11, .4), rs = pt(12, .4); if (!nose) return;
   const fresh = now - body.seen < 500;
   body.nose = sm(fresh ? body.nose : null, nose, .6);
-  if (ls && rs) { body.ls = sm(fresh ? body.ls : null, ls, .6); body.rs = sm(fresh ? body.rs : null, rs, .6); const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * .1 : w; }
+  if (ls && rs) { body.shSeen = now; body.ls = sm(fresh ? body.ls : null, ls, .6); body.rs = sm(fresh ? body.rs : null, rs, .6); const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * .1 : w; }
   else if (!body.sw) body.sw = clamp(W * .25, 80, 260);
   rawWrists = [pt(15, .3), pt(16, .3)].filter(Boolean);
   body.seen = now;
@@ -221,165 +222,219 @@ const midX = () => (body.ls && body.rs ? (body.ls.x + body.rs.x) / 2 : body.nose
 const shY = () => (body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : body.nose ? body.nose.y + body.sw * .5 : H / 2);
 const headY = () => (body.ls && body.rs && body.nose ? (body.nose.y + shY()) / 2 : body.nose ? body.nose.y : 0);
 
-// ---------- river world ----------
-const L = 2600, FORK0 = 880, FORK1 = 1760, BRIDGES = [1140, 1470], LETTER_S = 2000;
+// ---------- river world (v2: ~2 minutes, sail → discover → reach → sail) ----------
+const L = 1500, FORK0 = 360, FORK1 = 1020, BRIDGES = [580, 830], LEAF_EVENT = 660, LETTER_S = 1180;
 let phase = "idle", preview = false, paused = false, mode = "stand", pid = "pip";
-let s = 0, x = 0, v = 0, vx = 0, T = 0, playT = 0, calibT = 0, countT = 0, lastBeep = 9, base = null, route = null;
-let canopyLow = 0, manualFold = false, folded = 0, leaves = [], letter = null, ripples = [], splashes = [], events = {}, bubbleT = 0;
-const oar = { L: { y: 0, prevY: null, down: 0, angle: 0 }, R: { y: 0, prevY: null, down: 0, angle: 0 } };
+let s = 0, x = 0, tx = 0, v = 0, T = 0, playT = 0, calibT = 0, countT = 0, lastBeep = 9, base = null, route = null;
+let canopyLow = 0, locked = null, manualFold = false, folded = 0, ripples = [], splashes = [], events = {}, bubbleT = 0;
+let ev = null; // active reach event: { type, t, items, done, after }
+let letterState = "none"; // none | got | missed | delivered
+let snailAboard = false, touchSteer = 0;
+const oar = { L: { prevY: null, down: 0, angle: 0 }, R: { prevY: null, down: 0, angle: 0 } };
+const prevWrist = [];
 let st;
-function resetStats() { st = { strokes: 0, activeSec: 0, lowDetected: 0, manualFold: 0, lost: 0, timeSec: 0, letter: false, route: null, leavesTouched: 0 }; }
+function resetStats() { st = { strokes: 0, activeSec: 0, lowDetected: 0, manualFold: 0, lost: 0, timeSec: 0, letter: "none", route: null, leavesPushed: 0, snail: false, reachSec: 0 }; }
 resetStats();
 
-function makeLeaves() {
-  leaves = [];
-  for (let ss = 220; ss < L - 150; ss += 70 + Math.random() * 90) {
-    if (ss > FORK0 - 60 && ss < FORK1 + 40) { // inside the fork: more leaves on the open side, fewer under the willows
-      if (Math.random() < .75) leaves.push({ s: ss, x: lerp(-.95, -.3, Math.random()), dx: 0, hit: false });
-      if (Math.random() < .3 && !BRIDGES.some((b) => Math.abs(b - ss) < 70)) leaves.push({ s: ss + 20, x: lerp(.3, .9, Math.random()), dx: 0, hit: false });
-    } else leaves.push({ s: ss, x: lerp(-.85, .85, Math.random()), dx: 0, hit: false });
-  }
-}
-function lanes(ss) { // allowed lateral range(s) at distance ss
+let scenery = [];
+function makeScenery() { scenery = []; for (let ss = 120; ss < L - 80; ss += 90 + Math.random() * 80) if (!(ss > FORK0 - 40 && ss < FORK1 + 40) || Math.random() < .5) scenery.push({ s: ss, x: lerp(-.85, .85, Math.random()), bob: Math.random() * 6 }); }
+function lanes(ss) {
   if (ss < FORK0 || ss > FORK1) return [[-1, 1]];
-  const k = Math.min(1, (ss - FORK0) / 120, (FORK1 - ss) / 120);
-  const gap = lerp(0, .2, clamp(k, 0, 1));
+  const k = clamp(Math.min((ss - FORK0) / 120, (FORK1 - ss) / 120), 0, 1), gap = lerp(0, .2, k);
   return [[-1, -gap], [gap, 1]];
 }
 let runId = 0;
 function startGame(withCam) {
-  runId++; preview = !withCam; resetStats(); s = 0; x = 0; v = 0; vx = 0; T = 0; playT = 0; route = null; base = null; events = {};
-  canopyLow = 0; manualFold = false; folded = 0; letter = null; ripples = []; splashes = []; makeLeaves();
-  ["startScreen", "endScreen", "pauseScreen"].forEach((i) => ($(i).hidden = true));
+  runId++; preview = !withCam; resetStats(); s = 0; x = 0; tx = 0; v = 0; T = 0; playT = 0; route = null; base = null; events = {};
+  canopyLow = 0; locked = null; manualFold = false; folded = 0; ripples = []; splashes = []; ev = null; letterState = "none"; snailAboard = false; touchSteer = 0; makeScenery();
+  ["startScreen", "endScreen", "pauseScreen"].forEach((i) => ($(i).hidden = true)); $("letter").hidden = true;
   $("hud").hidden = false; $("chip").hidden = false; $("canopyBtn").hidden = false; paused = false;
-  if (preview) { body.sw = Math.min(W * .26, 190); body.nose = { x: W / 2, y: H * .45 }; body.ls = { x: W / 2 - body.sw / 2, y: H * .45 + body.sw * .55 }; body.rs = { x: W / 2 + body.sw / 2, y: H * .45 + body.sw * .55 }; body.seen = 1e12; rawWrists = []; base = { head: headY(), sw: body.sw }; phase = "count"; countT = 3.2; lastBeep = 9; }
+  if (preview) { body.sw = Math.min(W * .26, 190); body.nose = { x: W / 2, y: H * .4 }; body.ls = { x: W / 2 - body.sw / 2, y: H * .4 + body.sw * .55 }; body.rs = { x: W / 2 + body.sw / 2, y: H * .4 + body.sw * .55 }; body.seen = 1e12; rawWrists = []; calibrate(); phase = "count"; countT = 3.2; lastBeep = 9; }
   else { phase = "wait"; calibT = 0; }
   sfx.bell();
 }
+function calibrate() { base = { head: headY(), nose: body.nose ? body.nose.y : H / 2, cx: midX(), sw: body.sw || 150 }; }
 function bubble(who, text, dur = 4.2) { const b = $("bubble"); b.innerHTML = `<b>${who}</b>${text}`; b.hidden = false; b.style.opacity = 1; bubbleT = dur; say(text); }
 function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
 const P = () => LINES[pid];
 function once(key, fn) { if (!events[key]) { events[key] = true; fn(); } }
+function later(ms, fn) { const id = runId; setTimeout(() => { if (id === runId && phase !== "end" && phase !== "idle") fn(); }, ms); }
+
+// how far the upper body has dropped, in shoulder widths. Uses nose + shoulders when both are seen,
+// the nose alone (against its own baseline) when the shoulders have left the frame. No jump between the two.
+function bodyDrop() {
+  if (!base || !body.nose) return 0;
+  const n = (body.nose.y - base.nose) / base.sw;
+  if (body.ls && body.rs && performance.now() - (body.shSeen || 0) < 300) return Math.max(n, (headY() - base.head) / base.sw);
+  return n;
+}
 
 // ---------- update ----------
 function update(dt, now) {
   T += dt;
-  if (bubbleT > 0) { bubbleT -= dt; if (bubbleT <= 0) $("bubble").style.opacity = 0, setTimeout(() => { if (bubbleT <= 0) $("bubble").hidden = true; }, 400); }
+  if (bubbleT > 0) { bubbleT -= dt; if (bubbleT <= 0) { $("bubble").style.opacity = 0; setTimeout(() => { if (bubbleT <= 0) $("bubble").hidden = true; }, 400); } }
   ripples.forEach((r) => (r.t += dt)); ripples = ripples.filter((r) => r.t < 1.4);
   splashes.forEach((p) => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; }); splashes = splashes.filter((p) => p.t < .7);
   if (paused || phase === "idle" || phase === "end") return;
   if (phase === "wait") {
     const ok = seen(now) && body.ls && body.rs;
     if (ok) { calibT += dt; chip("看到你啦，放松站好…"); } else { calibT = Math.max(0, calibT - dt * 2); chip("往后一点，让我看到你的头和肩膀"); }
-    if (calibT > 1.1) { base = { head: headY(), sw: body.sw }; phase = "count"; countT = 3.2; lastBeep = 9; }
+    if (calibT > 1.1) { calibrate(); phase = "count"; countT = 3.2; lastBeep = 9; }
     return;
   }
   if (phase === "count") {
     countT -= dt; const n = Math.ceil(countT - .3); chip(n >= 1 ? `${P().emoji} 上船啦… ${n}` : "出发！");
     if (n < lastBeep) { tone(n >= 1 ? 660 : 990, .12, "square", .06); lastBeep = n; }
-    if (countT <= 0) { phase = "play"; bubble(P().name, P().board[0]); const id = runId; setTimeout(() => id === runId && phase === "play" && bubble("Nova · 船头", NOVA.start), 4300); }
+    if (countT <= 0) { phase = "play"; bubble(P().name, P().board[0]); later(4300, () => bubble("Nova · 船头", NOVA.start)); later(8800, () => s < FORK0 - 120 && bubble("克里 · 码头", "往左歪一点，船就往左；往右歪，船就往右。试试看～", 4)); }
     return;
   }
-  if (phase === "docking") { v = lerp(v, 0, .03); x = lerp(x, 0, .05); return; }
-  // ---------- play ----------
+  if (phase === "reading") return; // the letter card is open; the river waits for her
+  if (phase === "docking") { v = lerp(v, 0, .04); x = lerp(x, 0, .05); return; }
+
   playT += dt; st.timeSec = playT;
   const tracking = preview || seen(now);
-  if (!tracking) { if (!events.lostNow) { events.lostNow = true; st.lost++; bubble("Nova · 船头", NOVA.lost, 3); } chip("🌊 小船交给水流啦，回到画面里就能接着划"); }
+  if (!tracking) { if (!events.lostNow) { events.lostNow = true; st.lost++; bubble("Nova · 船头", NOVA.lost, 3); } chip("🌊 小船交给水流啦，回到画面里就能接着玩"); }
   else if (events.lostNow) events.lostNow = false;
 
-  // paddles: continuous wrist height → oar; downward speed → thrust
-  let thrustF = 0, thrustX = 0, anyActive = false;
+  // ---- inputs ----
+  let thrust = 0, active = false;
   if (tracking && !preview) {
-    const mx = midX(), sy = shY(), sw = base ? base.sw : body.sw;
+    const mx = midX(), sy = shY(), sw = base.sw;
     const sides = { L: null, R: null };
     for (const w of rawWrists) { const sd = w.x < mx ? "L" : "R"; if (!sides[sd] || w.y > sides[sd].y) sides[sd] = w; }
     for (const sd of ["L", "R"]) {
       const o = oar[sd], w = sides[sd];
       if (!w) { o.prevY = null; o.angle = lerp(o.angle, 0, .1); continue; }
-      const rel = (w.y - sy) / sw; // 0 = shoulder height, +1 = one shoulder-width below
+      const rel = (w.y - sy) / sw;
       o.angle = lerp(o.angle, clamp((rel + .6) / 1.6, 0, 1), .5);
       if (o.prevY != null) {
         const vy = (w.y - o.prevY) / sw / Math.max(dt, 1 / 120);
-        if (Math.abs(vy) > .35) anyActive = true;
-        if (vy > .4 && rel > -.9) { const p = Math.min(vy, 4) * dt; thrustF += p * 6.2; thrustX += p * .26 * (sd === "L" ? 1 : -1); o.down += Math.min(vy, 4) * dt; if (Math.random() < .25) splash(sd); }
+        if (Math.abs(vy) > .35) active = true;
+        if (!ev && vy > .4 && rel > -.9) { thrust += Math.min(vy, 4) * dt * 6.2; o.down += Math.min(vy, 4) * dt; if (Math.random() < .25) splash(sd); }
         else if (vy < -.2) { if (o.down > .45) { st.strokes++; ripple(sd); } o.down = 0; }
       }
       o.prevY = w.y;
     }
-    // canopy follows the upper body's drop (standing only; sitting uses the button)
-    if (mode === "stand" && base) {
-      const drop = (headY() - base.head) / base.sw;
-      canopyLow = lerp(canopyLow, clamp((drop - .08) / .32, 0, 1), .3);
-      const nearBridge = BRIDGES.some((b) => Math.abs(b - s) < 160);
-      if (!nearBridge && Math.abs(drop) < .12) base.head += (headY() - base.head) * .01; // slow drift correction, never while tracking is lost or near a bridge
-    }
-  } else if (preview) { oar.L.angle = lerp(oar.L.angle, .2, .1); oar.R.angle = lerp(oar.R.angle, .2, .1); }
-  if (anyActive) st.activeSec += dt;
-  if (touchQueue.length) { for (const sd of touchQueue) { thrustF += 1.0 * 6.2 * .55; thrustX += .26 * .55 * (sd === "L" ? 1 : -1); st.strokes++; oar[sd].angle = 1; ripple(sd); splash(sd); } touchQueue = []; }
+    // steering: the boat goes where her body leans (shoulder midpoint vs. where she stood at the start)
+    tx = clamp(((mx - base.cx) / sw) / .3, -1, 1);
+    // canopy
+    if (mode === "stand") canopyLow = lerp(canopyLow, clamp((bodyDrop() - .06) / .25, 0, 1), .35);
+  } else if (preview) { tx = touchSteer; }
+  if (active) { st.activeSec += dt; if (ev) st.reachSec += dt; }
+  if (touchQueue.length) { for (const t of touchQueue) {
+      if (ev) { reachTouch(t.x, t.y); continue; }
+      const sd = t.x < W / 2 ? "L" : "R"; touchSteer = sd === "L" ? -.7 : .7; if (!preview) tx = touchSteer; thrust += 3.4; st.strokes++; oar[sd].angle = 1; ripple(sd); splash(sd); }
+    touchQueue = []; }
 
-  // boat physics
-  const drift = tracking ? 6 : 4;
-  v += thrustF; v += (drift - v) * .55 * dt; v = clamp(v, 0, 28);
-  vx += thrustX; vx *= Math.pow(.2, dt); x += vx * dt;
-  const ln = lanes(s + 30); let lane = ln[0];
-  if (ln.length === 2) lane = x < 0 ? ln[0] : ln[1];
-  if (x < lane[0] + .05) { x = lane[0] + .05; vx = Math.max(vx, 0); } if (x > lane[1] - .05) { x = lane[1] - .05; vx = Math.min(vx, 0); }
-  if (s > L - 120) { v = lerp(v, 7, .05); x = lerp(x, 0, .03); } // the current helps her dock
+  // ---- reach events (boat waits, hands become hands) ----
+  if (ev) { updateEvent(dt, now); }
+
+  // ---- boat ----
+  const nearBridge = route === "willow" && BRIDGES.some((b) => b - s > 0 && b - s < 110 && locked !== b);
+  const drift = !tracking ? 3.5 : 6;
+  if (ev) v = lerp(v, 0, .08);
+  else { v += thrust; v += (drift - v) * .55 * dt; v = clamp(v, 0, nearBridge ? 10 : 26); }
+  x = lerp(x, tx, Math.min(1, 3 * dt));
+  const ln = lanes(s + 30); let lane = ln.length === 2 ? (x < 0 ? ln[0] : ln[1]) : ln[0];
+  x = clamp(x, lane[0] + .05, lane[1] - .05);
+  if (s > L - 110) { x = lerp(x, 0, .04); v = Math.max(v, 6); }
   s += v * dt;
 
-  // story beats
-  if (s > FORK0 - 260) once("sign", () => { bubble("Nova · 船头", "前面分岔了：左边是开阔水道，右边是柳桥近道。往哪边划就走哪边。"); });
+  // ---- story beats ----
+  if (s > FORK0 - 200) once("sign", () => bubble("Nova · 船头", "前面分岔了：左边开阔水道，右边柳桥近道。身体往哪边歪，就去哪边。"));
   if (s > FORK0 + 40 && !route) { route = x < 0 ? "open" : "willow"; st.route = route;
     if (route === "willow") bubble(P().name, pid === "pip" ? P().willow[0] : "柳树林？那我把茶壶抱紧一点。");
     else bubble(P().name, pid === "moss" ? P().detour[0] : "开阔水道也行……反正我已经很早了。"); }
-  if (route === "open" && s > 1300) once("weather", () => { bubble("Nova · 船头", NOVA.weather, 3.2); const id = runId; setTimeout(() => id === runId && phase === "play" && bubble("克里 · 远处岸边", KERI.weather, 3.2), 3400); });
-  for (const b of BRIDGES) {
-    if (route === "willow" && s > b - 150 && s < b - 140) once("hint" + b, () => { chip("🌉 矮桥来了！舒服地屈膝，让船篷降下来"); if (b === BRIDGES[0]) say(mode === "stand" && !preview ? "前面有矮桥。保持背部自然，舒服地屈膝，让船篷降下来。" : "前面有矮桥，点右下角收船篷。"); });
-    if (route === "willow" && s > b) once("pass" + b, () => {
-      const low = manualFold || canopyLow > .55;
-      if (low) { sfx.good(); if (manualFold) st.manualFold++; else st.lowDetected++; pop("穿过去啦 ✨"); }
-      else { sfx.rustle(); folded = 1.2; pop("柳叶簌簌落下来～"); }
-      manualFold = false;
-    });
+  // bridges: slow down, show the line, lock the canopy once she has been low enough
+  if (route === "willow") for (const b of BRIDGES) {
+    const d = b - s;
+    if (d < 230 && d > 0) {
+      once("hint" + b, () => { if (mode === "stand" && !preview) say(b === BRIDGES[0] ? "前面有矮桥。保持背部自然，舒服地屈膝，船篷降到线就会锁住，然后就可以站起来。" : "又一座矮桥，屈膝降船篷。"); else say("前面有矮桥，点右下角收船篷。"); });
+      if (locked !== b && (canopyLow > .5 || manualFold)) { locked = b; sfx.good(); if (manualFold) st.manualFold++; else st.lowDetected++; manualFold = false; bubble("克里 · 远处岸边", "船篷收好啦，可以站起来了。", 2.6); }
+    }
+    if (d <= 0) once("pass" + b, () => { if (locked === b) pop("穿过去啦 ✨"); else { sfx.rustle(); folded = 1.4; pop("柳叶簌簌落下来～"); } });
   }
-  if (s > LETTER_S - 240) once("letterSpawn", () => { letter = { s: LETTER_S, x: x > 0 ? -.35 : .35, got: false }; bubble(P().name, P().letter[0], 3.6); });
-  if (letter && !letter.got && Math.abs(letter.s - s) < 22 && Math.abs(letter.x - x) < .3) { letter.got = true; st.letter = true; sfx.chime(); showLetter(); }
-  if (letter && !letter.got && s > letter.s + 40) once("letterMiss", () => pop("信漂走了，岸边的居民会帮你捡起来"));
-  if (letter && !letter.got) letter.x += Math.sin(T * .8) * .05 * dt;
-
-  // leaves: bump aside, never fail
-  for (const lf of leaves) {
-    lf.x += lf.dx * dt; lf.dx *= Math.pow(.3, dt);
-    if (!lf.hit && Math.abs(lf.s - s) < 16 && Math.abs(lf.x - x) < .22) { lf.hit = true; lf.dx = (lf.x >= x ? 1 : -1) * 1.4; st.leavesTouched++; sfx.rustle();
-      if (st.leavesTouched === 1) bubble(P().name, P().leaf[0], 3.2); }
-  }
+  if (route === "open" && s > LEAF_EVENT - 30) once("leafEvent", () => startEvent("leaves"));
+  if (route === "open" && s > LEAF_EVENT + 220) once("weather", () => { bubble("Nova · 船头", NOVA.weather, 3.2); later(3400, () => bubble("克里 · 远处岸边", KERI.weather, 3.2)); });
+  if (s > LETTER_S - 40) once("letterEvent", () => { bubble(P().name, P().letter[0], 3.4); startEvent("letter"); });
   if (folded > 0) folded -= dt;
 
-  if (tracking) chip(nextHint());
+  if (tracking && !ev) chip(nextHint());
   if (s >= L) arrive();
 }
 function nextHint() {
-  if (route === "willow" && BRIDGES.some((b) => b - s > 0 && b - s < 150)) return mode === "stand" && !preview ? "🌉 屈膝让船篷降下来" : "🌉 点右下角收船篷";
-  if (s > FORK0 - 260 && s < FORK0 + 40) return "⬅ 开阔水道　｜　柳桥近道 ➡";
-  if (letter && !letter.got && letter.s - s < 220 && letter.s - s > -20) return "✉️ 划过去捞起那封信";
-  if (preview) return "点屏幕左边 / 右边划桨";
+  if (route === "willow" && BRIDGES.some((b) => b - s > 0 && b - s < 230)) {
+    const b = BRIDGES.find((bb) => bb - s > 0 && bb - s < 230);
+    if (locked === b) return "✅ 船篷锁好了，可以站起来";
+    return mode === "stand" && !preview ? "🌉 屈膝，头降到虚线就行" : "🌉 点右下角收船篷";
+  }
+  if (s > FORK0 - 200 && s < FORK0 + 40) return "⬅ 身体歪向左：开阔　｜　柳桥：歪向右 ➡";
+  if (preview) return "点左边 / 右边：往那边划";
   return v < 9 ? "🚣 手往下划，船就走得快" : `🚣 离${P().dest}还有 ${Math.max(0, Math.round((L - s) / L * 100))}%`;
 }
+
+// ---------- reach events ----------
+function reachSpot(side, up = 0) { // a point beside her body that she can touch without stretching hard
+  const sw = base.sw, mx = preview ? W / 2 : midX(), sy = preview ? H * .4 + sw * .55 : shY();
+  return { x: clamp(mx + side * sw * 1.05, 50, W - 50), y: clamp(sy + sw * (.25 - up), 120, H - 160) };
+}
+function startEvent(type) {
+  const side = Math.random() < .5 ? -1 : 1;
+  if (type === "letter") { const p = reachSpot(side); ev = { type, t: 0, items: [{ kind: "letter", x: side < 0 ? -40 : W + 40, y: p.y, tx: p.x, ty: p.y, r: base.sw * .5, got: false }] }; chip("✉️ 船停下来了，伸手把信捞起来"); }
+  if (type === "leaves") { const a = reachSpot(-1, .1), c = reachSpot(0, .35), b = reachSpot(1, .1);
+    ev = { type, t: 0, items: [a, c, b].map((p, i) => ({ kind: "leaf", x: p.x, y: p.y - 60, tx: p.x, ty: p.y, r: base.sw * .55, pushed: false, vx: 0, vy: 0, hasSnail: i === 1 })) };
+    bubble(P().name, P().leaf[0], 3.4); chip("🍃 几片大叶子挡住了路，伸手把它们拨开"); }
+  sfx.bell();
+}
+function updateEvent(dt) {
+  ev.t += dt; const sw = base.sw;
+  for (const it of ev.items) {
+    if (!it.pushed && !it.got) { it.x = lerp(it.x, it.tx, .06); it.y = lerp(it.y, it.ty + Math.sin(T * 2 + it.tx) * 4, .1); }
+    else { it.x += it.vx * dt; it.y += it.vy * dt; it.vy += 60 * dt; }
+  }
+  // hand contact (camera); touches are handled in reachTouch
+  if (!preview) rawWrists.forEach((w, i) => {
+    const p = prevWrist[i]; const vxw = p ? (w.x - p.x) / Math.max(dt, 1 / 120) : 0;
+    for (const it of ev.items) { if (it.pushed || it.got) continue; if (Math.hypot(w.x - it.x, w.y - it.y) < it.r) hit(it, vxw); }
+    prevWrist[i] = { x: w.x, y: w.y };
+  });
+  if (ev.type === "letter") {
+    const it = ev.items[0];
+    if (!it.got && ev.t > 14) { letterState = "missed"; st.letter = "missed"; it.got = true; it.vx = (it.x < W / 2 ? -1 : 1) * 200; it.vy = 0; pop("信漂走了…岸边有人会帮你捡起来"); endEvent(1.2); }
+  }
+  if (ev.type === "leaves") {
+    if (ev.items.every((i) => i.pushed)) endEvent(1.2);
+    else if (ev.t > 16) { pop("水流带着船从旁边绕过去了"); ev.items.forEach((i) => { if (!i.pushed) { i.pushed = true; i.vx = (i.x < W / 2 ? -1 : 1) * 160; } }); endEvent(1.2); }
+  }
+}
+function hit(it, vxw) {
+  if (it.kind === "letter") { it.got = true; letterState = "got"; st.letter = "got"; sfx.chime(); openLetter(); endEvent(0); return; }
+  if (it.kind === "leaf") {
+    it.pushed = true; st.leavesPushed++; const dir = Math.abs(vxw) > 60 ? Math.sign(vxw) : (it.x < W / 2 ? -1 : 1);
+    it.vx = dir * 520; it.vy = -40; sfx.rustle(); ripples.push({ x: it.x, y: it.y, t: 0 });
+    if (it.hasSnail) { snailAboard = true; st.snail = true; later(300, () => bubble("小蜗牛", "谢谢船长！我能搭个便船到对岸吗？", 3.6)); }
+  }
+}
+function reachTouch(px, py) { if (!ev) return; for (const it of ev.items) { if (it.pushed || it.got) continue; if (Math.hypot(px - it.x, py - it.y) < it.r * 1.3) { hit(it, 0); return; } } }
+function endEvent(delay) { const e = ev; later(delay * 1000, () => { if (ev === e) { ev = null; chip(""); } }); }
+function openLetter(intro) { phase = "reading"; $("letterBody").innerHTML = (intro ? `<div style="font-size:15px;opacity:.75;margin-bottom:8px">${intro}</div>` : "") + LETTER; $("letter").hidden = false;
+  say((intro || "") + "致我们的新船长：无论你去哪里，愿河流温柔待你。Nova 和克里。"); const id = runId; clearTimeout(window.__lt); window.__lt = setTimeout(() => id === runId && closeLetter(), 9000); }
+function closeLetter() { if ($("letter").hidden) return; $("letter").hidden = true; if (phase === "reading") phase = s >= L ? "docking" : "play"; if (letterState === "delivered" && s >= L) later(400, endGame); }
+
 let popT = 0, popText = "";
-function pop(t) { popText = t; popT = 1.6; }
-function showLetter() { const l = $("letter"); l.innerHTML = LETTER; l.hidden = false; say("致我们的新船长：无论你去哪里，愿河流温柔待你。Nova 和克里。"); setTimeout(() => (l.hidden = true), 6500); }
+function pop(t) { popText = t; popT = 1.8; }
 function ripple(sd) { ripples.push({ x: boatX() + (sd === "L" ? -1 : 1) * boatW() * .9, y: boatY() + 10, t: 0 }); splashSnd(.7); }
 function splash(sd) { const bx = boatX() + (sd === "L" ? -1 : 1) * boatW() * .95, by = boatY() + 6; for (let i = 0; i < 3; i++) splashes.push({ x: bx, y: by, vx: (Math.random() - .5) * 120, vy: -80 - Math.random() * 90, t: 0 }); }
 function arrive() {
-  phase = "docking"; bubble(P().name, P().arrive[0], 4); sfx.bell(); const id = runId;
-  setTimeout(() => id === runId && phase === "docking" && bubble("克里 · 码头", KERI.dock, 4), 4200);
-  setTimeout(() => id === runId && phase === "docking" && endGame(), 8600);
+  phase = "docking"; ev = null; bubble(P().name, P().arrive[0], 4); sfx.bell();
+  later(4200, () => bubble("克里 · 码头", snailAboard ? "欢迎回来，船长。还多带了一位小乘客？" : KERI.dock, 4));
+  later(8600, () => { if (letterState === "got") return endGame(); letterState = "delivered"; st.letter = "delivered"; phase = "reading"; openLetter("岸边的鸭子叼着一封信跑过来：「船长，这是你的！」"); });
 }
 function endGame() {
-  if (phase === "end") return; phase = "end"; stopCamera(); $("hud").hidden = true; $("chip").hidden = true; $("canopyBtn").hidden = true; $("bubble").hidden = true;
+  if (phase === "end") return; phase = "end"; stopCamera(); $("hud").hidden = true; $("chip").hidden = true; $("canopyBtn").hidden = true; $("bubble").hidden = true; $("letter").hidden = true;
   const done = s >= L;
   $("endTitle").textContent = done ? `${P().emoji} 平安送到${P().dest}` : "今天先划到这里";
-  $("endLine").textContent = done ? (route === "willow" ? "你走了柳桥近道，从两座矮桥下面钻了过去。" : "你走了开阔水道，一路陪乘客看风景。") + (st.letter ? " 还捞起了那封信。" : " 那封信漂走了，下次会有人转交给你。") : "没关系，乘客在码头喝着茶等你。";
+  $("endLine").textContent = done ? (route === "willow" ? "你走了柳桥近道，从两座矮桥下面钻了过去。" : "你走了开阔水道，拨开了挡路的大叶子。") + (snailAboard ? " 还顺路捎上了一只小蜗牛。" : "") : "没关系，乘客在码头喝着茶等你。";
   const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   $("sTime").textContent = fmt(st.timeSec); $("sStroke").textContent = st.strokes; $("sActive").textContent = Math.round(st.activeSec);
   $("sLow").textContent = st.lowDetected; $("sManual").textContent = st.manualFold; $("sLost").textContent = st.lost;
@@ -389,8 +444,8 @@ function endGame() {
 }
 
 // ---------- drawing ----------
-const boatY = () => H * .74, boatW = () => Math.min(W * .11, 46), RW = () => W * .36;
-const sy = (ss) => boatY() - (ss - s) * (H / 720);
+const boatY = () => H * .76, boatW = () => Math.min(W * .11, 46), RW = () => W * .36;
+const sy = (ss) => boatY() - (ss - s) * (H / 560);
 const sx = (xx) => W / 2 + xx * RW();
 let boatXs = null; const boatX = () => (boatXs == null ? sx(x) : boatXs);
 function drawBG() {
@@ -402,28 +457,22 @@ function drawBG() {
 }
 function drawRiver() {
   const half = RW() + boatW() * 1.2;
-  // banks
   ctx.fillStyle = "rgba(120,180,110,.30)"; ctx.fillRect(0, 0, W / 2 - half, H); ctx.fillRect(W / 2 + half, 0, W / 2 - half, H);
   ctx.fillStyle = "rgba(110,190,230,.22)"; ctx.fillRect(W / 2 - half, 0, half * 2, H);
-  // flowing lines
   ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = 2;
-  for (let i = 0; i < 14; i++) { const ss = Math.floor(s / 60) * 60 + i * 60 - 240, y = sy(ss); const xx = sx(((i * 37) % 17) / 8.5 - 1); ctx.beginPath(); ctx.moveTo(xx - 14, y); ctx.quadraticCurveTo(xx, y - 6, xx + 14, y); ctx.stroke(); }
-  // reeds on banks
+  for (let i = 0; i < 14; i++) { const ss = Math.floor(s / 50) * 50 + i * 50 - 200, y = sy(ss), xx = sx(((i * 37) % 17) / 8.5 - 1); ctx.beginPath(); ctx.moveTo(xx - 14, y); ctx.quadraticCurveTo(xx, y - 6, xx + 14, y); ctx.stroke(); }
   ctx.strokeStyle = "rgba(170,210,120,.55)"; ctx.lineWidth = 3;
-  for (let i = 0; i < 18; i++) { const ss = Math.floor(s / 90) * 90 + i * 90 - 300, y = sy(ss); for (const side of [-1, 1]) { const bx = W / 2 + side * (half + 8 + (i % 3) * 6); ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + side * 4, y - 22); ctx.stroke(); } }
-  // island in the fork
+  for (let i = 0; i < 18; i++) { const ss = Math.floor(s / 70) * 70 + i * 70 - 280, y = sy(ss); for (const side of [-1, 1]) { const bx = W / 2 + side * (half + 8 + (i % 3) * 6); ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + side * 4, y - 22); ctx.stroke(); } }
+  for (const sc of scenery) { const y = sy(sc.s); if (y < -20 || y > H + 20) continue; ctx.fillStyle = "rgba(120,190,90,.75)"; ctx.beginPath(); ctx.ellipse(sx(sc.x), y + Math.sin(T + sc.bob) * 3, 12, 7, sc.s, 0, 6.28); ctx.fill(); }
   const y0 = sy(FORK0), y1 = sy(FORK1);
   if (y1 < H && y0 > 0) {
     ctx.fillStyle = "rgba(110,170,100,.55)"; ctx.beginPath();
     ctx.moveTo(W / 2, y0); ctx.bezierCurveTo(W / 2 + RW() * .45, y0 - 120, W / 2 + RW() * .45, y1 + 120, W / 2, y1);
     ctx.bezierCurveTo(W / 2 - RW() * .45, y1 + 120, W / 2 - RW() * .45, y0 - 120, W / 2, y0); ctx.fill();
-    // willows on the right half of the island
-    for (let ss = FORK0 + 120; ss < FORK1 - 80; ss += 110) drawWillow(W / 2 + RW() * .18, sy(ss));
-    // signpost before the fork
+    for (let ss = FORK0 + 110; ss < FORK1 - 70; ss += 100) drawWillow(W / 2 + RW() * .18, sy(ss));
     const yS = sy(FORK0 - 40);
-    if (yS > 0 && yS < H) { ctx.fillStyle = "rgba(255,248,236,.92)"; roundRect(W / 2 - 70, yS - 48, 140, 34, 8); ctx.fill(); ctx.fillStyle = "#3b2f22"; ctx.font = `bold 15px ${FONT}`; ctx.textAlign = "center"; ctx.fillText("⬅ 开阔　柳桥 ➡", W / 2, yS - 26); }
+    if (yS > 0 && yS < H) { ctx.fillStyle = "rgba(255,248,236,.92)"; roundRect(W / 2 - 72, yS - 48, 144, 34, 8); ctx.fill(); ctx.fillStyle = "#3b2f22"; ctx.font = `bold 15px ${FONT}`; ctx.textAlign = "center"; ctx.fillText("⬅ 开阔　柳桥 ➡", W / 2, yS - 26); }
   }
-  // bridges over the willow channel
   for (const b of BRIDGES) { const y = sy(b); if (y < -40 || y > H + 40) continue;
     const xa = sx(.2) - 6, xb = W / 2 + RW() + boatW() * 1.2;
     ctx.fillStyle = "rgba(150,105,70,.92)"; ctx.fillRect(xa, y - 10, xb - xa, 16);
@@ -433,49 +482,66 @@ function drawRiver() {
 }
 function drawWillow(x0, y) { if (y < -60 || y > H + 60) return; ctx.fillStyle = "rgba(90,150,80,.7)"; ctx.beginPath(); ctx.arc(x0, y, 22, 0, 6.28); ctx.fill(); ctx.strokeStyle = "rgba(160,210,120,.7)"; ctx.lineWidth = 2; for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.moveTo(x0 - 18 + i * 6, y); ctx.lineTo(x0 - 18 + i * 6 + Math.sin(T + i) * 2, y + 26); ctx.stroke(); } }
 function roundRect(x0, y0, w, h, r) { ctx.beginPath(); ctx.moveTo(x0 + r, y0); ctx.arcTo(x0 + w, y0, x0 + w, y0 + h, r); ctx.arcTo(x0 + w, y0 + h, x0, y0 + h, r); ctx.arcTo(x0, y0 + h, x0, y0, r); ctx.arcTo(x0, y0, x0 + w, y0, r); ctx.closePath(); }
-function drawLeaves() {
-  for (const lf of leaves) { const y = sy(lf.s); if (y < -20 || y > H + 20) continue; const xx = sx(lf.x);
-    ctx.save(); ctx.translate(xx, y); ctx.rotate(lf.s * .7 + (lf.hit ? T * 3 : T * .3)); ctx.fillStyle = lf.hit ? "rgba(170,210,110,.55)" : "rgba(120,190,90,.9)";
-    ctx.beginPath(); ctx.ellipse(0, 0, 16, 9, 0, 0, 6.28); ctx.fill(); ctx.strokeStyle = "rgba(60,110,50,.7)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(14, 0); ctx.stroke(); ctx.restore(); }
-  if (letter && !letter.got) { const y = sy(letter.s); if (y > -30 && y < H + 30) { const xx = sx(letter.x); ctx.save(); ctx.translate(xx, y); ctx.rotate(Math.sin(T * 2) * .2);
-    ctx.fillStyle = "#fffaf0"; ctx.fillRect(-16, -11, 32, 22); ctx.strokeStyle = "#c9a36a"; ctx.lineWidth = 2; ctx.strokeRect(-16, -11, 32, 22); ctx.beginPath(); ctx.moveTo(-16, -11); ctx.lineTo(0, 2); ctx.lineTo(16, -11); ctx.stroke(); ctx.restore();
-    ctx.strokeStyle = `rgba(255,217,122,${.4 + .3 * Math.sin(T * 4)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(xx, y, 30, 0, 6.28); ctx.stroke(); } }
-}
 function drawBoat() {
   const bx = sx(x); boatXs = lerp(boatXs == null ? bx : boatXs, bx, .4);
   const X = boatXs, Y = boatY(), w = boatW(), h = w * 2.1;
-  // wake
-  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X - w * .6, Y + h * .45); ctx.lineTo(X - w * 1.2, Y + h * .45 + v * 3); ctx.moveTo(X + w * .6, Y + h * .45); ctx.lineTo(X + w * 1.2, Y + h * .45 + v * 3); ctx.stroke();
-  // oars
-  for (const sd of ["L", "R"]) { const dir = sd === "L" ? -1 : 1, a = oar[sd].angle; // 0 = raised, 1 = deep in water
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X - w * .6, Y + h * .45); ctx.lineTo(X - w * 1.2, Y + h * .45 + v * 2.5); ctx.moveTo(X + w * .6, Y + h * .45); ctx.lineTo(X + w * 1.2, Y + h * .45 + v * 2.5); ctx.stroke();
+  for (const sd of ["L", "R"]) { const dir = sd === "L" ? -1 : 1, a = ev ? .1 : oar[sd].angle;
     const ox = X + dir * w * .55, oy = Y + 4, ex = ox + dir * w * 1.5, ey = oy + lerp(-w * .9, w * .7, a);
     ctx.strokeStyle = "#8a5a32"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.fillStyle = a > .5 ? "#7cc6e8" : "#b5824f"; ctx.beginPath(); ctx.ellipse(ex, ey, 7, 12, dir * .5, 0, 6.28); ctx.fill(); }
-  // hull
   ctx.fillStyle = "#b5824f"; ctx.strokeStyle = "#6f4a2a"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(X, Y - h * .55); ctx.quadraticCurveTo(X + w, Y - h * .2, X + w * .8, Y + h * .45); ctx.lineTo(X - w * .8, Y + h * .45); ctx.quadraticCurveTo(X - w, Y - h * .2, X, Y - h * .55); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = "#d9a86c"; ctx.fillRect(X - w * .55, Y - h * .05, w * 1.1, 5);
-  // passenger and Nova at the bow
   ctx.font = `${Math.round(w * .9)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(P().emoji, X, Y + h * .18); ctx.font = `${Math.round(w * .6)}px sans-serif`; ctx.fillText("🧙", X, Y - h * .3); ctx.textBaseline = "alphabetic";
-  // canopy: its height follows canopyLow (or folds on its own after brushing the willows)
-  const lowK = mode === "stand" && !preview ? Math.max(canopyLow, manualFold ? 1 : 0, folded > 0 ? 1 : 0) : (manualFold || folded > 0 ? 1 : 0);
-  const ch = lerp(h * .55, h * .12, lowK);
-  ctx.fillStyle = "rgba(255,190,120,.85)"; ctx.strokeStyle = "rgba(160,90,40,.9)"; ctx.lineWidth = 2;
+  ctx.fillText(P().emoji, X, Y + h * .18); ctx.font = `${Math.round(w * .6)}px sans-serif`; ctx.fillText("🧙", X, Y - h * .3);
+  if (snailAboard) { ctx.font = `${Math.round(w * .45)}px sans-serif`; ctx.fillText("🐌", X + w * .45, Y - h * .05); }
+  ctx.textBaseline = "alphabetic";
+  const bodyLow = mode === "stand" && !preview ? canopyLow : 0;
+  const isLocked = route === "willow" && locked != null && BRIDGES.includes(locked) && s < locked + 20;
+  const lowK = Math.max(bodyLow, isLocked ? 1 : 0, manualFold ? 1 : 0, folded > 0 ? 1 : 0);
+  const ch = lerp(h * .55, h * .1, lowK);
+  ctx.fillStyle = isLocked ? "rgba(159,240,207,.9)" : "rgba(255,190,120,.85)"; ctx.strokeStyle = "rgba(160,90,40,.9)"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(X - w * .75, Y + h * .05); ctx.quadraticCurveTo(X, Y + h * .05 - ch * 1.6, X + w * .75, Y + h * .05); ctx.closePath(); ctx.fill(); ctx.stroke();
   for (const r of ripples) { ctx.strokeStyle = `rgba(255,255,255,${.6 * (1 - r.t / 1.4)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(r.x, r.y, 10 + r.t * 40, 4 + r.t * 14, 0, 0, 6.28); ctx.stroke(); }
   for (const p of splashes) { ctx.fillStyle = `rgba(200,235,255,${1 - p.t / .7})`; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 6.28); ctx.fill(); }
 }
+// the line she needs to lower her head to, drawn on her own body in the camera view
+function drawBridgeGuide() {
+  if (!(route === "willow" && mode === "stand" && !preview && base)) return;
+  const b = BRIDGES.find((bb) => bb - s > 0 && bb - s < 230); if (b == null) return;
+  const done = locked === b, yLine = base.nose + base.sw * .19;
+  ctx.save(); ctx.setLineDash([16, 12]); ctx.lineWidth = 4; ctx.strokeStyle = done ? "rgba(159,240,207,.95)" : "rgba(255,217,122,.95)";
+  ctx.beginPath(); ctx.moveTo(0, yLine); ctx.lineTo(W, yLine); ctx.stroke(); ctx.restore();
+  ctx.font = `bold 17px ${FONT}`; ctx.textAlign = "left"; ctx.fillStyle = done ? "#9ff0cf" : "#ffd97a";
+  ctx.fillText(done ? "✅ 锁住啦，站起来吧" : "头降到这条线就行", 12, yLine - 10);
+  if (body.nose && !done) { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(body.nose.x, body.nose.y, 8, 0, 6.28); ctx.fill(); }
+  const secs = Math.max(0, Math.ceil((b - s) / Math.max(v, 4)));
+  if (!done && secs <= 6) { ctx.font = `bold 44px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = "rgba(255,248,236,.9)"; ctx.fillText(secs, W - 18, yLine + 50); }
+}
+function drawEventItems() {
+  if (!ev) return;
+  for (const it of ev.items) {
+    if (it.kind === "letter" && !it.got) { ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(Math.sin(T * 2) * .15);
+      ctx.fillStyle = "#fffaf0"; ctx.fillRect(-30, -20, 60, 40); ctx.strokeStyle = "#c9a36a"; ctx.lineWidth = 3; ctx.strokeRect(-30, -20, 60, 40); ctx.beginPath(); ctx.moveTo(-30, -20); ctx.lineTo(0, 4); ctx.lineTo(30, -20); ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = `rgba(255,217,122,${.5 + .3 * Math.sin(T * 4)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, 6.28); ctx.stroke(); }
+    if (it.kind === "leaf") { if (it.x < -80 || it.x > W + 80) continue; ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(it.pushed ? T * 4 : Math.sin(T + it.tx) * .2);
+      ctx.fillStyle = "rgba(110,185,85,.95)"; ctx.beginPath(); ctx.ellipse(0, 0, it.r * .95, it.r * .6, 0, 0, 6.28); ctx.fill(); ctx.strokeStyle = "rgba(60,110,50,.8)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-it.r * .9, 0); ctx.lineTo(it.r * .9, 0); ctx.stroke(); ctx.restore();
+      if (!it.pushed) { ctx.strokeStyle = `rgba(159,240,207,${.4 + .3 * Math.sin(T * 4)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, 6.28); ctx.stroke(); }
+      if (it.hasSnail && it.pushed && !snailAboard) {} }
+  }
+  const sn = ev.items.find((i) => i.hasSnail); if (sn && sn.pushed && ev) { ctx.font = "34px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🐌", sn.tx, sn.ty + 10); }
+}
 function drawHands() { if (preview) return; const sw = base ? base.sw : body.sw;
-  for (const w of rawWrists) { ctx.strokeStyle = "rgba(255,217,122,.9)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, sw * .22, 0, 6.28); ctx.stroke(); } }
-function drawProgress() { const k = clamp(s / L, 0, 1), y = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sat")) || 0) + 14;
+  for (const w of rawWrists) { ctx.strokeStyle = ev ? "rgba(159,240,207,.95)" : "rgba(255,217,122,.9)"; ctx.lineWidth = ev ? 5 : 3; ctx.beginPath(); ctx.arc(w.x, w.y, sw * .22, 0, 6.28); ctx.stroke();
+    if (ev) { ctx.font = "22px sans-serif"; ctx.textAlign = "center"; ctx.fillText("✋", w.x, w.y + 8); } } }
+function drawProgress() { const k = clamp(s / L, 0, 1);
   ctx.fillStyle = "rgba(0,0,0,.25)"; roundRect(14, 22, W - 140, 10, 5); ctx.fill(); ctx.fillStyle = "#ffd97a"; roundRect(14, 22, (W - 140) * k, 10, 5); ctx.fill();
   ctx.font = "18px sans-serif"; ctx.textAlign = "left"; ctx.fillText("🚣", 10 + (W - 140) * k - 6, 18); }
 function draw() {
   drawBG();
-  if (phase === "play" || phase === "docking" || phase === "count" || phase === "wait") {
-    drawRiver(); drawLeaves(); drawBoat(); drawHands(); if (phase !== "wait") drawProgress();
-    if (popT > 0) { popT -= 1 / 60; ctx.globalAlpha = clamp(popT, 0, 1); ctx.font = `bold 26px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = "#fff8ec"; ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 5; ctx.strokeText(popText, W / 2, boatY() - 90); ctx.fillText(popText, W / 2, boatY() - 90); ctx.globalAlpha = 1; }
+  if (["play", "docking", "count", "wait", "reading"].includes(phase)) {
+    drawRiver(); drawBoat(); drawBridgeGuide(); drawEventItems(); drawHands(); if (phase !== "wait") drawProgress();
+    if (popT > 0) { popT -= 1 / 60; ctx.globalAlpha = clamp(popT, 0, 1); ctx.font = `bold 24px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = "#fff8ec"; ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 5; ctx.strokeText(popText, W / 2, boatY() - 100); ctx.fillText(popText, W / 2, boatY() - 100); ctx.globalAlpha = 1; }
     if (phase === "count") { ctx.font = `bold 80px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; const n = Math.ceil(countT - .3); ctx.fillText(n >= 1 ? n : "出发", W / 2, H * .42); }
   }
 }
@@ -484,8 +550,9 @@ function draw() {
 let last = performance.now(), touchQueue = [], answers = {};
 function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; if (!paused) track(now); update(dt, now); draw(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
-cv.addEventListener("pointerdown", (e) => { if (phase !== "play" || paused) return; touchQueue.push(e.clientX < W / 2 ? "L" : "R"); });
+cv.addEventListener("pointerdown", (e) => { if (phase !== "play" || paused) return; touchQueue.push({ x: e.clientX, y: e.clientY }); });
 $("canopyBtn").onclick = (e) => { e.stopPropagation(); if (phase === "play") { manualFold = true; tone(520, .1, "triangle"); pop("船篷收起来了"); } };
+$("letterBtn").onclick = (e) => { e.stopPropagation(); closeLetter(); };
 document.querySelectorAll(".card").forEach((c) => (c.onclick = () => { pid = c.dataset.p; document.querySelectorAll(".card").forEach((d) => d.classList.toggle("on", d === c)); }));
 document.querySelectorAll("#poseSeg button").forEach((b) => (b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#poseSeg button").forEach((d) => d.classList.toggle("on", d === b)); }));
 document.querySelectorAll(".q .seg").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { answers[g.dataset.q] = b.textContent; g.querySelectorAll("button").forEach((d) => d.classList.toggle("on", d === b)); })));
@@ -497,16 +564,16 @@ $("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
 $("quitBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; endGame(); };
 $("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
-function feedbackRecord() { return { when: new Date().toISOString(), passenger: pid, mode: preview ? "touch-preview" : mode, finished: s >= L, route: st.route, letter: st.letter,
-  timeSec: Math.round(st.timeSec), strokes: st.strokes, activeSec: Math.round(st.activeSec), upperBodyLoweringDetected: st.lowDetected, manualCanopy: st.manualFold, trackingLost: st.lost,
-  control: answers.control || "", effort: answers.effort || "", again: answers.again || "", comment: $("comment").value.trim() }; }
+function feedbackRecord() { return { version: 2, when: new Date().toISOString(), passenger: pid, mode: preview ? "touch-preview" : mode, finished: s >= L, route: st.route, letter: st.letter, snail: st.snail, leavesPushed: st.leavesPushed,
+  timeSec: Math.round(st.timeSec), strokes: st.strokes, activeSec: Math.round(st.activeSec), reachSec: Math.round(st.reachSec), upperBodyLoweringDetected: st.lowDetected, manualCanopy: st.manualFold, trackingLost: st.lost,
+  control: answers.control || "", effort: answers.effort || "", again: answers.again || "", length: answers.length || "", comment: $("comment").value.trim() }; }
 $("saveBtn").onclick = () => { try { const k = "littleFerryLog", a = JSON.parse(localStorage.getItem(k) || "[]"); a.push(feedbackRecord()); localStorage.setItem(k, JSON.stringify(a)); $("endMsg").textContent = "存好了，谢谢船长 🙏"; } catch { $("endMsg").textContent = "这台设备存不了，点下面复制给我们吧。"; } };
-$("copyBtn").onclick = async () => { const r = feedbackRecord();
-  const t = `【小小摆渡船试玩反馈】\n乘客：${LINES[r.passenger].name}｜模式：${r.mode === "stand" ? "站着" : r.mode === "sit" ? "坐着" : "点屏幕预览"}｜路线：${r.route === "willow" ? "柳桥近道" : r.route === "open" ? "开阔水道" : "未到分岔"}｜${r.finished ? "到岸" : "中途结束"}｜捞到信：${r.letter ? "是" : "否"}\n时长 ${r.timeSec} 秒｜划桨 ${r.strokes} 次｜主动划动 ${r.activeSec} 秒｜检测到上身降低 ${r.upperBodyLoweringDetected} 次｜手动收篷 ${r.manualCanopy} 次｜追踪中断 ${r.trackingLost} 次\n好控制吗：${r.control || "未答"}｜运动感：${r.effort || "未答"}｜想再玩：${r.again || "未答"}\n意见：${r.comment || "（无）"}`;
+$("copyBtn").onclick = async () => { const r = feedbackRecord(), lt = { got: "自己捞到", delivered: "鸭子送来", missed: "漂走了", none: "没出现" }[r.letter];
+  const t = `【小小摆渡船 v2 试玩反馈】\n乘客：${LINES[r.passenger].name}｜模式：${r.mode === "stand" ? "站着" : r.mode === "sit" ? "坐着" : "点屏幕预览"}｜路线：${r.route === "willow" ? "柳桥近道" : r.route === "open" ? "开阔水道" : "未到分岔"}｜${r.finished ? "到岸" : "中途结束"}｜信：${lt}｜拨叶子 ${r.leavesPushed} 片｜小蜗牛：${r.snail ? "上船了" : "没有"}\n时长 ${r.timeSec} 秒｜划桨 ${r.strokes} 次｜主动活动 ${r.activeSec} 秒（其中伸手互动 ${r.reachSec} 秒）｜检测到上身降低 ${r.upperBodyLoweringDetected} 次｜手动收篷 ${r.manualCanopy} 次｜追踪中断 ${r.trackingLost} 次\n好控制吗：${r.control || "未答"}｜运动感：${r.effort || "未答"}｜想再玩：${r.again || "未答"}｜长度：${r.length || "未答"}\n意见：${r.comment || "（无）"}`;
   try { await navigator.clipboard.writeText(t); $("endMsg").textContent = "复制好了，贴到聊天室就行。"; } catch { $("comment").value = t; $("endMsg").textContent = "复制不了，我把内容放进上面的框里了，长按全选复制。"; } };
 $("againBtn").onclick = () => { $("endScreen").hidden = true; $("startScreen").hidden = false; phase = "idle"; };
-window.__ferry = { get phase() { return phase; }, get s() { return s; }, get x() { return x; }, get v() { return v; }, get route() { return route; }, get st() { return st; }, get canopyLow() { return canopyLow; }, get letter() { return letter; },
-  jump(ss) { s = ss; }, setX(xx) { x = xx; }, setMode(m) { mode = m; } };
+window.__ferry = { get phase() { return phase; }, get s() { return s; }, get x() { return x; }, get v() { return v; }, get route() { return route; }, get st() { return st; }, get canopyLow() { return canopyLow; }, get locked() { return locked; }, get ev() { return ev; }, get letterState() { return letterState; },
+  jump(ss) { s = ss; }, setX(xx) { x = xx; tx = xx; }, setMode(m) { mode = m; }, closeLetter };
 </script>
 </body>
 </html>
