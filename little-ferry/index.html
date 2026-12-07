@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>小小摆渡船</title>
+<style>
+  :root { --cream:#fff8ec; --ink:#2d3a3a; --gold:#ffd97a; --mint:#9ff0cf; --rose:#ffb3c4; --sky:#a9dcff;
+    --panel:rgba(26,46,52,.84); --line:rgba(255,230,170,.35);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#183038; color:var(--cream); font-family:var(--font); overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    padding:calc(env(safe-area-inset-top,0px) + 22px) 20px calc(env(safe-area-inset-bottom,0px) + 24px);
+    background:radial-gradient(circle at 50% 15%, #2f5a5e, #142629 75%); text-align:center; overflow-y:auto; }
+  .screen.center { justify-content:center; }
+  h1 { font-size:32px; margin:6px 0 4px; color:var(--gold); letter-spacing:2px; }
+  .sub { font-size:16px; opacity:.88; margin:0 0 16px; line-height:1.6; max-width:420px; }
+  .label { font-size:14px; opacity:.75; margin:10px 0 6px; }
+  .cards { display:flex; gap:10px; width:min(100%,430px); }
+  .card { flex:1; background:rgba(255,255,255,.07); border:2px solid var(--line); border-radius:18px; padding:12px 8px; cursor:pointer; color:var(--cream); font-family:inherit; }
+  .card.on { border-color:var(--gold); background:rgba(255,217,122,.14); }
+  .card .ic { font-size:40px; line-height:1.1; }
+  .card b { display:block; font-size:17px; color:var(--gold); margin:4px 0 2px; }
+  .card span { font-size:13px; opacity:.85; line-height:1.45; display:block; }
+  .seg { display:flex; gap:8px; justify-content:center; }
+  .seg button { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:9px 18px; font-size:16px; font-family:inherit; cursor:pointer; }
+  .seg button.on { background:linear-gradient(#ffe39a,#f2b64e); color:#4a2c00; border-color:transparent; font-weight:700; }
+  .how { font-size:14px; line-height:1.7; opacity:.85; max-width:420px; margin:14px 0 6px; }
+  .btn { background:linear-gradient(#ffe39a,#f2b64e); color:#4a2c00; border:none; border-radius:999px; font-size:20px; font-weight:700; padding:14px 44px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:15px; font-weight:400; padding:10px 22px; box-shadow:none; }
+  .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:8px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center; padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0; pointer-events:none; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px; width:46px; height:46px; font-size:18px; cursor:pointer; margin-left:8px; }
+  .canopyBtn { position:fixed; right:12px; bottom:calc(env(safe-area-inset-bottom,0px) + 74px); z-index:3; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:16px; padding:10px 14px; font-size:15px; font-family:inherit; cursor:pointer; }
+  .chip { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 16px); transform:translateX(-50%); z-index:3; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:10px 20px; font-size:18px; white-space:nowrap; max-width:94vw; overflow:hidden; text-overflow:ellipsis; }
+  .bubble { position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 66px); transform:translateX(-50%); z-index:3; width:min(92vw,460px); background:rgba(255,248,236,.95); color:var(--ink); border-radius:18px; padding:12px 16px; font-size:19px; line-height:1.45; box-shadow:0 8px 24px rgba(0,0,0,.35); text-align:left; transition:opacity .4s; }
+  .bubble b { display:block; font-size:14px; color:#9a6a12; margin-bottom:2px; }
+  .letter { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) rotate(-2deg); z-index:4; width:min(86vw,380px); background:#fffaf0; color:#3b2f22; border-radius:6px; padding:22px 20px; font-size:19px; line-height:1.7; box-shadow:0 12px 40px rgba(0,0,0,.5); text-align:left; font-family:"Kaiti SC","STKaiti","KaiTi",var(--font); }
+  .letter small { display:block; text-align:right; margin-top:10px; font-size:16px; }
+  .end h2 { font-size:26px; color:var(--gold); margin:8px 0 6px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:min(100%,420px); margin:10px 0; }
+  .stat { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:14px; padding:9px 4px; }
+  .stat b { display:block; font-size:22px; color:var(--gold); }
+  .stat span { font-size:12px; opacity:.85; }
+  .q { width:min(100%,420px); text-align:left; margin:10px 0 2px; font-size:15px; }
+  .q .seg { justify-content:flex-start; margin-top:6px; flex-wrap:wrap; }
+  .q .seg button { font-size:15px; padding:8px 14px; }
+  textarea { width:min(100%,420px); min-height:64px; margin-top:8px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.07); color:var(--cream); font-family:inherit; font-size:15px; padding:10px; -webkit-user-select:text; user-select:text; }
+  .endline { font-size:16px; line-height:1.6; max-width:400px; margin:4px 0 8px; }
+  .note { font-size:13px; opacity:.7; max-width:400px; line-height:1.5; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div></div>
+  <div><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button></div>
+</div>
+<div class="bubble" id="bubble" hidden></div>
+<div class="letter" id="letter" hidden></div>
+<button class="canopyBtn" id="canopyBtn" hidden>⛱ 收船篷</button>
+<div class="chip" id="chip" hidden></div>
+
+<div class="screen" id="startScreen">
+  <h1>小小摆渡船</h1>
+  <p class="sub">你是新来的船长。今天码头上有两位乘客等着过河，先送谁？</p>
+  <div class="cards">
+    <button class="card on" data-p="pip"><div class="ic">🐰</div><b>皮普 · 急性子兔子</b><span>要去柳桥集市，总觉得自己快迟到了。喜欢走矮桥多的近路。</span></button>
+    <button class="card" data-p="moss"><div class="ic">🐢</div><b>莫斯 · 慢吞吞乌龟</b><span>要去芦苇茶亭，抱着一壶茶。喜欢平缓的开阔水道。</span></button>
+  </div>
+  <div class="label">今天怎么玩</div>
+  <div class="seg" id="poseSeg"><button class="on" data-m="stand">站着</button><button data-m="sit">坐着</button></div>
+  <p class="how">手机竖着放在面前，拍到你的<b>头、肩膀和双手</b>就行。<br>手在身体哪一边<b>往下划</b>，就是哪一边的桨。左边划船往右偏，右边划船往左偏，两边轮流划就直走。一只手也能划完全程。<br>站着玩时，遇到矮桥就<b>舒服地屈膝</b>，船篷会跟着你降下来。不用低头，也不用蹲很深。</p>
+  <div class="row"><button class="btn" id="startBtn">上船</button></div>
+  <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，点屏幕玩</button></div>
+  <div class="msg" id="startMsg"></div>
+</div>
+
+<div class="screen center" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen center" id="pauseScreen" hidden>
+  <h1>船靠在岸边歇一会儿</h1>
+  <p class="sub">乘客在看风景，不着急。</p>
+  <div class="row"><button class="btn" id="resumeBtn">继续划</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">今天就到这里</button></div>
+</div>
+
+<div class="screen end" id="endScreen" hidden>
+  <h2 id="endTitle">靠岸啦</h2>
+  <p class="endline" id="endLine"></p>
+  <div class="stats">
+    <div class="stat"><b id="sTime">0:00</b><span>航行时长</span></div>
+    <div class="stat"><b id="sStroke">0</b><span>划桨次数</span></div>
+    <div class="stat"><b id="sActive">0</b><span>主动划动（秒）</span></div>
+    <div class="stat"><b id="sLow">0</b><span>屈膝降篷（检测）</span></div>
+    <div class="stat"><b id="sManual">0</b><span>手动收篷</span></div>
+    <div class="stat"><b id="sLost">0</b><span>追踪中断</span></div>
+  </div>
+  <p class="note" id="sNote"></p>
+  <div class="q">好控制吗？<div class="seg" data-q="control"><button>很顺</button><button>还行</button><button>别扭</button></div></div>
+  <div class="q">有运动感吗？<div class="seg" data-q="effort"><button>轻松</button><button>适中</button><button>吃力</button></div></div>
+  <div class="q">想再玩吗？<div class="seg" data-q="again"><button>想</button><button>还行</button><button>不太想</button></div></div>
+  <textarea id="comment" placeholder="（可选）最好玩的瞬间？哪里想退出？"></textarea>
+  <div class="row"><button class="btn" id="saveBtn">保存反馈</button></div>
+  <div class="row"><button class="btn ghost" id="copyBtn">复制反馈，贴给克里和师父</button><button class="btn ghost" id="againBtn">再送一趟</button></div>
+  <div class="msg" id="endMsg"></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const testMode = location.hash.includes("test");
+let W = 0, H = 0;
+function resize() { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener("resize", resize); resize();
+const FONT = getComputedStyle(document.body).fontFamily;
+
+// ---------- story content (Nova's draft; Chinese default, English kept for a later toggle) ----------
+const LINES = {
+  pip: { name: "皮普 · 兔子", emoji: "🐰", dest: "柳桥集市", prefers: "willow",
+    board: ["这是快船吗？哦，算了，我已经上来了。", "Is this the express ferry? Oh, never mind. I'm already on it."],
+    willow: ["不好意思，树先生，我们有些人是有约的。", "Excuse me, tree. Some of us have appointments."],
+    leaf: ["一片叶子！太好了，就当是收据吧。", "A leaf! Excellent. Now I have a receipt."],
+    letter: ["咦？我的篮子里怎么飞出去一封信！", ""],
+    arrive: ["提前到了！我有多惊讶，谁都不许说出去。", "Early! I shall tell absolutely nobody how surprised I am."] },
+  moss: { name: "莫斯 · 乌龟", emoji: "🐢", dest: "芦苇茶亭", prefers: "open",
+    board: ["不急，茶还在泡呢。", "No rush. The tea is still steeping."],
+    detour: ["绕个风景路？你品味真好。", "A scenic detour? You have excellent taste."],
+    leaf: ["那片叶子看起来忙得很，我们绕过去吧。", "That leaf looks terribly busy. Let's go around."],
+    letter: ["哎呀，茶壶底下压着的一封信飘走了。", ""],
+    arrive: ["好惬意的一趟。操心的是茶壶，不是我。", "Lovely trip. The kettle did more worrying than I did."] },
+};
+const NOVA = { start: "船长，这条河归你了。轻轻划一下，我们就出发。", lost: "让河水带我们一会儿。",
+  weather: "今天这好天气，是我的魔法。" };
+const KERI = { weather: "那叫太阳，Nova。", dock: "欢迎回来，船长。没人掉进河里，开头不错。" };
+const LETTER = "致我们的新船长：<br>无论你去哪里，愿河流温柔待你。<small>—— Nova &amp; 克里</small>";
+
+// ---------- audio ----------
+let ac = null, muted = false;
+function initAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(f, d, type = "sine", v = .15, f2 = null, delay = 0) {
+  if (!ac || muted) return; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + .05);
+}
+function splashSnd(p = 1) { if (!ac || muted) return; const t = ac.currentTime, n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * .25, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2); n.buffer = b;
+  const f = ac.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 900; const g = ac.createGain(); g.gain.value = .12 * p;
+  n.connect(f).connect(g).connect(ac.destination); n.start(t); }
+const sfx = { good() { tone(784, .15, "triangle"); tone(1175, .22, "triangle", .13, null, .09); },
+  rustle() { splashSnd(.6); tone(300, .2, "sine", .05, 200); }, chime() { tone(988, .2, "triangle"); tone(1319, .3, "triangle", .12, null, .12); tone(1760, .4, "triangle", .1, null, .24); },
+  bell() { tone(660, .5, "sine", .12); tone(990, .7, "sine", .08, null, .05); } };
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) { if (muted || !("speechSynthesis" in window)) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, "")); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1.05; speechSynthesis.speak(u); } catch {} }
+
+// ---------- camera + pose ----------
+let landmarker = null, stream = null, lastVT = -1;
+function mapPoint(lm) {
+  if (testMode) return { x: (1 - lm.x) * W, y: lm.y * H };
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function startCamera() {
+  initAudio(); $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  if (!testMode) {
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); video.srcObject = stream; await video.play(); }
+    catch { return backToStart("没能打开摄像头。允许摄像头后再点一次「上船」，或者先点屏幕玩。"); }
+    if (!landmarker) {
+      $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+      try {
+        const base = new URL("../mp/", location.href).href; const vision = await import(base + "vision_bundle.mjs");
+        const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+        const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+        const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4, minTrackingConfidence: .4 });
+        try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); } catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+      } catch (e) { console.error(e); stopCamera(); return backToStart("身体识别没加载成功。刷新一下再试，或者先点屏幕玩。"); }
+    }
+  }
+  $("loadScreen").hidden = true; startGame(true);
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToStart(m) { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("startMsg").textContent = m || ""; }
+
+const body = { nose: null, ls: null, rs: null, w: { L: null, R: null }, sw: 0, seen: -1e9 };
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+function sm(prev, p, k) { return prev ? { x: prev.x + (p.x - prev.x) * k, y: prev.y + (p.y - prev.y) * k } : { x: p.x, y: p.y }; }
+let rawWrists = [];
+function ingest(lm, now) {
+  if (!lm) return;
+  const pt = (i, th) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
+  const nose = pt(0, .35), ls = pt(11, .4), rs = pt(12, .4); if (!nose) return;
+  const fresh = now - body.seen < 500;
+  body.nose = sm(fresh ? body.nose : null, nose, .6);
+  if (ls && rs) { body.ls = sm(fresh ? body.ls : null, ls, .6); body.rs = sm(fresh ? body.rs : null, rs, .6); const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * .1 : w; }
+  else if (!body.sw) body.sw = clamp(W * .25, 80, 260);
+  rawWrists = [pt(15, .3), pt(16, .3)].filter(Boolean);
+  body.seen = now;
+}
+function track(now) {
+  if (testMode) { if (window.__fake) ingest(window.__fake, now); return; }
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVT) return; lastVT = video.currentTime;
+  let r; try { r = landmarker.detectForVideo(video, now); } catch { return; } ingest(r.landmarks && r.landmarks[0], now);
+}
+const seen = (now) => body.nose && now - body.seen < 700;
+const midX = () => (body.ls && body.rs ? (body.ls.x + body.rs.x) / 2 : body.nose ? body.nose.x : W / 2);
+const shY = () => (body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : body.nose ? body.nose.y + body.sw * .5 : H / 2);
+const headY = () => (body.ls && body.rs && body.nose ? (body.nose.y + shY()) / 2 : body.nose ? body.nose.y : 0);
+
+// ---------- river world ----------
+const L = 2600, FORK0 = 880, FORK1 = 1760, BRIDGES = [1140, 1470], LETTER_S = 2000;
+let phase = "idle", preview = false, paused = false, mode = "stand", pid = "pip";
+let s = 0, x = 0, v = 0, vx = 0, T = 0, playT = 0, calibT = 0, countT = 0, lastBeep = 9, base = null, route = null;
+let canopyLow = 0, manualFold = false, folded = 0, leaves = [], letter = null, ripples = [], splashes = [], events = {}, bubbleT = 0;
+const oar = { L: { y: 0, prevY: null, down: 0, angle: 0 }, R: { y: 0, prevY: null, down: 0, angle: 0 } };
+let st;
+function resetStats() { st = { strokes: 0, activeSec: 0, lowDetected: 0, manualFold: 0, lost: 0, timeSec: 0, letter: false, route: null, leavesTouched: 0 }; }
+resetStats();
+
+function makeLeaves() {
+  leaves = [];
+  for (let ss = 220; ss < L - 150; ss += 70 + Math.random() * 90) {
+    if (ss > FORK0 - 60 && ss < FORK1 + 40) { // inside the fork: more leaves on the open side, fewer under the willows
+      if (Math.random() < .75) leaves.push({ s: ss, x: lerp(-.95, -.3, Math.random()), dx: 0, hit: false });
+      if (Math.random() < .3 && !BRIDGES.some((b) => Math.abs(b - ss) < 70)) leaves.push({ s: ss + 20, x: lerp(.3, .9, Math.random()), dx: 0, hit: false });
+    } else leaves.push({ s: ss, x: lerp(-.85, .85, Math.random()), dx: 0, hit: false });
+  }
+}
+function lanes(ss) { // allowed lateral range(s) at distance ss
+  if (ss < FORK0 || ss > FORK1) return [[-1, 1]];
+  const k = Math.min(1, (ss - FORK0) / 120, (FORK1 - ss) / 120);
+  const gap = lerp(0, .2, clamp(k, 0, 1));
+  return [[-1, -gap], [gap, 1]];
+}
+let runId = 0;
+function startGame(withCam) {
+  runId++; preview = !withCam; resetStats(); s = 0; x = 0; v = 0; vx = 0; T = 0; playT = 0; route = null; base = null; events = {};
+  canopyLow = 0; manualFold = false; folded = 0; letter = null; ripples = []; splashes = []; makeLeaves();
+  ["startScreen", "endScreen", "pauseScreen"].forEach((i) => ($(i).hidden = true));
+  $("hud").hidden = false; $("chip").hidden = false; $("canopyBtn").hidden = false; paused = false;
+  if (preview) { body.sw = Math.min(W * .26, 190); body.nose = { x: W / 2, y: H * .45 }; body.ls = { x: W / 2 - body.sw / 2, y: H * .45 + body.sw * .55 }; body.rs = { x: W / 2 + body.sw / 2, y: H * .45 + body.sw * .55 }; body.seen = 1e12; rawWrists = []; base = { head: headY(), sw: body.sw }; phase = "count"; countT = 3.2; lastBeep = 9; }
+  else { phase = "wait"; calibT = 0; }
+  sfx.bell();
+}
+function bubble(who, text, dur = 4.2) { const b = $("bubble"); b.innerHTML = `<b>${who}</b>${text}`; b.hidden = false; b.style.opacity = 1; bubbleT = dur; say(text); }
+function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
+const P = () => LINES[pid];
+function once(key, fn) { if (!events[key]) { events[key] = true; fn(); } }
+
+// ---------- update ----------
+function update(dt, now) {
+  T += dt;
+  if (bubbleT > 0) { bubbleT -= dt; if (bubbleT <= 0) $("bubble").style.opacity = 0, setTimeout(() => { if (bubbleT <= 0) $("bubble").hidden = true; }, 400); }
+  ripples.forEach((r) => (r.t += dt)); ripples = ripples.filter((r) => r.t < 1.4);
+  splashes.forEach((p) => { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; }); splashes = splashes.filter((p) => p.t < .7);
+  if (paused || phase === "idle" || phase === "end") return;
+  if (phase === "wait") {
+    const ok = seen(now) && body.ls && body.rs;
+    if (ok) { calibT += dt; chip("看到你啦，放松站好…"); } else { calibT = Math.max(0, calibT - dt * 2); chip("往后一点，让我看到你的头和肩膀"); }
+    if (calibT > 1.1) { base = { head: headY(), sw: body.sw }; phase = "count"; countT = 3.2; lastBeep = 9; }
+    return;
+  }
+  if (phase === "count") {
+    countT -= dt; const n = Math.ceil(countT - .3); chip(n >= 1 ? `${P().emoji} 上船啦… ${n}` : "出发！");
+    if (n < lastBeep) { tone(n >= 1 ? 660 : 990, .12, "square", .06); lastBeep = n; }
+    if (countT <= 0) { phase = "play"; bubble(P().name, P().board[0]); const id = runId; setTimeout(() => id === runId && phase === "play" && bubble("Nova · 船头", NOVA.start), 4300); }
+    return;
+  }
+  if (phase === "docking") { v = lerp(v, 0, .03); x = lerp(x, 0, .05); return; }
+  // ---------- play ----------
+  playT += dt; st.timeSec = playT;
+  const tracking = preview || seen(now);
+  if (!tracking) { if (!events.lostNow) { events.lostNow = true; st.lost++; bubble("Nova · 船头", NOVA.lost, 3); } chip("🌊 小船交给水流啦，回到画面里就能接着划"); }
+  else if (events.lostNow) events.lostNow = false;
+
+  // paddles: continuous wrist height → oar; downward speed → thrust
+  let thrustF = 0, thrustX = 0, anyActive = false;
+  if (tracking && !preview) {
+    const mx = midX(), sy = shY(), sw = base ? base.sw : body.sw;
+    const sides = { L: null, R: null };
+    for (const w of rawWrists) { const sd = w.x < mx ? "L" : "R"; if (!sides[sd] || w.y > sides[sd].y) sides[sd] = w; }
+    for (const sd of ["L", "R"]) {
+      const o = oar[sd], w = sides[sd];
+      if (!w) { o.prevY = null; o.angle = lerp(o.angle, 0, .1); continue; }
+      const rel = (w.y - sy) / sw; // 0 = shoulder height, +1 = one shoulder-width below
+      o.angle = lerp(o.angle, clamp((rel + .6) / 1.6, 0, 1), .5);
+      if (o.prevY != null) {
+        const vy = (w.y - o.prevY) / sw / Math.max(dt, 1 / 120);
+        if (Math.abs(vy) > .35) anyActive = true;
+        if (vy > .4 && rel > -.9) { const p = Math.min(vy, 4) * dt; thrustF += p * 6.2; thrustX += p * .26 * (sd === "L" ? 1 : -1); o.down += Math.min(vy, 4) * dt; if (Math.random() < .25) splash(sd); }
+        else if (vy < -.2) { if (o.down > .45) { st.strokes++; ripple(sd); } o.down = 0; }
+      }
+      o.prevY = w.y;
+    }
+    // canopy follows the upper body's drop (standing only; sitting uses the button)
+    if (mode === "stand" && base) {
+      const drop = (headY() - base.head) / base.sw;
+      canopyLow = lerp(canopyLow, clamp((drop - .08) / .32, 0, 1), .3);
+      const nearBridge = BRIDGES.some((b) => Math.abs(b - s) < 160);
+      if (!nearBridge && Math.abs(drop) < .12) base.head += (headY() - base.head) * .01; // slow drift correction, never while tracking is lost or near a bridge
+    }
+  } else if (preview) { oar.L.angle = lerp(oar.L.angle, .2, .1); oar.R.angle = lerp(oar.R.angle, .2, .1); }
+  if (anyActive) st.activeSec += dt;
+  if (touchQueue.length) { for (const sd of touchQueue) { thrustF += 1.0 * 6.2 * .55; thrustX += .26 * .55 * (sd === "L" ? 1 : -1); st.strokes++; oar[sd].angle = 1; ripple(sd); splash(sd); } touchQueue = []; }
+
+  // boat physics
+  const drift = tracking ? 6 : 4;
+  v += thrustF; v += (drift - v) * .55 * dt; v = clamp(v, 0, 28);
+  vx += thrustX; vx *= Math.pow(.2, dt); x += vx * dt;
+  const ln = lanes(s + 30); let lane = ln[0];
+  if (ln.length === 2) lane = x < 0 ? ln[0] : ln[1];
+  if (x < lane[0] + .05) { x = lane[0] + .05; vx = Math.max(vx, 0); } if (x > lane[1] - .05) { x = lane[1] - .05; vx = Math.min(vx, 0); }
+  if (s > L - 120) { v = lerp(v, 7, .05); x = lerp(x, 0, .03); } // the current helps her dock
+  s += v * dt;
+
+  // story beats
+  if (s > FORK0 - 260) once("sign", () => { bubble("Nova · 船头", "前面分岔了：左边是开阔水道，右边是柳桥近道。往哪边划就走哪边。"); });
+  if (s > FORK0 + 40 && !route) { route = x < 0 ? "open" : "willow"; st.route = route;
+    if (route === "willow") bubble(P().name, pid === "pip" ? P().willow[0] : "柳树林？那我把茶壶抱紧一点。");
+    else bubble(P().name, pid === "moss" ? P().detour[0] : "开阔水道也行……反正我已经很早了。"); }
+  if (route === "open" && s > 1300) once("weather", () => { bubble("Nova · 船头", NOVA.weather, 3.2); const id = runId; setTimeout(() => id === runId && phase === "play" && bubble("克里 · 远处岸边", KERI.weather, 3.2), 3400); });
+  for (const b of BRIDGES) {
+    if (route === "willow" && s > b - 150 && s < b - 140) once("hint" + b, () => { chip("🌉 矮桥来了！舒服地屈膝，让船篷降下来"); if (b === BRIDGES[0]) say(mode === "stand" && !preview ? "前面有矮桥。保持背部自然，舒服地屈膝，让船篷降下来。" : "前面有矮桥，点右下角收船篷。"); });
+    if (route === "willow" && s > b) once("pass" + b, () => {
+      const low = manualFold || canopyLow > .55;
+      if (low) { sfx.good(); if (manualFold) st.manualFold++; else st.lowDetected++; pop("穿过去啦 ✨"); }
+      else { sfx.rustle(); folded = 1.2; pop("柳叶簌簌落下来～"); }
+      manualFold = false;
+    });
+  }
+  if (s > LETTER_S - 240) once("letterSpawn", () => { letter = { s: LETTER_S, x: x > 0 ? -.35 : .35, got: false }; bubble(P().name, P().letter[0], 3.6); });
+  if (letter && !letter.got && Math.abs(letter.s - s) < 22 && Math.abs(letter.x - x) < .3) { letter.got = true; st.letter = true; sfx.chime(); showLetter(); }
+  if (letter && !letter.got && s > letter.s + 40) once("letterMiss", () => pop("信漂走了，岸边的居民会帮你捡起来"));
+  if (letter && !letter.got) letter.x += Math.sin(T * .8) * .05 * dt;
+
+  // leaves: bump aside, never fail
+  for (const lf of leaves) {
+    lf.x += lf.dx * dt; lf.dx *= Math.pow(.3, dt);
+    if (!lf.hit && Math.abs(lf.s - s) < 16 && Math.abs(lf.x - x) < .22) { lf.hit = true; lf.dx = (lf.x >= x ? 1 : -1) * 1.4; st.leavesTouched++; sfx.rustle();
+      if (st.leavesTouched === 1) bubble(P().name, P().leaf[0], 3.2); }
+  }
+  if (folded > 0) folded -= dt;
+
+  if (tracking) chip(nextHint());
+  if (s >= L) arrive();
+}
+function nextHint() {
+  if (route === "willow" && BRIDGES.some((b) => b - s > 0 && b - s < 150)) return mode === "stand" && !preview ? "🌉 屈膝让船篷降下来" : "🌉 点右下角收船篷";
+  if (s > FORK0 - 260 && s < FORK0 + 40) return "⬅ 开阔水道　｜　柳桥近道 ➡";
+  if (letter && !letter.got && letter.s - s < 220 && letter.s - s > -20) return "✉️ 划过去捞起那封信";
+  if (preview) return "点屏幕左边 / 右边划桨";
+  return v < 9 ? "🚣 手往下划，船就走得快" : `🚣 离${P().dest}还有 ${Math.max(0, Math.round((L - s) / L * 100))}%`;
+}
+let popT = 0, popText = "";
+function pop(t) { popText = t; popT = 1.6; }
+function showLetter() { const l = $("letter"); l.innerHTML = LETTER; l.hidden = false; say("致我们的新船长：无论你去哪里，愿河流温柔待你。Nova 和克里。"); setTimeout(() => (l.hidden = true), 6500); }
+function ripple(sd) { ripples.push({ x: boatX() + (sd === "L" ? -1 : 1) * boatW() * .9, y: boatY() + 10, t: 0 }); splashSnd(.7); }
+function splash(sd) { const bx = boatX() + (sd === "L" ? -1 : 1) * boatW() * .95, by = boatY() + 6; for (let i = 0; i < 3; i++) splashes.push({ x: bx, y: by, vx: (Math.random() - .5) * 120, vy: -80 - Math.random() * 90, t: 0 }); }
+function arrive() {
+  phase = "docking"; bubble(P().name, P().arrive[0], 4); sfx.bell(); const id = runId;
+  setTimeout(() => id === runId && phase === "docking" && bubble("克里 · 码头", KERI.dock, 4), 4200);
+  setTimeout(() => id === runId && phase === "docking" && endGame(), 8600);
+}
+function endGame() {
+  if (phase === "end") return; phase = "end"; stopCamera(); $("hud").hidden = true; $("chip").hidden = true; $("canopyBtn").hidden = true; $("bubble").hidden = true;
+  const done = s >= L;
+  $("endTitle").textContent = done ? `${P().emoji} 平安送到${P().dest}` : "今天先划到这里";
+  $("endLine").textContent = done ? (route === "willow" ? "你走了柳桥近道，从两座矮桥下面钻了过去。" : "你走了开阔水道，一路陪乘客看风景。") + (st.letter ? " 还捞起了那封信。" : " 那封信漂走了，下次会有人转交给你。") : "没关系，乘客在码头喝着茶等你。";
+  const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  $("sTime").textContent = fmt(st.timeSec); $("sStroke").textContent = st.strokes; $("sActive").textContent = Math.round(st.activeSec);
+  $("sLow").textContent = st.lowDetected; $("sManual").textContent = st.manualFold; $("sLost").textContent = st.lost;
+  $("sNote").textContent = preview ? "这是点屏幕的预览，不算运动。" : "这是轻度活动和协调体验。\"屈膝降篷\"是镜头看到上身降低，不等于验证过的深蹲。";
+  answers = {}; document.querySelectorAll(".q .seg button").forEach((b) => b.classList.remove("on")); $("comment").value = ""; $("endMsg").textContent = "";
+  $("endScreen").hidden = false;
+}
+
+// ---------- drawing ----------
+const boatY = () => H * .74, boatW = () => Math.min(W * .11, 46), RW = () => W * .36;
+const sy = (ss) => boatY() - (ss - s) * (H / 720);
+const sx = (xx) => W / 2 + xx * RW();
+let boatXs = null; const boatX = () => (boatXs == null ? sx(x) : boatXs);
+function drawBG() {
+  if (!preview && !testMode && stream && video.readyState >= 2) {
+    const vw = video.videoWidth, vh = video.videoHeight, k = Math.max(W / vw, H / vh), dw = vw * k, dh = vh * k;
+    ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+    ctx.fillStyle = "rgba(20,60,70,.28)"; ctx.fillRect(0, 0, W, H);
+  } else { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2d5a5a"); g.addColorStop(1, "#173236"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+}
+function drawRiver() {
+  const half = RW() + boatW() * 1.2;
+  // banks
+  ctx.fillStyle = "rgba(120,180,110,.30)"; ctx.fillRect(0, 0, W / 2 - half, H); ctx.fillRect(W / 2 + half, 0, W / 2 - half, H);
+  ctx.fillStyle = "rgba(110,190,230,.22)"; ctx.fillRect(W / 2 - half, 0, half * 2, H);
+  // flowing lines
+  ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = 2;
+  for (let i = 0; i < 14; i++) { const ss = Math.floor(s / 60) * 60 + i * 60 - 240, y = sy(ss); const xx = sx(((i * 37) % 17) / 8.5 - 1); ctx.beginPath(); ctx.moveTo(xx - 14, y); ctx.quadraticCurveTo(xx, y - 6, xx + 14, y); ctx.stroke(); }
+  // reeds on banks
+  ctx.strokeStyle = "rgba(170,210,120,.55)"; ctx.lineWidth = 3;
+  for (let i = 0; i < 18; i++) { const ss = Math.floor(s / 90) * 90 + i * 90 - 300, y = sy(ss); for (const side of [-1, 1]) { const bx = W / 2 + side * (half + 8 + (i % 3) * 6); ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + side * 4, y - 22); ctx.stroke(); } }
+  // island in the fork
+  const y0 = sy(FORK0), y1 = sy(FORK1);
+  if (y1 < H && y0 > 0) {
+    ctx.fillStyle = "rgba(110,170,100,.55)"; ctx.beginPath();
+    ctx.moveTo(W / 2, y0); ctx.bezierCurveTo(W / 2 + RW() * .45, y0 - 120, W / 2 + RW() * .45, y1 + 120, W / 2, y1);
+    ctx.bezierCurveTo(W / 2 - RW() * .45, y1 + 120, W / 2 - RW() * .45, y0 - 120, W / 2, y0); ctx.fill();
+    // willows on the right half of the island
+    for (let ss = FORK0 + 120; ss < FORK1 - 80; ss += 110) drawWillow(W / 2 + RW() * .18, sy(ss));
+    // signpost before the fork
+    const yS = sy(FORK0 - 40);
+    if (yS > 0 && yS < H) { ctx.fillStyle = "rgba(255,248,236,.92)"; roundRect(W / 2 - 70, yS - 48, 140, 34, 8); ctx.fill(); ctx.fillStyle = "#3b2f22"; ctx.font = `bold 15px ${FONT}`; ctx.textAlign = "center"; ctx.fillText("⬅ 开阔　柳桥 ➡", W / 2, yS - 26); }
+  }
+  // bridges over the willow channel
+  for (const b of BRIDGES) { const y = sy(b); if (y < -40 || y > H + 40) continue;
+    const xa = sx(.2) - 6, xb = W / 2 + RW() + boatW() * 1.2;
+    ctx.fillStyle = "rgba(150,105,70,.92)"; ctx.fillRect(xa, y - 10, xb - xa, 16);
+    ctx.strokeStyle = "rgba(150,105,70,.92)"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(xa, y + 6); ctx.quadraticCurveTo((xa + xb) / 2, y - 26, xb, y + 6); ctx.stroke();
+    ctx.strokeStyle = "rgba(160,210,120,.85)"; ctx.lineWidth = 2; for (let i = 0; i < 10; i++) { const lx = xa + (xb - xa) * (i + .5) / 10; ctx.beginPath(); ctx.moveTo(lx, y + 6); ctx.lineTo(lx + Math.sin(T * 2 + i) * 3, y + 22 + (i % 3) * 5); ctx.stroke(); }
+    ctx.fillStyle = "rgba(255,248,236,.9)"; ctx.font = `bold 14px ${FONT}`; ctx.textAlign = "center"; ctx.fillText("矮桥", (xa + xb) / 2, y - 16); }
+}
+function drawWillow(x0, y) { if (y < -60 || y > H + 60) return; ctx.fillStyle = "rgba(90,150,80,.7)"; ctx.beginPath(); ctx.arc(x0, y, 22, 0, 6.28); ctx.fill(); ctx.strokeStyle = "rgba(160,210,120,.7)"; ctx.lineWidth = 2; for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.moveTo(x0 - 18 + i * 6, y); ctx.lineTo(x0 - 18 + i * 6 + Math.sin(T + i) * 2, y + 26); ctx.stroke(); } }
+function roundRect(x0, y0, w, h, r) { ctx.beginPath(); ctx.moveTo(x0 + r, y0); ctx.arcTo(x0 + w, y0, x0 + w, y0 + h, r); ctx.arcTo(x0 + w, y0 + h, x0, y0 + h, r); ctx.arcTo(x0, y0 + h, x0, y0, r); ctx.arcTo(x0, y0, x0 + w, y0, r); ctx.closePath(); }
+function drawLeaves() {
+  for (const lf of leaves) { const y = sy(lf.s); if (y < -20 || y > H + 20) continue; const xx = sx(lf.x);
+    ctx.save(); ctx.translate(xx, y); ctx.rotate(lf.s * .7 + (lf.hit ? T * 3 : T * .3)); ctx.fillStyle = lf.hit ? "rgba(170,210,110,.55)" : "rgba(120,190,90,.9)";
+    ctx.beginPath(); ctx.ellipse(0, 0, 16, 9, 0, 0, 6.28); ctx.fill(); ctx.strokeStyle = "rgba(60,110,50,.7)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(14, 0); ctx.stroke(); ctx.restore(); }
+  if (letter && !letter.got) { const y = sy(letter.s); if (y > -30 && y < H + 30) { const xx = sx(letter.x); ctx.save(); ctx.translate(xx, y); ctx.rotate(Math.sin(T * 2) * .2);
+    ctx.fillStyle = "#fffaf0"; ctx.fillRect(-16, -11, 32, 22); ctx.strokeStyle = "#c9a36a"; ctx.lineWidth = 2; ctx.strokeRect(-16, -11, 32, 22); ctx.beginPath(); ctx.moveTo(-16, -11); ctx.lineTo(0, 2); ctx.lineTo(16, -11); ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = `rgba(255,217,122,${.4 + .3 * Math.sin(T * 4)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(xx, y, 30, 0, 6.28); ctx.stroke(); } }
+}
+function drawBoat() {
+  const bx = sx(x); boatXs = lerp(boatXs == null ? bx : boatXs, bx, .4);
+  const X = boatXs, Y = boatY(), w = boatW(), h = w * 2.1;
+  // wake
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X - w * .6, Y + h * .45); ctx.lineTo(X - w * 1.2, Y + h * .45 + v * 3); ctx.moveTo(X + w * .6, Y + h * .45); ctx.lineTo(X + w * 1.2, Y + h * .45 + v * 3); ctx.stroke();
+  // oars
+  for (const sd of ["L", "R"]) { const dir = sd === "L" ? -1 : 1, a = oar[sd].angle; // 0 = raised, 1 = deep in water
+    const ox = X + dir * w * .55, oy = Y + 4, ex = ox + dir * w * 1.5, ey = oy + lerp(-w * .9, w * .7, a);
+    ctx.strokeStyle = "#8a5a32"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.fillStyle = a > .5 ? "#7cc6e8" : "#b5824f"; ctx.beginPath(); ctx.ellipse(ex, ey, 7, 12, dir * .5, 0, 6.28); ctx.fill(); }
+  // hull
+  ctx.fillStyle = "#b5824f"; ctx.strokeStyle = "#6f4a2a"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(X, Y - h * .55); ctx.quadraticCurveTo(X + w, Y - h * .2, X + w * .8, Y + h * .45); ctx.lineTo(X - w * .8, Y + h * .45); ctx.quadraticCurveTo(X - w, Y - h * .2, X, Y - h * .55); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#d9a86c"; ctx.fillRect(X - w * .55, Y - h * .05, w * 1.1, 5);
+  // passenger and Nova at the bow
+  ctx.font = `${Math.round(w * .9)}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(P().emoji, X, Y + h * .18); ctx.font = `${Math.round(w * .6)}px sans-serif`; ctx.fillText("🧙", X, Y - h * .3); ctx.textBaseline = "alphabetic";
+  // canopy: its height follows canopyLow (or folds on its own after brushing the willows)
+  const lowK = mode === "stand" && !preview ? Math.max(canopyLow, manualFold ? 1 : 0, folded > 0 ? 1 : 0) : (manualFold || folded > 0 ? 1 : 0);
+  const ch = lerp(h * .55, h * .12, lowK);
+  ctx.fillStyle = "rgba(255,190,120,.85)"; ctx.strokeStyle = "rgba(160,90,40,.9)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(X - w * .75, Y + h * .05); ctx.quadraticCurveTo(X, Y + h * .05 - ch * 1.6, X + w * .75, Y + h * .05); ctx.closePath(); ctx.fill(); ctx.stroke();
+  for (const r of ripples) { ctx.strokeStyle = `rgba(255,255,255,${.6 * (1 - r.t / 1.4)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(r.x, r.y, 10 + r.t * 40, 4 + r.t * 14, 0, 0, 6.28); ctx.stroke(); }
+  for (const p of splashes) { ctx.fillStyle = `rgba(200,235,255,${1 - p.t / .7})`; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, 6.28); ctx.fill(); }
+}
+function drawHands() { if (preview) return; const sw = base ? base.sw : body.sw;
+  for (const w of rawWrists) { ctx.strokeStyle = "rgba(255,217,122,.9)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, sw * .22, 0, 6.28); ctx.stroke(); } }
+function drawProgress() { const k = clamp(s / L, 0, 1), y = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sat")) || 0) + 14;
+  ctx.fillStyle = "rgba(0,0,0,.25)"; roundRect(14, 22, W - 140, 10, 5); ctx.fill(); ctx.fillStyle = "#ffd97a"; roundRect(14, 22, (W - 140) * k, 10, 5); ctx.fill();
+  ctx.font = "18px sans-serif"; ctx.textAlign = "left"; ctx.fillText("🚣", 10 + (W - 140) * k - 6, 18); }
+function draw() {
+  drawBG();
+  if (phase === "play" || phase === "docking" || phase === "count" || phase === "wait") {
+    drawRiver(); drawLeaves(); drawBoat(); drawHands(); if (phase !== "wait") drawProgress();
+    if (popT > 0) { popT -= 1 / 60; ctx.globalAlpha = clamp(popT, 0, 1); ctx.font = `bold 26px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = "#fff8ec"; ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 5; ctx.strokeText(popText, W / 2, boatY() - 90); ctx.fillText(popText, W / 2, boatY() - 90); ctx.globalAlpha = 1; }
+    if (phase === "count") { ctx.font = `bold 80px ${FONT}`; ctx.textAlign = "center"; ctx.fillStyle = "#fff"; const n = Math.ceil(countT - .3); ctx.fillText(n >= 1 ? n : "出发", W / 2, H * .42); }
+  }
+}
+
+// ---------- loop + controls ----------
+let last = performance.now(), touchQueue = [], answers = {};
+function loop(now) { const dt = Math.min(.05, (now - last) / 1000); last = now; if (!paused) track(now); update(dt, now); draw(); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+cv.addEventListener("pointerdown", (e) => { if (phase !== "play" || paused) return; touchQueue.push(e.clientX < W / 2 ? "L" : "R"); });
+$("canopyBtn").onclick = (e) => { e.stopPropagation(); if (phase === "play") { manualFold = true; tone(520, .1, "triangle"); pop("船篷收起来了"); } };
+document.querySelectorAll(".card").forEach((c) => (c.onclick = () => { pid = c.dataset.p; document.querySelectorAll(".card").forEach((d) => d.classList.toggle("on", d === c)); }));
+document.querySelectorAll("#poseSeg button").forEach((b) => (b.onclick = () => { mode = b.dataset.m; document.querySelectorAll("#poseSeg button").forEach((d) => d.classList.toggle("on", d === b)); }));
+document.querySelectorAll(".q .seg").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => { answers[g.dataset.q] = b.textContent; g.querySelectorAll("button").forEach((d) => d.classList.toggle("on", d === b)); })));
+$("startBtn").onclick = () => startCamera();
+$("previewBtn").onclick = () => { initAudio(); startGame(false); };
+function pause(on) { if (!["play", "count", "wait"].includes(phase)) return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
+$("quitBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; endGame(); };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+function feedbackRecord() { return { when: new Date().toISOString(), passenger: pid, mode: preview ? "touch-preview" : mode, finished: s >= L, route: st.route, letter: st.letter,
+  timeSec: Math.round(st.timeSec), strokes: st.strokes, activeSec: Math.round(st.activeSec), upperBodyLoweringDetected: st.lowDetected, manualCanopy: st.manualFold, trackingLost: st.lost,
+  control: answers.control || "", effort: answers.effort || "", again: answers.again || "", comment: $("comment").value.trim() }; }
+$("saveBtn").onclick = () => { try { const k = "littleFerryLog", a = JSON.parse(localStorage.getItem(k) || "[]"); a.push(feedbackRecord()); localStorage.setItem(k, JSON.stringify(a)); $("endMsg").textContent = "存好了，谢谢船长 🙏"; } catch { $("endMsg").textContent = "这台设备存不了，点下面复制给我们吧。"; } };
+$("copyBtn").onclick = async () => { const r = feedbackRecord();
+  const t = `【小小摆渡船试玩反馈】\n乘客：${LINES[r.passenger].name}｜模式：${r.mode === "stand" ? "站着" : r.mode === "sit" ? "坐着" : "点屏幕预览"}｜路线：${r.route === "willow" ? "柳桥近道" : r.route === "open" ? "开阔水道" : "未到分岔"}｜${r.finished ? "到岸" : "中途结束"}｜捞到信：${r.letter ? "是" : "否"}\n时长 ${r.timeSec} 秒｜划桨 ${r.strokes} 次｜主动划动 ${r.activeSec} 秒｜检测到上身降低 ${r.upperBodyLoweringDetected} 次｜手动收篷 ${r.manualCanopy} 次｜追踪中断 ${r.trackingLost} 次\n好控制吗：${r.control || "未答"}｜运动感：${r.effort || "未答"}｜想再玩：${r.again || "未答"}\n意见：${r.comment || "（无）"}`;
+  try { await navigator.clipboard.writeText(t); $("endMsg").textContent = "复制好了，贴到聊天室就行。"; } catch { $("comment").value = t; $("endMsg").textContent = "复制不了，我把内容放进上面的框里了，长按全选复制。"; } };
+$("againBtn").onclick = () => { $("endScreen").hidden = true; $("startScreen").hidden = false; phase = "idle"; };
+window.__ferry = { get phase() { return phase; }, get s() { return s; }, get x() { return x; }, get v() { return v; }, get route() { return route; }, get st() { return st; }, get canopyLow() { return canopyLow; }, get letter() { return letter; },
+  jump(ss) { s = ss; }, setX(xx) { x = xx; }, setMode(m) { mode = m; } };
+</script>
+</body>
+</html>
