@@ -184,6 +184,9 @@ function ingest(lm, now) {
   if (!lm) return;
   const pt = (i, th = 0.4) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
   const nose = pt(0, 0.35), ls = pt(11, 0.45), rs = pt(12, 0.45), lw = pt(15, 0.35), rw = pt(16, 0.35);
+  body.le = pt(13, 0.3); body.re = pt(14, 0.3);
+  // a hand raised past the top of the frame disappears: remember when each was last seen up high
+  if (lw && lw.y < nose.y) body.lwHigh = now; if (rw && rw.y < nose.y) body.rwHigh = now;
   if (!nose) return;
   const prevN = body.nose, prevL = body.lw, prevR = body.rw;
   body.nose = smooth(prevN && now - body.seen < 400 ? prevN : null, nose, 0.6);
@@ -267,7 +270,7 @@ function makeEvent(kind, p) {
   const sw = base ? base.sw : body.sw, c = center() || { x: W / 2, y: H / 2 };
   const noseY = base ? base.noseY : (body.nose ? body.nose.y : H * 0.45);
   const speed = lerp(1, 0.78, p); // later = a bit faster, never a race
-  const e = { kind, t: 0, done: false, result: null, speed };
+  const e = { kind, t: 0, done: false, result: null, speed, t0: performance.now() };
   if (kind === "cup") {
     // target: out to a side at head/shoulder height, or above the head
     const spots = ["left", "right", "left", "right", "up"];
@@ -286,7 +289,7 @@ function makeEvent(kind, p) {
     e.from = { x: cat.x, y: shelfY() }; cat.tx = clamp(c.x + (Math.random() - 0.5) * sw, 60, W - 60);
     say("毛线球来了，蹲");
   } else if (kind === "scare") {
-    e.creep = 2.2 * speed; e.dur = e.creep + 0.9; e.held = 0; e.need = 0.35;
+    e.creep = 2.6 * speed; e.dur = e.creep + 1.2; e.held = 0; e.need = 0.25;
     e.from = { x: cat.x, y: shelfY() };
     e.to = { x: clamp(c.x + (Math.random() < .5 ? -1 : 1) * sw * 1.35, 70, W - 70), y: clamp(noseY + sw * 1.1, shelfY() + 120, H - 150) };
     say("它偷偷过来了，举手吓它");
@@ -322,11 +325,14 @@ function judge(e, dt, now) {
     }
     if (e.t >= tArr + 0.25) return ok("miss");
   } else if (e.kind === "scare") {
-    const ws = wrists(), headY = body.nose ? body.nose.y : 0;
-    const up = ws.length === 2 && ws.every((w) => w.y < headY - sw * 0.15);
+    // count a hand as "up" if: the wrist is above the nose, or it was up there a moment ago and left the frame,
+    // or its elbow is above the shoulder line (wrists are often cut off when you raise them close to the phone)
+    const headY = body.nose ? body.nose.y : 0, shY = body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : headY + sw * 0.5;
+    const handUp = (w, high, el) => (w && w.y < headY) || (!w && high > e.t0 && now - high < 600) || (el && el.y < shY - sw * 0.15);
+    const up = handUp(body.lw, body.lwHigh, body.le) && handUp(body.rw, body.rwHigh, body.re);
     if (up) e.held += dt; else e.held = Math.max(0, e.held - dt * 0.5);
     if (e.held >= e.need) return ok("good");
-    if (e.t >= e.creep + 0.6) return ok("miss");
+    if (e.t >= e.creep + 1.0) return ok("miss");
   } else if (e.kind === "block") {
     const c = center();
     const moved = c ? (c.x - e.cx0) * e.dir : 0;
