@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>淘气猫捣乱</title>
+<style>
+  :root { --cream:#fff6e8; --ink:#3a2c2a; --gold:#ffd46b; --rose:#ff8fa8; --mint:#8fe8c0; --sky:#9fd4ff;
+    --panel:rgba(45,32,40,.82); --line:rgba(255,214,140,.35);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#2b2230; color:var(--cream); font-family:var(--font); overflow:hidden;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 24px); background:radial-gradient(circle at 50% 20%, #4a3446, #241b26 75%); text-align:center; overflow-y:auto; }
+  h1 { font-size:34px; margin:0 0 6px; color:var(--gold); letter-spacing:2px; }
+  .sub { font-size:16px; opacity:.85; margin:0 0 18px; line-height:1.5; }
+  .moves { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:min(100%,420px); margin-bottom:16px; }
+  .move { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:16px; padding:10px 8px; }
+  .move .ic { font-size:30px; line-height:1.2; }
+  .move b { display:block; font-size:16px; color:var(--gold); margin:2px 0; }
+  .move span { font-size:13px; opacity:.85; line-height:1.4; }
+  .tips { font-size:14px; opacity:.8; line-height:1.6; max-width:420px; margin:0 0 18px; }
+  .btn { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border:none; border-radius:999px; font-size:20px; font-weight:700;
+    padding:14px 42px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:16px; font-weight:400; padding:10px 24px; box-shadow:none; }
+  .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .opt { display:flex; align-items:center; gap:8px; font-size:15px; margin:4px 0; justify-content:center; }
+  .opt input { width:20px; height:20px; accent-color:#f3b54a; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:10px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0; pointer-events:none; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:15px; }
+  .pill b { color:var(--gold); font-size:19px; font-variant-numeric:tabular-nums; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px;
+    width:44px; height:44px; font-size:18px; cursor:pointer; margin-left:8px; }
+  .chip { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); transform:translateX(-50%); z-index:3;
+    background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:10px 20px; font-size:18px; white-space:nowrap; }
+  .big { position:fixed; left:0; right:0; top:42%; transform:translateY(-50%); z-index:3; text-align:center; pointer-events:none;
+    font-size:min(16vw,92px); font-weight:800; color:#fff; text-shadow:0 4px 18px rgba(0,0,0,.6); }
+  .end h2 { font-size:28px; color:var(--gold); margin:0 0 8px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:min(100%,400px); margin:12px 0; }
+  .stat { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:14px; padding:10px 4px; }
+  .stat b { display:block; font-size:26px; color:var(--gold); }
+  .stat span { font-size:13px; opacity:.85; }
+  .catline { font-size:18px; line-height:1.6; margin:10px 0 4px; max-width:380px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">⏱ <b id="timeHud">2:30</b></div>
+  <div><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button></div>
+</div>
+<div class="chip" id="chip" hidden></div>
+<div class="big" id="big" hidden></div>
+
+<div class="screen" id="startScreen">
+  <h1>淘气猫捣乱</h1>
+  <p class="sub">一只猫趴在架子上，想把家里弄得一团糟。<br>用你的身体阻止它。</p>
+  <div class="moves">
+    <div class="move"><div class="ic">☕</div><b>接杯子</b><span>发光的圈出现在哪，<br>就把手伸过去</span></div>
+    <div class="move"><div class="ic">🧶</div><b>蹲一下</b><span>毛线球飞过来，<br>头低过虚线</span></div>
+    <div class="move"><div class="ic">🙌</div><b>举双手</b><span>猫偷偷靠近时，<br>两只手举过头吓跑它</span></div>
+    <div class="move"><div class="ic">↔️</div><b>歪过去挡</b><span>猫往哪边跑，<br>身体就往哪边歪</span></div>
+    <div class="move" style="grid-column:span 2"><div class="ic">👀</div><b>别动</b><span>猫盯着你看的时候，站着别动，趁机喘口气</span></div>
+  </div>
+  <p class="tips">手机竖着立好，人往后站，让画面拍到<b>头、肩膀和举起来的手</b>。<br>一局两分半，中间猫会去喝水，你也歇一下。<br>漏接了不扣分，猫只会得意一下。</p>
+  <label class="opt"><input type="checkbox" id="noDuck"> 今天不想蹲</label>
+  <div class="row"><button class="btn" id="startBtn">开始</button></div>
+  <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，先看看</button></div>
+  <div class="msg" id="startMsg"></div>
+</div>
+
+<div class="screen" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <h1>暂停中</h1>
+  <p class="sub">猫也趴下来舔爪子了</p>
+  <div class="row"><button class="btn" id="resumeBtn">继续</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">结束这一局</button></div>
+</div>
+
+<div class="screen end" id="endScreen" hidden>
+  <h2 id="endTitle">猫认输了</h2>
+  <div class="stats">
+    <div class="stat"><b id="sCup">0</b><span>接住杯子</span></div>
+    <div class="stat"><b id="sYarn">0</b><span>躲开毛线</span></div>
+    <div class="stat"><b id="sScare">0</b><span>吓跑猫</span></div>
+    <div class="stat"><b id="sBlock">0</b><span>挡住猫</span></div>
+    <div class="stat"><b id="sFreeze">0</b><span>没被发现</span></div>
+    <div class="stat"><b id="sAll">0%</b><span>化解率</span></div>
+  </div>
+  <p class="catline" id="endLine"></p>
+  <div class="row"><button class="btn" id="againBtn">再来一局</button></div>
+  <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const testMode = location.hash.includes("test");
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener("resize", resize); resize();
+
+// ---------------- audio ----------------
+let ac = null, muted = false;
+function initAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(f, d, type = "sine", v = 0.18, f2 = null, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.05);
+}
+const sfx = {
+  good() { tone(784, .16, "triangle"); tone(1175, .22, "triangle", .15, null, .09); },
+  great() { tone(784, .14, "triangle"); tone(988, .14, "triangle", .15, null, .08); tone(1319, .3, "triangle", .15, null, .16); },
+  miss() { tone(330, .28, "sine", .15, 180); },
+  meow() { tone(620, .35, "sawtooth", .06, 880); tone(880, .3, "sine", .08, 520, .18); },
+  hiss() { tone(1200, .4, "sawtooth", .04, 300); },
+  beep(f = 660) { tone(f, .14, "square", .07); },
+  start() { tone(523, .12); tone(659, .12, "sine", .18, null, .1); tone(784, .25, "sine", .18, null, .2); },
+};
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) {
+  if (muted || !("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1.1; speechSynthesis.speak(u); } catch {}
+}
+
+// ---------------- camera + pose ----------------
+let landmarker = null, lastVideoTime = -1, stream = null;
+function mapPoint(lm) {
+  if (testMode) return { x: (1 - lm.x) * W, y: lm.y * H };
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function startCamera() {
+  initAudio();
+  $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = stream; await video.play();
+  } catch (e) { return backToStart("没能打开摄像头。在浏览器里允许摄像头之后，再点一次开始。"); }
+  if (!landmarker) {
+    $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) { console.error(e); stopCamera(); return backToStart("身体识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true;
+  startGame(true);
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToStart(msg) { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; }
+
+// body state, in screen pixels
+const body = { nose: null, ls: null, rs: null, lw: null, rw: null, sw: 0, seen: -1e9, moveE: 0 };
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+function smooth(prev, p, k) { return prev ? { x: prev.x + (p.x - prev.x) * k, y: prev.y + (p.y - prev.y) * k } : { x: p.x, y: p.y }; }
+function ingest(lm, now) {
+  if (!lm) return;
+  const pt = (i, th = 0.4) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
+  const nose = pt(0, 0.35), ls = pt(11, 0.45), rs = pt(12, 0.45), lw = pt(15, 0.35), rw = pt(16, 0.35);
+  if (!nose) return;
+  const prevN = body.nose, prevL = body.lw, prevR = body.rw;
+  body.nose = smooth(prevN && now - body.seen < 400 ? prevN : null, nose, 0.6);
+  if (ls && rs) { body.ls = smooth(body.ls, ls, 0.6); body.rs = smooth(body.rs, rs, 0.6);
+    const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * 0.1 : w; }
+  else if (!body.sw) body.sw = clamp(W * 0.25, 80, 260);
+  body.lw = lw ? smooth(prevL && now - body.lwT < 400 ? prevL : null, lw, 0.65) : null; if (lw) body.lwT = now;
+  body.rw = rw ? smooth(prevR && now - body.rwT < 400 ? prevR : null, rw, 0.65) : null; if (rw) body.rwT = now;
+  // motion energy for the "freeze" event: how much nose + wrists moved, in shoulder widths per second
+  if (prevN && now - body.seen < 200) {
+    const dt = Math.max(1, now - body.seen) / 1000;
+    let d = Math.hypot(body.nose.x - prevN.x, body.nose.y - prevN.y);
+    if (prevL && body.lw) d += Math.hypot(body.lw.x - prevL.x, body.lw.y - prevL.y) * 0.5;
+    if (prevR && body.rw) d += Math.hypot(body.rw.x - prevR.x, body.rw.y - prevR.y) * 0.5;
+    body.moveE += ((d / body.sw / dt) - body.moveE) * 0.25;
+  }
+  body.seen = now;
+}
+function track(now) {
+  if (testMode) { if (window.__fake) ingest(window.__fake, now); return; }
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res; try { res = landmarker.detectForVideo(video, now); } catch { return; }
+  ingest(res.landmarks && res.landmarks[0], now);
+}
+const seen = (now) => body.nose && now - body.seen < 600;
+const center = () => (body.ls && body.rs ? { x: (body.ls.x + body.rs.x) / 2, y: (body.ls.y + body.rs.y) / 2 } : body.nose);
+const wrists = () => [body.lw, body.rw].filter(Boolean);
+
+// ---------------- game state ----------------
+const GAME_LEN = 150, BREAK_AT = 72, BREAK_LEN = 10;
+let phase = "idle"; // idle | wait | count | play | break | end
+let preview = false, paused = false, noDuck = false;
+let T = 0, playT = 0, calibT = 0, countT = 0, lastBeep = 9, breakT = 0, nextEvT = 0, breakDone = false;
+let base = null; // calibrated standing pose: { noseY, cx, sw }
+let ev = null, stats, fx = [], pops = [];
+const cat = { x: 0, y: 0, tx: 0, mood: "idle", moodT: 0, paw: 0, scale: 1, onShelf: true, ground: null, blink: 0 };
+const shelfY = () => Math.max(70, H * 0.17);
+
+function resetStats() { stats = { cup: [0, 0], yarn: [0, 0], scare: [0, 0], block: [0, 0], freeze: [0, 0] }; }
+resetStats();
+
+function startGame(withCam) {
+  preview = !withCam; noDuck = $("noDuck").checked;
+  resetStats(); ev = null; fx = []; pops = []; T = 0; playT = 0; breakDone = false; base = null;
+  cat.x = cat.tx = W / 2; cat.y = shelfY(); cat.onShelf = true; cat.scale = 1; setMood("idle");
+  ["startScreen", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true));
+  $("hud").hidden = false; $("chip").hidden = false; $("big").hidden = true;
+  paused = false;
+  if (preview) { setupPreviewBody(); phase = "count"; countT = 3.4; lastBeep = 9; }
+  else { phase = "wait"; calibT = 0; }
+  sfx.start();
+}
+// preview: a pretend player standing in the middle; taps on the screen act as her moves
+function setupPreviewBody() {
+  const sw = Math.min(W * 0.28, 200);
+  body.sw = sw; body.nose = { x: W / 2, y: H * 0.5 }; body.ls = { x: W / 2 - sw / 2, y: H * 0.5 + sw * 0.55 }; body.rs = { x: W / 2 + sw / 2, y: H * 0.5 + sw * 0.55 };
+  body.lw = body.rw = null; body.seen = 1e12; body.moveE = 0;
+}
+function setMood(m, t = 0) { cat.mood = m; cat.moodT = t; }
+
+// ---------------- events ----------------
+// each event: telegraph (cat moves / winds up) then a judge window
+function schedule() {
+  const p = playT / GAME_LEN;
+  const pool = [["cup", 5], ["freeze", 1.1]];
+  if (playT > 14) pool.push(["scare", 2.2]);
+  if (playT > 24 && !noDuck) pool.push(["yarn", 2.6]);
+  if (playT > 38) pool.push(["block", 2.2]);
+  // avoid the same kind three times in a row, and freezes back to back
+  const recent = stats._last || [];
+  let kind, guard = 0;
+  do {
+    const tot = pool.reduce((a, b) => a + b[1], 0); let r = Math.random() * tot;
+    kind = pool.find((x) => (r -= x[1]) < 0)[0];
+  } while (guard++ < 20 && ((recent[0] === kind && recent[1] === kind) || (kind === "freeze" && recent[0] === "freeze")));
+  stats._last = [kind, recent[0]];
+  makeEvent(kind, p);
+}
+function makeEvent(kind, p) {
+  const sw = base ? base.sw : body.sw, c = center() || { x: W / 2, y: H / 2 };
+  const noseY = base ? base.noseY : (body.nose ? body.nose.y : H * 0.45);
+  const speed = lerp(1, 0.78, p); // later = a bit faster, never a race
+  const e = { kind, t: 0, done: false, result: null, speed };
+  if (kind === "cup") {
+    // target: out to a side at head/shoulder height, or above the head
+    const spots = ["left", "right", "left", "right", "up"];
+    let side = pick(spots);
+    const upY = noseY - sw * 1.35;
+    if (side === "up" && upY < shelfY() + 60) side = pick(["left", "right"]);
+    const dir = side === "left" ? -1 : 1;
+    const tx = side === "up" ? c.x + (Math.random() - 0.5) * sw * 0.6 : c.x + dir * sw * lerp(1.05, 1.35, Math.random());
+    const ty = side === "up" ? upY : noseY + sw * lerp(-0.5, 0.35, Math.random());
+    e.side = side; e.tx = clamp(tx, 50, W - 50); e.ty = clamp(ty, shelfY() + 70, H - 90);
+    e.walk = 0.7 * speed; e.fall = 1.7 * speed; e.r = sw * 0.62; e.dur = e.walk + e.fall + 0.35;
+    cat.tx = clamp(e.tx, 60, W - 60);
+    say(side === "up" ? "上面，接杯子" : side === "left" ? "左边接" : "右边接");
+  } else if (kind === "yarn") {
+    e.lineY = noseY + sw * 0.5; e.wind = 1.0 * speed; e.fly = 1.0 * speed; e.dur = e.wind + e.fly + 0.4;
+    e.from = { x: cat.x, y: shelfY() }; cat.tx = clamp(c.x + (Math.random() - 0.5) * sw, 60, W - 60);
+    say("毛线球来了，蹲");
+  } else if (kind === "scare") {
+    e.creep = 2.2 * speed; e.dur = e.creep + 0.9; e.held = 0; e.need = 0.35;
+    e.from = { x: cat.x, y: shelfY() };
+    e.to = { x: clamp(c.x + (Math.random() < .5 ? -1 : 1) * sw * 1.35, 70, W - 70), y: clamp(noseY + sw * 1.1, shelfY() + 120, H - 150) };
+    say("它偷偷过来了，举手吓它");
+  } else if (kind === "block") {
+    const dir = Math.random() < 0.5 ? -1 : 1;
+    e.dir = dir; e.run = 2.4 * speed; e.dur = e.run + 0.4; e.held = 0; e.need = 0.3;
+    e.from = { x: c.x, y: H - 140 }; e.to = { x: dir < 0 ? 50 : W - 50, y: H - 140 };
+    e.cx0 = base ? base.cx : c.x; e.shift = sw * 0.38;
+    say(dir < 0 ? "它往左跑了，往左歪" : "它往右跑了，往右歪");
+  } else if (kind === "freeze") {
+    e.look = 3.2; e.dur = e.look + 0.6; e.move = 0; e.frames = 0; e.settle = 0.6;
+    say("嘘，别动");
+  }
+  ev = e;
+  if (kind === "freeze") setMood("stare"); else setMood("sneaky");
+}
+
+function judge(e, dt, now) {
+  const sw = base ? base.sw : body.sw;
+  const ok = (r) => finish(e, r);
+  if (e.kind === "cup") {
+    const tArr = e.walk + e.fall;
+    if (e.t > tArr - 0.45 && e.t < tArr + 0.35) {
+      const hit = wrists().some((w) => Math.hypot(w.x - e.tx, w.y - e.ty) < e.r);
+      if (hit) return ok("good");
+    }
+    if (e.t >= tArr + 0.35) return ok("miss");
+  } else if (e.kind === "yarn") {
+    const tArr = e.wind + e.fly;
+    if (e.t > tArr - 0.5 && e.t < tArr + 0.25) {
+      const low = !seen(now) || (body.nose && body.nose.y > e.lineY);
+      if (low) return ok("good");
+    }
+    if (e.t >= tArr + 0.25) return ok("miss");
+  } else if (e.kind === "scare") {
+    const ws = wrists(), headY = body.nose ? body.nose.y : 0;
+    const up = ws.length === 2 && ws.every((w) => w.y < headY - sw * 0.15);
+    if (up) e.held += dt; else e.held = Math.max(0, e.held - dt * 0.5);
+    if (e.held >= e.need) return ok("good");
+    if (e.t >= e.creep + 0.6) return ok("miss");
+  } else if (e.kind === "block") {
+    const c = center();
+    const moved = c ? (c.x - e.cx0) * e.dir : 0;
+    if (moved > e.shift) e.held += dt; else e.held = Math.max(0, e.held - dt * 0.5);
+    if (e.held >= e.need) return ok("good");
+    if (e.t >= e.run) return ok("miss");
+  } else if (e.kind === "freeze") {
+    if (e.t > e.settle && e.t < e.look) { e.move += body.moveE; e.frames++; }
+    if (e.t >= e.look) return ok(e.frames && e.move / e.frames < 0.8 ? "good" : "miss");
+  }
+}
+const GOOD = { cup: ["接住！", "稳稳的", "好手！"], yarn: ["躲开啦", "低头好快", "毛线落空"], scare: ["喵！吓跑了", "它逃回架子了"], block: ["挡住了！", "它撞到你身上了"], freeze: ["它没发现你", "像块木头"] };
+const MISS = { cup: ["啪嚓…", "杯子碎了一个"], yarn: ["被毛线砸到啦", "头上挂了根毛线"], scare: ["它溜过去了", "它在你脚边打滚"], block: ["它溜走了", "差一点"], freeze: ["被发现啦", "它扑过来蹭你"] };
+function finish(e, r) {
+  if (e.done) return; e.done = true; e.result = r; e.after = 0;
+  stats[e.kind][1]++; if (r === "good") stats[e.kind][0]++;
+  const p = popPos(e);
+  if (r === "good") {
+    sfx.good(); burst(p.x, p.y, e.kind === "cup" ? "#ffe39a" : "#bff3da");
+    pops.push({ x: p.x, y: p.y - 30, text: pick(GOOD[e.kind]), t: 0, c: "#ffe39a" });
+    if (e.kind === "scare") { sfx.meow(); setMood("startled", 1.2); } else setMood(e.kind === "freeze" ? "confused" : "sulk", 1.2);
+  } else {
+    sfx.miss(); pops.push({ x: p.x, y: p.y - 30, text: pick(MISS[e.kind]), t: 0, c: "#ffb3c4" });
+    setMood("smug", 1.4); if (e.kind === "freeze") sfx.meow();
+  }
+}
+function popPos(e) {
+  if (e.kind === "cup") return { x: e.tx, y: e.ty };
+  if (e.kind === "yarn") return body.nose || { x: W / 2, y: H / 2 };
+  if (e.kind === "scare") return { x: cat.x, y: cat.y };
+  if (e.kind === "block") return { x: lerp(e.from.x, e.to.x, 0.6), y: e.from.y - 40 };
+  return body.nose || { x: W / 2, y: H / 2 };
+}
+function burst(x, y, c) { for (let i = 0; i < 22; i++) { const a = Math.random() * 6.28, s = 80 + Math.random() * 220; fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, t: 0, life: .6 + Math.random() * .5, c }); } }
+
+// ---------------- update ----------------
+function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
+function bigText(t) { const b = $("big"); if (!t) { b.hidden = true; return; } b.hidden = false; if (b.textContent !== t) b.textContent = t; }
+
+function update(dt, now) {
+  T += dt;
+  if (cat.moodT > 0) { cat.moodT -= dt; if (cat.moodT <= 0) cat.mood = "idle"; }
+  for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 420 * dt; } fx = fx.filter((f) => f.t < f.life);
+  for (const p of pops) p.t += dt; pops = pops.filter((p) => p.t < 1.3);
+  if (paused || phase === "idle" || phase === "end") return;
+
+  if (phase === "wait") {
+    const ok = seen(now) && body.ls && body.rs;
+    if (ok) { calibT += dt; chip("看到你啦，站好别动…"); } else { calibT = Math.max(0, calibT - dt * 2); chip("往后站，让我看到你的头和肩膀"); }
+    if (calibT > 1.3) { phase = "count"; countT = 3.4; lastBeep = 9; say("准备好，猫要开始捣乱了"); }
+    return;
+  }
+  if (phase === "count") {
+    countT -= dt; const n = Math.ceil(countT - 0.4);
+    if (n >= 1) { bigText(String(n)); if (n < lastBeep) { sfx.beep(); lastBeep = n; } }
+    else { bigText("开始！"); if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; } }
+    chip("站在中间，手放松");
+    if (countT <= 0) { bigText(""); calibrate(); phase = "play"; nextEvT = 1.2; }
+    return;
+  }
+  if (!preview && !seen(now)) { chip("我看不到你了，回到画面里"); bigText("⏸"); return; }
+  bigText("");
+
+  if (phase === "break") {
+    breakT -= dt; chip(`猫去喝水了，你也歇 ${Math.ceil(breakT)} 秒`);
+    cat.tx = W * 0.82; setMood("drink");
+    if (breakT <= 0) { phase = "play"; nextEvT = 1.5; calibrate(); say("它喝完水回来了"); setMood("idle"); }
+    return;
+  }
+
+  // play
+  playT += dt; $("timeHud").textContent = fmt(Math.max(0, GAME_LEN - playT));
+  if (!ev || (ev.done && ev.after > 0.7)) {
+    if (ev && ev.done) { ev = null; nextEvT = lerp(1.6, 0.9, playT / GAME_LEN); returnCat(); }
+    if (!ev) {
+      if (playT >= GAME_LEN) return endGame();
+      if (!breakDone && playT >= BREAK_AT) { breakDone = true; phase = "break"; breakT = BREAK_LEN; say("中场休息，猫去喝水了"); return; }
+      nextEvT -= dt; chip("小心，它在打主意…");
+      // keep the standing reference fresh between events, so drifting a little isn't punished
+      if (body.nose && base && Math.abs(body.nose.y - base.noseY) < base.sw * 0.3) { base.noseY += (body.nose.y - base.noseY) * 0.02; const c = center(); if (c) base.cx += (c.x - base.cx) * 0.02; }
+      if (nextEvT <= 0) schedule();
+      return;
+    }
+  }
+  if (ev && !ev.done) { ev.t += dt; animateEvent(ev); judge(ev, dt, now); chip(cueText(ev)); }
+  else if (ev) { ev.after += dt; animateEvent(ev); }
+}
+function calibrate() { const c = center(); base = { noseY: body.nose ? body.nose.y : H * 0.45, cx: c ? c.x : W / 2, sw: body.sw || 150 }; }
+function cueText(e) {
+  return { cup: e.side === "up" ? "☕ 往上伸手接杯子" : e.side === "left" ? "☕ 左边伸手接" : "☕ 右边伸手接",
+    yarn: "🧶 蹲！头低过虚线", scare: "🙌 两手举过头，吓跑它", block: e.dir < 0 ? "⬅️ 身体往左歪，挡住它" : "➡️ 身体往右歪，挡住它",
+    freeze: "👀 别动…" }[e.kind];
+}
+function returnCat() { cat.onShelf = true; cat.ground = null; cat.scale = 1; }
+function animateEvent(e) {
+  if (e.kind === "cup") { cat.paw = e.t > e.walk - 0.2 && e.t < e.walk + 0.3 ? 1 : 0; }
+  if (e.kind === "yarn") { cat.paw = e.t > e.wind - 0.3 && e.t < e.wind + 0.2 ? 1 : 0; }
+  if (e.kind === "scare") {
+    if (e.done && e.result === "good") { cat.onShelf = true; cat.ground = null; cat.scale = 1; return; }
+    const k = clamp(e.t / e.creep, 0, 1), s = k * k * (3 - 2 * k);
+    cat.onShelf = false; cat.ground = { x: lerp(e.from.x, e.to.x, s), y: lerp(e.from.y, e.to.y, s) }; cat.scale = lerp(1, 1.6, s);
+  }
+  if (e.kind === "block") {
+    const k = clamp(e.t / e.run, 0, 1);
+    let x = lerp(e.from.x, e.to.x, k);
+    if (e.done && e.result === "good") x = lerp(e.from.x, e.to.x, clamp(e.stopK ?? (e.stopK = k), 0, 1));
+    cat.onShelf = false; cat.ground = { x, y: e.from.y }; cat.scale = 1.15;
+  }
+}
+function endGame() {
+  phase = "end"; ev = null; $("hud").hidden = true; $("chip").hidden = true; bigText("");
+  stopCamera(); sfx.start();
+  const keys = ["cup", "yarn", "scare", "block", "freeze"];
+  let g = 0, n = 0; keys.forEach((k) => { g += stats[k][0]; n += stats[k][1]; });
+  const rate = n ? Math.round((g / n) * 100) : 0;
+  $("sCup").textContent = `${stats.cup[0]}/${stats.cup[1]}`; $("sYarn").textContent = noDuck ? "—" : `${stats.yarn[0]}/${stats.yarn[1]}`;
+  $("sScare").textContent = `${stats.scare[0]}/${stats.scare[1]}`; $("sBlock").textContent = `${stats.block[0]}/${stats.block[1]}`;
+  $("sFreeze").textContent = `${stats.freeze[0]}/${stats.freeze[1]}`; $("sAll").textContent = rate + "%";
+  const endings = rate >= 80 ? [["猫认输了", "它跳下架子，蹭了蹭你的腿，在你脚边团成一团睡着了。今天的家，是你守住的。"]]
+    : rate >= 55 ? [["打成平手", "碎了几个杯子，但它也累了，趴在你旁边呼噜呼噜。下一局它还会来的。"]]
+    : [["猫赢了这一局", "它坐在一地毛线中间，得意地舔着爪子。没关系，它明天还会来，你也是。"]];
+  const [title, line] = pick(endings);
+  $("endTitle").textContent = preview ? "预览结束" : title;
+  $("endLine").textContent = preview ? "这是不开摄像头的预览，点画面代替动作。真正玩的时候用身体就好。" : line;
+  $("endScreen").hidden = false;
+  try { const best = +localStorage.getItem("naughtyCatBest") || 0; if (!preview && rate > best) localStorage.setItem("naughtyCatBest", rate); } catch {}
+}
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+// preview taps: tap = do whatever the current event asks
+cv.addEventListener("pointerdown", (e) => {
+  if (!preview || phase !== "play" || !ev || ev.done) return;
+  if (ev.kind === "cup") { body.lw = { x: ev.tx, y: ev.ty }; setTimeout(() => (body.lw = null), 900); }
+  if (ev.kind === "yarn") { const y0 = body.nose.y; body.nose.y = ev.lineY + 30; setTimeout(() => (body.nose.y = y0), 900); }
+  if (ev.kind === "scare") { body.lw = { x: body.nose.x - 40, y: body.nose.y - body.sw }; body.rw = { x: body.nose.x + 40, y: body.nose.y - body.sw }; setTimeout(() => (body.lw = body.rw = null), 900); }
+  if (ev.kind === "block") { const d = ev.dir * body.sw * 0.6; body.ls.x += d; body.rs.x += d; setTimeout(() => { body.ls.x -= d; body.rs.x -= d; }, 900); }
+});
+
+// ---------------- drawing ----------------
+function drawVideo() {
+  if (preview || testMode || !stream || video.readyState < 2) {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#4b3a52"); g.addColorStop(1, "#2a2030"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (preview && body.nose) drawGhost();
+    return;
+  }
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+  ctx.fillStyle = "rgba(40,24,36,.18)"; ctx.fillRect(0, 0, W, H);
+}
+function drawGhost() {
+  const n = body.nose, sw = body.sw; ctx.fillStyle = "rgba(255,255,255,.12)";
+  ctx.beginPath(); ctx.arc(n.x, n.y, sw * 0.38, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.ellipse((body.ls.x + body.rs.x) / 2, body.ls.y + sw * 0.6, sw * 0.62, sw * 0.75, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.font = "15px " + getComputedStyle(document.body).fontFamily; ctx.textAlign = "center";
+  ctx.fillText("（预览：点屏幕代替动作）", W / 2, H - 80);
+}
+function drawShelf() {
+  const y = shelfY();
+  ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(0, y + 14, W, 10);
+  const g = ctx.createLinearGradient(0, y, 0, y + 16); g.addColorStop(0, "#c98f5e"); g.addColorStop(1, "#8a5a38");
+  ctx.fillStyle = g; ctx.fillRect(0, y, W, 16);
+  // knick-knacks
+  const items = [0.1, 0.27, 0.73, 0.9];
+  items.forEach((k, i) => { const x = W * k; if (Math.abs(x - cat.x) < 50 && cat.onShelf) return; drawCup(x, y - 12, 0.8, ["#9fd4ff", "#ffb3c4", "#bff3da", "#ffe39a"][i]); });
+}
+function drawCup(x, y, s, c) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = c; ctx.strokeStyle = "rgba(60,40,40,.6)"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-12, -12); ctx.lineTo(12, -12); ctx.lineTo(9, 12); ctx.lineTo(-9, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(14, -1, 6, -1.4, 1.4); ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(-7, -8, 3, 14);
+  ctx.restore();
+}
+function drawYarn(x, y, r, rot) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = "#ff8fa8"; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = "rgba(160,40,80,.6)"; ctx.lineWidth = 2;
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(0, 0, r * 0.95, r * (0.3 + Math.abs(i) * 0.15), i * 0.6, 0, 6.28); ctx.stroke(); }
+  ctx.restore();
+}
+function drawCat(x, y, s, mood, t) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  const fur = "#f2a65a", dark = "#c97a3a", bob = Math.sin(t * 3) * 1.5;
+  // tail
+  ctx.strokeStyle = fur; ctx.lineWidth = 9; ctx.lineCap = "round";
+  const wag = mood === "smug" ? Math.sin(t * 10) * 10 : Math.sin(t * 2.5) * 14;
+  ctx.beginPath(); ctx.moveTo(26, -10); ctx.quadraticCurveTo(52, -20 + wag, 44, -48 + wag); ctx.stroke();
+  // body
+  ctx.fillStyle = fur; ctx.beginPath(); ctx.ellipse(0, -18 + bob * .3, 32, 22, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = dark; for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.ellipse(i * 12, -30, 4, 8, 0, 0, 6.28); ctx.fill(); }
+  // paws
+  ctx.fillStyle = "#fff2e0";
+  const pawUp = cat.paw ? -14 : 0;
+  ctx.beginPath(); ctx.ellipse(-16, -2 + pawUp, 8, 6, 0, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(16, -2, 8, 6, 0, 0, 6.28); ctx.fill();
+  // head
+  const hy = -44 + bob;
+  ctx.fillStyle = fur;
+  ctx.beginPath(); ctx.moveTo(-24, hy - 8); ctx.lineTo(-18, hy - 34); ctx.lineTo(-4, hy - 20); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(24, hy - 8); ctx.lineTo(18, hy - 34); ctx.lineTo(4, hy - 20); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, hy, 25, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "#ffc9b0"; ctx.beginPath(); ctx.moveTo(-19, hy - 12); ctx.lineTo(-17, hy - 27); ctx.lineTo(-9, hy - 18); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(19, hy - 12); ctx.lineTo(17, hy - 27); ctx.lineTo(9, hy - 18); ctx.fill();
+  ctx.fillStyle = "#fff2e0"; ctx.beginPath(); ctx.ellipse(0, hy + 9, 13, 9, 0, 0, 6.28); ctx.fill();
+  // eyes by mood
+  ctx.fillStyle = "#3a2c2a"; ctx.strokeStyle = "#3a2c2a"; ctx.lineWidth = 2.5;
+  const blink = (Math.floor(t * 0.5) % 5 === 0 && (t * 0.5) % 1 < 0.08);
+  if (mood === "stare" || mood === "startled") {
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(-9, hy - 3, 7, 0, 6.28); ctx.arc(9, hy - 3, 7, 0, 6.28); ctx.fill();
+    ctx.fillStyle = "#3a2c2a"; ctx.beginPath(); ctx.arc(-9, hy - 3, mood === "startled" ? 2.5 : 4.5, 0, 6.28); ctx.arc(9, hy - 3, mood === "startled" ? 2.5 : 4.5, 0, 6.28); ctx.fill();
+  } else if (mood === "sneaky" || mood === "smug") {
+    ctx.beginPath(); ctx.moveTo(-14, hy - 2); ctx.quadraticCurveTo(-9, hy - 6, -4, hy - 2); ctx.moveTo(4, hy - 2); ctx.quadraticCurveTo(9, hy - 6, 14, hy - 2); ctx.stroke();
+  } else if (mood === "sulk" || mood === "confused") {
+    ctx.beginPath(); ctx.moveTo(-14, hy - 5); ctx.lineTo(-4, hy - 1); ctx.moveTo(14, hy - 5); ctx.lineTo(4, hy - 1); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-9, hy + 1, 2.5, 0, 6.28); ctx.arc(9, hy + 1, 2.5, 0, 6.28); ctx.fill();
+  } else if (blink || mood === "drink") {
+    ctx.beginPath(); ctx.moveTo(-14, hy - 2); ctx.lineTo(-4, hy - 2); ctx.moveTo(4, hy - 2); ctx.lineTo(14, hy - 2); ctx.stroke();
+  } else { ctx.beginPath(); ctx.arc(-9, hy - 3, 4, 0, 6.28); ctx.arc(9, hy - 3, 4, 0, 6.28); ctx.fill(); }
+  // nose + mouth
+  ctx.fillStyle = "#ff8fa8"; ctx.beginPath(); ctx.moveTo(-3, hy + 4); ctx.lineTo(3, hy + 4); ctx.lineTo(0, hy + 7); ctx.fill();
+  ctx.strokeStyle = "#3a2c2a"; ctx.lineWidth = 1.8; ctx.beginPath();
+  if (mood === "smug") { ctx.moveTo(-6, hy + 10); ctx.quadraticCurveTo(0, hy + 15, 6, hy + 10); }
+  else if (mood === "startled") { ctx.arc(0, hy + 12, 3, 0, 6.28); }
+  else { ctx.moveTo(0, hy + 7); ctx.quadraticCurveTo(-4, hy + 12, -8, hy + 9); ctx.moveTo(0, hy + 7); ctx.quadraticCurveTo(4, hy + 12, 8, hy + 9); }
+  ctx.stroke();
+  // whiskers
+  ctx.strokeStyle = "rgba(60,40,40,.5)"; ctx.lineWidth = 1.2; ctx.beginPath();
+  ctx.moveTo(-12, hy + 6); ctx.lineTo(-34, hy + 2); ctx.moveTo(-12, hy + 9); ctx.lineTo(-33, hy + 11);
+  ctx.moveTo(12, hy + 6); ctx.lineTo(34, hy + 2); ctx.moveTo(12, hy + 9); ctx.lineTo(33, hy + 11); ctx.stroke();
+  if (mood === "drink") { ctx.fillStyle = "#9fd4ff"; ctx.beginPath(); ctx.ellipse(0, 4, 20, 6, 0, 0, 6.28); ctx.fill(); }
+  if (mood === "startled") { ctx.fillStyle = "#fff"; ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center"; ctx.fillText("！", 30, hy - 30); }
+  ctx.restore();
+}
+function ring(x, y, r, k, color) {
+  ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.globalAlpha = 0.9;
+  ctx.setLineDash([12, 10]); ctx.lineDashOffset = -T * 40; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.stroke(); ctx.setLineDash([]);
+  ctx.globalAlpha = 0.25; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r * clamp(k, 0, 1), 0, 6.28); ctx.fill(); ctx.restore();
+}
+function drawEvent(e) {
+  const sw = base ? base.sw : body.sw;
+  if (e.kind === "cup") {
+    const tArr = e.walk + e.fall;
+    if (!e.done) ring(e.tx, e.ty, e.r, e.t / tArr, "#ffe39a");
+    if (e.t > e.walk && !(e.done && e.result === "good")) {
+      const k = clamp((e.t - e.walk) / e.fall, 0, 1.2);
+      const sx = cat.x, sy = shelfY() - 10;
+      const x = lerp(sx, e.tx, k), y = lerp(sy, e.ty, k) - Math.sin(k * Math.PI) * 30;
+      if (e.done && e.result === "miss") { drawShards(e.tx, e.ty + 30, e.after); } else drawCup(x, y, 1.3, "#9fd4ff");
+    }
+    if (e.done && e.result === "good") drawCup(e.tx, e.ty, 1.3, "#9fd4ff");
+  }
+  if (e.kind === "yarn") {
+    ctx.save(); ctx.strokeStyle = "rgba(255,143,168,.9)"; ctx.lineWidth = 4; ctx.setLineDash([16, 12]);
+    ctx.beginPath(); ctx.moveTo(0, e.lineY); ctx.lineTo(W, e.lineY); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = "rgba(255,143,168,.9)"; ctx.font = "bold 16px " + getComputedStyle(document.body).fontFamily; ctx.textAlign = "left";
+    ctx.fillText("头低过这条线", 12, e.lineY - 10);
+    if (e.t > e.wind && !e.done) {
+      const k = clamp((e.t - e.wind) / e.fly, 0, 1.2), target = { x: base ? base.cx : W / 2, y: base ? base.noseY : H / 2 };
+      drawYarn(lerp(e.from.x, target.x, k), lerp(shelfY(), target.y, k), 18 + k * 18, T * 8);
+    }
+    if (e.done) { const tg = { x: base ? base.cx : W / 2, y: base ? base.noseY : H / 2 };
+      drawYarn(e.result === "good" ? tg.x + e.after * 500 : tg.x, e.result === "good" ? tg.y - e.after * 120 : tg.y + e.after * 200, 34, T * 8); }
+  }
+  if (e.kind === "scare" && !e.done) {
+    ctx.save(); ctx.globalAlpha = 0.85; ctx.fillStyle = "#fff"; ctx.font = "bold 40px sans-serif"; ctx.textAlign = "center";
+    const n = body.nose || { x: W / 2, y: H / 2 }; const bob = Math.sin(T * 6) * 8;
+    ctx.font = "bold 56px sans-serif"; ctx.fillText("🙌", n.x, Math.max(shelfY() + 80, n.y - sw * 1.45) + bob); ctx.restore();
+    if (e.held > 0) ring(n.x, Math.max(shelfY() + 64, n.y - sw * 1.6), sw * 0.5, e.held / e.need, "#bff3da");
+  }
+  if (e.kind === "block" && !e.done) {
+    const ax = e.dir < 0 ? 60 : W - 60;
+    ctx.save(); ctx.fillStyle = "rgba(191,243,218,.9)"; ctx.font = "bold 54px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(e.dir < 0 ? "⬅" : "➡", ax, H * 0.55 + Math.sin(T * 8) * 6); ctx.restore();
+    const c = center(); if (c) { const k = clamp(((c.x - e.cx0) * e.dir) / e.shift, 0, 1);
+      ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.fillRect(W * 0.2, H * 0.66, W * 0.6, 12); ctx.fillStyle = "#bff3da"; ctx.fillRect(W * 0.2, H * 0.66, W * 0.6 * k, 12); }
+  }
+  if (e.kind === "freeze" && !e.done) {
+    const k = clamp(1 - e.t / e.look, 0, 1);
+    ctx.fillStyle = "rgba(20,10,20,.25)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(W * 0.25, H - 120, W * 0.5, 10); ctx.fillStyle = "#ffe39a"; ctx.fillRect(W * 0.25, H - 120, W * 0.5 * k, 10);
+  }
+}
+function drawShards(x, y, t) { ctx.fillStyle = "#9fd4ff"; for (let i = 0; i < 6; i++) { const a = i * 1.05; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * (8 + t * 40), y); ctx.lineTo(x + Math.cos(a) * (14 + t * 40), y - 6); ctx.lineTo(x + Math.cos(a) * (18 + t * 40), y + 3); ctx.fill(); } }
+function drawHands() {
+  const sw = base ? base.sw : body.sw;
+  for (const w of wrists()) { ctx.fillStyle = "rgba(255,227,154,.35)"; ctx.beginPath(); ctx.arc(w.x, w.y, sw * 0.28, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = "#ffe39a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, sw * 0.28, 0, 6.28); ctx.stroke(); }
+}
+function draw() {
+  drawVideo();
+  drawShelf();
+  // cat position
+  if (cat.onShelf) { cat.x += (cat.tx - cat.x) * 0.08; cat.y = shelfY(); drawCat(cat.x, cat.y, 1.15, cat.mood, T); }
+  else if (cat.ground) { cat.x = cat.ground.x; cat.y = cat.ground.y; drawCat(cat.x, cat.y, 1.15 * cat.scale, cat.mood, T); }
+  if (ev) drawEvent(ev);
+  if (phase === "play" || phase === "break") drawHands();
+  for (const f of fx) { ctx.globalAlpha = 1 - f.t / f.life; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.28); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  const ff = getComputedStyle(document.body).fontFamily;
+  for (const p of pops) { ctx.globalAlpha = clamp(1.3 - p.t, 0, 1); ctx.fillStyle = p.c; ctx.font = `bold 30px ${ff}`; ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.lineWidth = 5; ctx.strokeText(p.text, p.x, p.y - p.t * 40); ctx.fillText(p.text, p.x, p.y - p.t * 40); }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- loop + controls ----------------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) track(now);
+  update(dt, now); draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__game = { get phase() { return phase; }, get ev() { return ev; }, get stats() { return stats; }, get base() { return base; }, skip(s) { playT += s; }, body, forceEvent(k) { ev = null; makeEvent(k, 0.3); } };
+
+function pause(on) { if (phase === "idle" || phase === "end") return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+$("startBtn").onclick = () => { testMode ? (initAudio(), $("startScreen").hidden = true, startGame(true)) : startCamera(); };
+$("previewBtn").onclick = () => { initAudio(); startGame(false); };
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
+$("quitBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; endGame(); };
+$("againBtn").onclick = () => { $("endScreen").hidden = true; preview ? startGame(false) : startCamera(); };
+$("homeBtn").onclick = () => { $("endScreen").hidden = true; $("startScreen").hidden = false; phase = "idle"; };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+</script>
+</body>
+</html>
