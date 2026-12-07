@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>捏泡泡龟</title>
+<style>
+  :root { --cream:#f3fbf4; --gold:#ffd46b; --mint:#8fe8c0; --sea:#6cc6e8; --rose:#ff9fb4;
+    --panel:rgba(20,44,52,.82); --line:rgba(160,230,210,.35);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#17323a; color:var(--cream); font-family:var(--font); overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 24px); background:radial-gradient(circle at 50% 20%, #2f6a6a, #142a31 75%); text-align:center; overflow-y:auto; }
+  #startScreen { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 22px); }
+  h1 { font-size:34px; margin:0 0 6px; color:var(--gold); letter-spacing:2px; }
+  .sub { font-size:16px; opacity:.88; margin:0 0 16px; line-height:1.6; }
+  .how { width:min(100%,420px); background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:16px; padding:12px 16px; text-align:left; font-size:15px; line-height:1.8; margin-bottom:14px; }
+  .how b { color:var(--gold); }
+  .levels { display:flex; gap:8px; justify-content:center; margin:4px 0 12px; flex-wrap:wrap; }
+  .lv { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:8px 12px; font-size:16px; font-family:inherit; cursor:pointer; min-width:96px; }
+  .lv small { display:block; font-size:12px; opacity:.75; margin-top:2px; }
+  .lv.on { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border-color:transparent; font-weight:700; }
+  .tips { font-size:14px; opacity:.82; line-height:1.6; max-width:420px; margin:0 0 16px; }
+  .btn { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border:none; border-radius:999px; font-size:20px; font-weight:700; padding:14px 42px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:16px; font-weight:400; padding:10px 24px; box-shadow:none; }
+  .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:10px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center; padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0; pointer-events:none; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 16px; font-size:16px; }
+  .pill b { color:var(--gold); font-size:24px; font-variant-numeric:tabular-nums; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px; width:44px; height:44px; font-size:18px; cursor:pointer; margin-left:8px; }
+  .chip { position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 64px); transform:translateX(-50%); z-index:3; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:10px 22px; font-size:19px; white-space:nowrap; }
+  .end h2 { font-size:28px; color:var(--gold); margin:0 0 8px; }
+  .trained { font-size:18px; line-height:1.7; margin:8px 0; color:var(--mint); }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:min(100%,380px); margin:10px 0; }
+  .stat { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:14px; padding:10px 4px; }
+  .stat b { display:block; font-size:26px; color:var(--gold); }
+  .stat span { font-size:13px; opacity:.85; }
+  .line { font-size:17px; line-height:1.6; margin:8px 0 4px; max-width:380px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">🐢 <b id="repHud">0</b> / <span id="totHud">12</span></div>
+  <div><button class="iconbtn" id="muteBtn">🔊</button><button class="iconbtn" id="pauseBtn">⏸</button></div>
+</div>
+<div class="chip" id="chip" hidden></div>
+
+<div class="screen" id="startScreen">
+  <h1>捏泡泡龟</h1>
+  <p class="sub">小乌龟想过河去找朋友，可是它不会游泳。<br>你每蹲一下，河里就冒出一块石头。</p>
+  <div class="how">
+    <div>🐢 <b>慢慢蹲下</b>，头低过绿色虚线，再<b>慢慢站起来</b>，就是一块石头</div>
+    <div>🪨 蹲得越慢越稳，石头越大，还会开出荷花</div>
+    <div>💨 蹲得快也算数，只是石头小一点、晃一晃</div>
+    <div>🌿 每做完几个，乌龟会停下来，你也歇一会儿</div>
+  </div>
+  <div class="levels" id="levels">
+    <button class="lv" data-lv="easy">轻松<small>8 个 · 2 组</small></button>
+    <button class="lv on" data-lv="normal">普通<small>12 个 · 3 组</small></button>
+    <button class="lv" data-lv="strength">力量<small>16 个 · 底部停 1 秒</small></button>
+  </div>
+  <p class="tips">手机竖着立好，人往后站，拍到<b>头和肩膀</b>就行。膝盖跟脚尖同一个方向，背挺直。哪里不舒服就停下来。</p>
+  <div class="row"><button class="btn" id="startBtn">开始</button></div>
+  <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，先看看</button></div>
+  <div class="msg" id="startMsg"></div>
+</div>
+
+<div class="screen" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <h1>暂停中</h1>
+  <p class="sub">小乌龟缩进壳里打个盹</p>
+  <div class="row"><button class="btn" id="resumeBtn">继续</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">结束这一局</button></div>
+</div>
+
+<div class="screen end" id="endScreen" hidden>
+  <h2 id="endTitle">到对岸啦！</h2>
+  <p class="trained" id="trained"></p>
+  <div class="stats">
+    <div class="stat"><b id="sReps">0</b><span>深蹲</span></div>
+    <div class="stat"><b id="sSlow">0</b><span>慢蹲</span></div>
+    <div class="stat"><b id="sLily">0</b><span>开出荷花</span></div>
+  </div>
+  <p class="line" id="endLine"></p>
+  <div class="row"><button class="btn" id="againBtn">再来一局</button></div>
+  <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const testMode = location.hash.includes("test");
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener("resize", resize); resize();
+const FF = getComputedStyle(document.body).fontFamily;
+
+// ---------------- audio ----------------
+let ac = null, muted = false;
+function initAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(f, d, type = "sine", v = 0.18, f2 = null, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.05);
+}
+const sfx = {
+  stone() { tone(220, .25, "sine", .2, 140); tone(660, .18, "triangle", .12, null, .05); },
+  big() { tone(196, .3, "sine", .22, 120); tone(784, .16, "triangle", .14, null, .08); tone(1047, .3, "triangle", .14, null, .18); },
+  splash() { tone(900, .25, "sawtooth", .03, 300); },
+  half() { tone(440, .2, "sine", .1, 330); },
+  beep(f = 660) { tone(f, .14, "square", .07); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, "triangle", .15, null, i * .12)); },
+};
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) {
+  if (muted || !("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1.0; speechSynthesis.speak(u); } catch {}
+}
+const NUMS = ["零","一","二","三","四","五","六","七","八","九","十","十一","十二","十三","十四","十五","十六"];
+
+// ---------------- camera + pose ----------------
+let landmarker = null, lastVideoTime = -1, stream = null;
+function mapPoint(lm) {
+  if (testMode) return { x: (1 - lm.x) * W, y: lm.y * H };
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function startCamera() {
+  initAudio();
+  $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = stream; await video.play();
+  } catch (e) { return backToStart("没能打开摄像头。在浏览器里允许摄像头之后，再点一次开始。"); }
+  if (!landmarker) {
+    $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) { console.error(e); stopCamera(); return backToStart("身体识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true;
+  startGame(true);
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToStart(msg) { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; }
+
+const body = { nose: null, ls: null, rs: null, sw: 0, seen: -1e9 };
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+function ingest(lm, now) {
+  if (!lm) return;
+  const pt = (i, th) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
+  const nose = pt(0, 0.35), ls = pt(11, 0.45), rs = pt(12, 0.45);
+  if (!nose) return;
+  body.nose = body.nose && now - body.seen < 400 ? { x: lerp(body.nose.x, nose.x, 0.55), y: lerp(body.nose.y, nose.y, 0.55) } : nose;
+  if (ls && rs) { body.ls = ls; body.rs = rs; const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * 0.08 : w; }
+  else if (!body.sw) body.sw = clamp(W * 0.25, 80, 260);
+  body.seen = now;
+}
+function track(now) {
+  if (testMode) { if (window.__fake) ingest(window.__fake, now); return; }
+  if (preview) return;
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res; try { res = landmarker.detectForVideo(video, now); } catch { return; }
+  ingest(res.landmarks && res.landmarks[0], now);
+}
+const seen = (now) => preview || (body.nose && now - body.seen < 700);
+
+// ---------------- levels + state ----------------
+const LEVELS = {
+  // slow rep = took at least `desc` s to sink to the line AND the whole rep lasted at least `total` s
+  easy:     { reps: 8,  set: 4, rest: 15, desc: 0.9, total: 2.5, hold: 0 },
+  normal:   { reps: 12, set: 4, rest: 15, desc: 1.0, total: 2.8, hold: 0 },
+  strength: { reps: 16, set: 4, rest: 20, desc: 1.0, total: 3.0, hold: 1.0 },
+};
+let lvKey = "normal", LV = LEVELS.normal;
+let phase = "idle"; // idle | wait | count | play | rest | finish | end
+let preview = false, paused = false, T = 0, calibT = 0, countT = 0, lastBeep = 9, restT = 0, finishT = 0;
+let base = null; // { noseY, sw }
+// rep state machine: up -> going (started descending) -> down (past target) -> rising -> up(rep done)
+let rep = { st: "up", t0: 0, tDown: 0, tBottom: 0, tLeave: 0, holdOk: false, deepest: 0 };
+let stats, stones = [], fx = [], pops = [], turtle = { i: -1, x: 0, y: 0, walk: 0 }, fish = [];
+let lastCue = "", cueSaidAt = -9, idleSince = 0;
+
+function resetStats() { stats = { reps: 0, slow: 0, lilies: 0, half: 0 }; }
+resetStats();
+
+function startGame(withCam) {
+  preview = !withCam; LV = LEVELS[lvKey];
+  resetStats(); stones = []; fx = []; pops = []; fish = []; base = null; T = 0;
+  rep = { st: "up", t0: 0, tDown: 0, tBottom: 0, tLeave: 0, holdOk: false, deepest: 0 };
+  turtle = { i: -1, x: 0, y: 0, walk: 0, bob: 0 };
+  ["startScreen", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true));
+  $("hud").hidden = false; $("chip").hidden = false; $("totHud").textContent = LV.reps; $("repHud").textContent = 0;
+  paused = false;
+  if (preview) { body.sw = Math.min(W * 0.26, 190); body.nose = { x: W / 2, y: H * 0.36 }; body.seen = 1e12; phase = "count"; countT = 3.4; lastBeep = 9; }
+  else { phase = "wait"; calibT = 0; }
+  sfx.win();
+}
+
+// river geometry: stones laid left -> right across the bottom band
+const riverTop = () => H * 0.7, riverBot = () => H - 10;
+function stonePos(i) {
+  const n = LV.reps, x0 = W * 0.17, x1 = W * 0.83;
+  const x = n <= 1 ? W / 2 : lerp(x0, x1, i / (n - 1));
+  // zig-zag a little so the path looks natural
+  const y = lerp(riverTop() + 40, riverBot() - 50, 0.5) + (i % 2 ? -18 : 18);
+  return { x, y };
+}
+const lineY = () => base.noseY + base.sw * 0.42;  // head must go below this
+const upY = () => base.noseY + base.sw * 0.15;     // back above this = standing again
+const startY = () => base.noseY + base.sw * 0.10;  // started going down
+
+function update(dt, now) {
+  T += dt;
+  for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 380 * dt; } fx = fx.filter((f) => f.t < f.life);
+  for (const p of pops) p.t += dt; pops = pops.filter((p) => p.t < 1.6);
+  for (const f of fish) f.t += dt; fish = fish.filter((f) => f.t < 1.4);
+  for (const s of stones) s.t += dt;
+  // turtle walks toward its current stone
+  const target = turtle.i < 0 ? { x: W * 0.06, y: riverTop() + 50 } : stonePos(turtle.i);
+  turtle.x += (target.x - turtle.x) * Math.min(1, dt * 3); turtle.y += (target.y - 12 - turtle.y) * Math.min(1, dt * 3);
+  turtle.walk = Math.abs(target.x - turtle.x) > 4 ? turtle.walk + dt * 10 : 0;
+  if (paused || phase === "idle" || phase === "end") return;
+
+  if (phase === "wait") {
+    const ok = seen(now) && body.ls && body.rs;
+    if (ok) { calibT += dt; chip("看到你啦，站直别动…"); } else { calibT = Math.max(0, calibT - dt * 2); chip("往后站，让我看到你的头和肩膀"); }
+    if (calibT > 1.3) { phase = "count"; countT = 3.4; lastBeep = 9; say("站直，准备好，我们慢慢来"); }
+    return;
+  }
+  if (phase === "count") {
+    countT -= dt; const n = Math.ceil(countT - 0.4);
+    chip(n >= 1 ? `站直 · ${n}` : "开始！");
+    if (n >= 1 && n < lastBeep) { sfx.beep(); lastBeep = n; }
+    if (n < 1 && lastBeep > 0) { sfx.beep(990); lastBeep = 0; }
+    if (countT <= 0) { base = { noseY: body.nose ? body.nose.y : H * 0.36, sw: body.sw || 150 }; phase = "play"; say("慢慢蹲下去"); idleSince = T; }
+    return;
+  }
+  if (phase === "finish") {
+    finishT -= dt; chip("小乌龟到对岸啦！");
+    if (finishT <= 0) endGame();
+    return;
+  }
+  if (!seen(now)) { chip("我看不到你了，回到画面里"); return; }
+
+  if (phase === "rest") {
+    restT -= dt; chip(`歇一会儿，甩甩腿 · ${Math.ceil(restT)}`);
+    // re-learn the standing height while she rests (only when clearly standing)
+    if (body.nose && Math.abs(body.nose.y - base.noseY) < base.sw * 0.25) base.noseY += (body.nose.y - base.noseY) * 0.03;
+    if (restT <= 3.5 && restT + dt > 3.5) say("准备好，下一组");
+    if (restT <= 0) { phase = "play"; rep.st = "up"; idleSince = T; say("慢慢蹲下去"); }
+    return;
+  }
+  // play
+  stepRep(now);
+}
+
+function stepRep(now) {
+  const y = body.nose.y, t = T;
+  if (rep.st === "up") {
+    // keep standing reference fresh while she stands still
+    if (Math.abs(y - base.noseY) < base.sw * 0.08) base.noseY += (y - base.noseY) * 0.01;
+    if (y > startY()) { rep.st = "going"; rep.t0 = t; rep.deepest = y; }
+    cue("down");
+    if (t - idleSince > 9 && t - cueSaidAt > 9) { say("慢慢蹲下去，头低过绿线"); cueSaidAt = t; }
+  } else if (rep.st === "going") {
+    rep.deepest = Math.max(rep.deepest, y);
+    if (y > lineY()) { rep.st = "down"; rep.tDown = t - rep.t0; rep.tBottom = t; rep.holdOk = false; sfx.beep(520); }
+    else if (y < upY()) {
+      // came back up without reaching the line: half rep, no stone
+      rep.st = "up"; idleSince = t;
+      if (rep.deepest > base.noseY + base.sw * 0.25) { stats.half++; sfx.half(); popAt(W / 2, lineY() - 20, "再低一点点", "#ffd46b"); if (t - cueSaidAt > 4) { say("再蹲低一点"); cueSaidAt = t; } }
+    }
+    cue("down");
+  } else if (rep.st === "down") {
+    if (LV.hold && t - rep.tBottom >= LV.hold && !rep.holdOk) { rep.holdOk = true; sfx.beep(780); }
+    if (y < lineY() - base.sw * 0.04) { rep.st = "rising"; rep.tLeave = t; }
+    cue(LV.hold && !rep.holdOk ? "hold" : "up");
+  } else if (rep.st === "rising") {
+    if (y > lineY()) { rep.st = "down"; } // dipped back down: still the same rep
+    else if (y < upY()) finishRep(t);
+    cue("up");
+  }
+}
+function finishRep(t) {
+  const down = rep.tDown, upT = t - rep.tLeave, total = t - rep.t0;
+  const slow = down >= LV.desc && total >= LV.total && (!LV.hold || rep.holdOk);
+  const lily = slow && upT >= 0.6;
+  stats.reps++; if (slow) stats.slow++; if (lily) stats.lilies++;
+  const i = stats.reps - 1;
+  stones.push({ i, big: slow, lily, t: 0, wob: slow ? 0 : 1 });
+  turtle.i = i;
+  const p = stonePos(i);
+  if (slow) { sfx.big(); burst(p.x, p.y, "#bff3da", 26); popAt(p.x, p.y - 60, lily ? "开花了！" : pick(["好稳！", "慢得漂亮", "大石头！"]), "#bff3da"); if (Math.random() < 0.6) fish.push({ x: p.x + (Math.random() < .5 ? -50 : 50), y: p.y, t: 0 }); }
+  else { sfx.stone(); sfx.splash(); burst(p.x, p.y, "#cfeefc", 12); popAt(p.x, p.y - 60, pick(["晃一晃也算！", "小石头", "下次再慢一点"]), "#cfeefc"); }
+  $("repHud").textContent = stats.reps;
+  rep.st = "up"; idleSince = t;
+  if (stats.reps >= LV.reps) { phase = "finish"; finishT = 2.6; sfx.win(); say("到对岸啦，你做到了"); return; }
+  if (stats.reps % LV.set === 0) { phase = "rest"; restT = LV.rest; say(`第${NUMS[stats.reps] || stats.reps}个，这一组做完了，歇一会儿`); return; }
+  say(slow ? `${NUMS[stats.reps] || stats.reps}，好稳` : `${NUMS[stats.reps] || stats.reps}`);
+}
+function cue(kind) {
+  const text = { down: "慢慢蹲下… 头低过绿线", hold: "停在下面… 别急", up: "慢慢站起来" }[kind];
+  chip(text);
+  lastCue = kind;
+}
+function popAt(x, y, text, c) { pops.push({ x: clamp(x, 90, W - 90), y, text, t: 0, c }); }
+function burst(x, y, c, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 60 + Math.random() * 200; fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, t: 0, life: .6 + Math.random() * .5, c }); } }
+function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
+
+function endGame() {
+  phase = "end"; $("hud").hidden = true; $("chip").hidden = true; stopCamera();
+  $("sReps").textContent = stats.reps; $("sSlow").textContent = stats.slow; $("sLily").textContent = stats.lilies;
+  $("trained").textContent = stats.reps ? `这一局练到了：深蹲 ${stats.reps} 次，其中慢蹲 ${stats.slow} 次` : "这一局还没开始蹲呢";
+  const done = stats.reps >= LV.reps;
+  $("endTitle").textContent = preview ? "预览结束" : done ? "到对岸啦！" : "今天先到这儿";
+  $("endLine").textContent = preview ? "这是不开摄像头的预览，点画面代替深蹲。真正玩的时候用身体就好。"
+    : done ? pick(["小乌龟见到了它的好朋友，两只乌龟在岸边晒太阳。谢谢你一块一块帮它铺好路。", "对岸的小乌龟等了好久，一看到它就把头伸出来蹭蹭。路是你铺的哦。"])
+    : "石头留在河里了，下次接着铺。";
+  $("endScreen").hidden = false;
+}
+
+// preview: tap = one slow squat, done by a pretend body
+let previewBusy = false;
+cv.addEventListener("pointerdown", () => {
+  if (!preview || phase !== "play" || previewBusy || !base) return;
+  previewBusy = true; const y0 = base.noseY, y1 = lineY() + base.sw * 0.12, t0 = performance.now();
+  const step = () => {
+    const k = (performance.now() - t0) / 1000;
+    if (k < 2.1) body.nose.y = lerp(y0, y1, k / 2.1);
+    else if (k < 3.3) body.nose.y = y1;
+    else if (k < 4.6) body.nose.y = lerp(y1, y0, (k - 3.3) / 1.3);
+    else { body.nose.y = y0; previewBusy = false; return; }
+    requestAnimationFrame(step);
+  };
+  step();
+});
+
+// ---------------- drawing ----------------
+function drawVideo() {
+  if (preview || testMode || !stream || video.readyState < 2) {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#3f7f86"); g.addColorStop(1, "#1d3d44"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (preview && body.nose) { ctx.fillStyle = "rgba(255,255,255,.14)"; const n = body.nose, sw = body.sw;
+      ctx.beginPath(); ctx.arc(n.x, n.y, sw * 0.38, 0, 6.28); ctx.fill(); ctx.beginPath(); ctx.ellipse(n.x, n.y + sw * 1.1, sw * 0.6, sw * 0.7, 0, 0, 6.28); ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.font = `15px ${FF}`; ctx.textAlign = "center"; ctx.fillText("（预览：点一下屏幕 = 做一个慢蹲）", W / 2, riverTop() - 16); }
+    return;
+  }
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+  ctx.fillStyle = "rgba(20,50,60,.15)"; ctx.fillRect(0, 0, W, H);
+}
+function drawRiver() {
+  const top = riverTop();
+  const g = ctx.createLinearGradient(0, top, 0, H); g.addColorStop(0, "rgba(108,198,232,.82)"); g.addColorStop(1, "rgba(40,110,150,.92)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, top);
+  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, top + Math.sin(x * 0.03 + T * 2) * 5);
+  ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+  // ripples
+  ctx.strokeStyle = "rgba(255,255,255,.25)"; ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i++) { const x = ((i * 97 + T * 30) % (W + 60)) - 30, y = top + 30 + (i * 37) % (H - top - 40); ctx.beginPath(); ctx.ellipse(x, y, 18, 4, 0, 0, 6.28); ctx.stroke(); }
+  // banks
+  ctx.fillStyle = "#7cc276"; ctx.beginPath(); ctx.ellipse(0, top + 70, W * 0.08, 60, 0, -1.6, 1.6); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(W, top + 70, W * 0.09, 60, 0, 1.55, 4.7); ctx.fill();
+  ctx.fillStyle = "#5aa357"; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(W - 14 - i * 8, top + 10); ctx.lineTo(W - 10 - i * 8, top - 18 - i * 4); ctx.lineTo(W - 6 - i * 8, top + 10); ctx.fill(); }
+}
+function drawStone(s) {
+  const p = stonePos(s.i), grow = clamp(s.t / 0.45, 0, 1), e = 1 - Math.pow(1 - grow, 3);
+  const r = (s.big ? 34 : 22) * e, wob = s.wob ? Math.sin(T * 6 + s.i) * 3 * Math.max(0.3, 1 - s.t / 3) : 0;
+  ctx.save(); ctx.translate(p.x, p.y + (1 - e) * 20); ctx.rotate(wob * 0.03);
+  ctx.fillStyle = "rgba(0,0,0,.18)"; ctx.beginPath(); ctx.ellipse(0, 8, r * 1.1, r * 0.4, 0, 0, 6.28); ctx.fill();
+  const g = ctx.createLinearGradient(0, -r * 0.5, 0, r * 0.5); g.addColorStop(0, s.big ? "#b9b3a6" : "#a9a398"); g.addColorStop(1, s.big ? "#7d776c" : "#857f74");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.55, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.beginPath(); ctx.ellipse(-r * 0.3, -r * 0.18, r * 0.35, r * 0.14, -0.2, 0, 6.28); ctx.fill();
+  if (s.big) { ctx.fillStyle = "#6fae5f"; ctx.beginPath(); ctx.ellipse(r * 0.45, -r * 0.1, r * 0.25, r * 0.1, 0.3, 0, 6.28); ctx.fill(); }
+  ctx.restore();
+  if (s.lily) drawLily(p.x + (s.i % 2 ? 42 : -42), p.y + 12, e);
+}
+function drawLily(x, y, e) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(e, e);
+  ctx.fillStyle = "#4f9c52"; ctx.beginPath(); ctx.arc(0, 0, 16, 0.3, 6.0); ctx.lineTo(0, 0); ctx.fill();
+  ctx.fillStyle = "#ffb3c4"; for (let i = 0; i < 6; i++) { ctx.save(); ctx.rotate(i * 1.05 + 0.2); ctx.beginPath(); ctx.ellipse(0, -8, 4, 8, 0, 0, 6.28); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = "#ffe39a"; ctx.beginPath(); ctx.arc(0, -2, 3.5, 0, 6.28); ctx.fill(); ctx.restore();
+}
+function drawTurtle(x, y, s, walk, friend) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(friend ? -s : s, s);
+  const legA = Math.sin(walk) * 4;
+  ctx.fillStyle = friend ? "#a9d98a" : "#9fd27a";
+  ctx.beginPath(); ctx.ellipse(-16, 10 + legA, 6, 5, 0, 0, 6.28); ctx.ellipse(14, 10 - legA, 6, 5, 0, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(30, -4, 11, 9, 0, 0, 6.28); ctx.fill();               // head
+  ctx.fillStyle = "#2c2a28"; ctx.beginPath(); ctx.arc(34, -7, 2.4, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = "#2c2a28"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(34, -1, 4, 0.2, 1.4); ctx.stroke();
+  ctx.fillStyle = "#ff9fb4"; ctx.globalAlpha = .6; ctx.beginPath(); ctx.arc(29, 1, 3, 0, 6.28); ctx.fill(); ctx.globalAlpha = 1;
+  const g = ctx.createLinearGradient(0, -24, 0, 8); g.addColorStop(0, friend ? "#e0a96d" : "#5fb38a"); g.addColorStop(1, friend ? "#b07a44" : "#3d8a68");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, -4, 24, 18, 0, Math.PI, 0); ctx.lineTo(24, 4); ctx.lineTo(-24, 4); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-8, -18); ctx.lineTo(-12, 2); ctx.moveTo(8, -18); ctx.lineTo(12, 2); ctx.moveTo(-20, -8); ctx.lineTo(20, -8); ctx.stroke();
+  ctx.restore();
+}
+function drawGuide() {
+  // big breathing circle + depth meter; readable from ~1.5 m
+  const R = Math.min(W, H) * 0.13, cx = W / 2, cy = Math.max(150, H * 0.13) + R;
+  let k = 0, label = "", col = "#8fe8c0";
+  const depth = base && body.nose ? clamp((body.nose.y - base.noseY) / (lineY() - base.noseY), 0, 1.2) : 0;
+  if (phase === "rest") { k = 1 - restT / LV.rest; label = String(Math.ceil(restT)); col = "#ffd46b"; }
+  else if (rep.st === "up" || rep.st === "going") { k = depth; label = "蹲"; }
+  else if (rep.st === "down") { k = 1; label = LV.hold && !rep.holdOk ? "停" : "起"; col = LV.hold && !rep.holdOk ? "#ffd46b" : "#8fe8c0"; }
+  else { k = depth; label = "起"; }
+  ctx.save(); ctx.globalAlpha = 0.9;
+  ctx.lineWidth = 14; ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.28); ctx.stroke();
+  ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(cx, cy, R, -1.57, -1.57 + 6.28 * clamp(k, 0, 1)); ctx.stroke();
+  ctx.fillStyle = "rgba(20,44,52,.45)"; ctx.beginPath(); ctx.arc(cx, cy, R - 10, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = `bold ${Math.round(R * 0.8)}px ${FF}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText(label, cx, cy + 2); ctx.restore();
+}
+function drawLine() {
+  if (!base) return;
+  const y = lineY();
+  ctx.save(); ctx.strokeStyle = rep.st === "down" || rep.st === "rising" ? "rgba(255,212,107,.95)" : "rgba(143,232,192,.95)"; ctx.lineWidth = 5; ctx.setLineDash([18, 12]); ctx.lineDashOffset = -T * 30;
+  ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = "rgba(143,232,192,.95)"; ctx.font = `bold 17px ${FF}`; ctx.textAlign = "left"; ctx.fillText("头低过这条线", 12, y - 10);
+  if (body.nose) { ctx.fillStyle = "rgba(255,212,107,.9)"; ctx.beginPath(); ctx.arc(body.nose.x, body.nose.y, 9, 0, 6.28); ctx.fill(); }
+}
+function draw() {
+  drawVideo();
+  drawRiver();
+  for (const s of stones) drawStone(s);
+  for (const f of fish) { const k = f.t / 1.4, y = f.y - Math.sin(k * Math.PI) * 70; ctx.save(); ctx.translate(f.x, y); ctx.rotate(-1 + k * 2);
+    ctx.fillStyle = "#ffb070"; ctx.beginPath(); ctx.ellipse(0, 0, 12, 6, 0, 0, 6.28); ctx.fill(); ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-18, -6); ctx.lineTo(-18, 6); ctx.fill(); ctx.restore(); }
+  drawTurtle(W * 0.95, riverTop() + 20, 0.85, 0, true);
+  drawTurtle(turtle.x || W * 0.04, (turtle.y || stonePos(0).y - 12), 0.95, turtle.walk, false);
+  if (phase === "play" || phase === "rest") { drawLine(); drawGuide(); }
+  if (phase === "finish") { ctx.fillStyle = "#ff9fb4"; ctx.font = `bold 30px ${FF}`; ctx.textAlign = "center"; ctx.fillText("♥", W * 0.9, riverTop() - 10 - Math.sin(T * 4) * 6); }
+  for (const f of fx) { ctx.globalAlpha = 1 - f.t / f.life; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.28); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const p of pops) { ctx.globalAlpha = clamp(1.6 - p.t, 0, 1); ctx.fillStyle = p.c; ctx.font = `bold 28px ${FF}`; ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.lineWidth = 5; ctx.strokeText(p.text, p.x, p.y - p.t * 30); ctx.fillText(p.text, p.x, p.y - p.t * 30); }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- loop + controls ----------------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) track(now);
+  update(dt, now); draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__game = { get phase() { return phase; }, get stats() { return stats; }, get rep() { return rep; }, get base() { return base; }, skipRest() { if (phase === "rest") restT = 0.01; } };
+
+function pause(on) { if (phase === "idle" || phase === "end") return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+document.querySelectorAll(".lv").forEach((b) => (b.onclick = () => { lvKey = b.dataset.lv; document.querySelectorAll(".lv").forEach((x) => x.classList.toggle("on", x === b)); }));
+$("startBtn").onclick = () => { testMode ? (initAudio(), $("startScreen").hidden = true, startGame(true)) : startCamera(); };
+$("previewBtn").onclick = () => { initAudio(); startGame(false); };
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
+$("quitBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; endGame(); };
+$("againBtn").onclick = () => { $("endScreen").hidden = true; preview ? startGame(false) : startCamera(); };
+$("homeBtn").onclick = () => { $("endScreen").hidden = true; $("startScreen").hidden = false; phase = "idle"; };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+</script>
+</body>
+</html>

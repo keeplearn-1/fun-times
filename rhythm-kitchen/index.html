@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>克里的节奏厨房</title>
+<style>
+  :root { --cream:#fff6e8; --gold:#ffd46b; --rose:#ff8fa8; --mint:#8fe8c0; --sky:#9fd4ff;
+    --panel:rgba(40,30,36,.84); --line:rgba(255,214,140,.35);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#2a2024; color:var(--cream); font-family:var(--font); overflow:hidden;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 24px); background:radial-gradient(circle at 50% 20%, #4d3438, #221a1e 75%); text-align:center; overflow-y:auto; }
+  #startScreen { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 20px); }
+  h1 { font-size:34px; margin:0 0 6px; color:var(--gold); letter-spacing:2px; }
+  .sub { font-size:16px; opacity:.85; margin:0 0 16px; line-height:1.5; }
+  .moves { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; width:min(100%,420px); margin-bottom:14px; }
+  .move { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:16px; padding:10px 6px; }
+  .move .ic { font-size:32px; line-height:1.2; }
+  .move b { display:block; font-size:17px; color:var(--gold); margin:2px 0; }
+  .move span { font-size:13px; opacity:.85; line-height:1.4; }
+  .tips { font-size:14px; opacity:.8; line-height:1.6; max-width:420px; margin:6px 0 14px; }
+  .btn { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border:none; border-radius:999px; font-size:20px; font-weight:700;
+    padding:14px 42px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:16px; font-weight:400; padding:10px 24px; box-shadow:none; }
+  .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .opt { display:flex; align-items:center; gap:8px; font-size:15px; margin:4px 0; justify-content:center; }
+  .opt input { width:20px; height:20px; accent-color:#f3b54a; }
+  .levels { display:flex; gap:8px; justify-content:center; margin:4px 0 10px; }
+  .lv { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:8px 12px; font-size:16px; font-family:inherit; cursor:pointer; min-width:92px; }
+  .lv small { display:block; font-size:12px; opacity:.75; margin-top:2px; }
+  .lv.on { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border-color:transparent; font-weight:700; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:10px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0; pointer-events:none; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:15px; margin-right:6px; }
+  .pill b { color:var(--gold); font-size:19px; font-variant-numeric:tabular-nums; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px;
+    width:44px; height:44px; font-size:18px; cursor:pointer; margin-left:8px; }
+  .chip { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); transform:translateX(-50%); z-index:3;
+    background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:10px 20px; font-size:18px; white-space:nowrap; }
+  .big { position:fixed; left:0; right:0; top:45%; transform:translateY(-50%); z-index:3; text-align:center; pointer-events:none;
+    font-size:min(16vw,92px); font-weight:800; color:#fff; text-shadow:0 4px 18px rgba(0,0,0,.6); }
+  .end h2 { font-size:28px; color:var(--gold); margin:0 0 6px; }
+  .dish { font-size:64px; margin:4px 0; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:min(100%,400px); margin:12px 0; }
+  .stat { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:14px; padding:10px 4px; }
+  .stat b { display:block; font-size:26px; color:var(--gold); }
+  .stat span { font-size:13px; opacity:.85; }
+  .trained { font-size:15px; line-height:1.7; margin:4px 0 6px; color:var(--mint); }
+  .catline { font-size:18px; line-height:1.6; margin:8px 0 4px; max-width:380px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div><span class="pill">⏱ <b id="timeHud">2:30</b></span><span class="pill">连击 <b id="comboHud">0</b></span></div>
+  <div><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button></div>
+</div>
+<div class="chip" id="chip" hidden></div>
+<div class="big" id="big" hidden></div>
+
+<div class="screen" id="startScreen">
+  <h1>克里的节奏厨房</h1>
+  <p class="sub">跟着节拍做一桌菜。<br>卡片落到发光的线上时，做出动作。</p>
+  <div class="moves">
+    <div class="move"><div class="ic">🔪</div><b>切</b><span>卡片在哪边，<br>那边的手<br>往下劈一刀</span></div>
+    <div class="move"><div class="ic">🍳</div><b>翻锅</b><span>两只手<br>一起举过<br>肩膀</span></div>
+    <div class="move"><div class="ic">🥟</div><b>蹲下揉面</b><span>蹲下去，<br>头低过<br>虚线</span></div>
+  </div>
+  <div class="levels">
+    <button class="lv" data-lv="easy">轻松<small>2 分钟 · 慢</small></button>
+    <button class="lv on" data-lv="normal">普通<small>2 分半</small></button>
+    <button class="lv" data-lv="strength">力量<small>3 分钟 · 多蹲</small></button>
+  </div>
+  <label class="opt"><input type="checkbox" id="noDuck"> 今天不想蹲</label>
+  <p class="tips">手机竖着立好，人往后站，拍到<b>头、肩膀和举起来的手</b>。<br>中场汤要炖一会儿，你也歇 10 秒。踩不准拍子没关系，不扣分。</p>
+  <div class="row"><button class="btn" id="startBtn">开火</button></div>
+  <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，先看看</button></div>
+  <div class="msg" id="startMsg"></div>
+</div>
+
+<div class="screen" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <h1>暂停中</h1>
+  <p class="sub">锅先离火，菜不会凉</p>
+  <div class="row"><button class="btn" id="resumeBtn">继续</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">结束这一局</button></div>
+</div>
+
+<div class="screen end" id="endScreen" hidden>
+  <h2 id="endTitle">出锅啦</h2>
+  <div class="dish" id="dishIcons">🍅🥚</div>
+  <div class="stats">
+    <div class="stat"><b id="sChop">0</b><span>切到</span></div>
+    <div class="stat"><b id="sFlip">0</b><span>翻锅</span></div>
+    <div class="stat"><b id="sSquat">0</b><span>揉面</span></div>
+    <div class="stat"><b id="sPerfect">0</b><span>完美</span></div>
+    <div class="stat"><b id="sCombo">0</b><span>最高连击</span></div>
+    <div class="stat"><b id="sAll">0%</b><span>踩中率</span></div>
+  </div>
+  <p class="trained" id="trained"></p>
+  <p class="catline" id="endLine"></p>
+  <div class="row"><button class="btn" id="againBtn">再做一桌</button></div>
+  <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const testMode = location.hash.includes("test");
+const FONT = getComputedStyle(document.body).fontFamily;
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener("resize", resize); resize();
+
+// ---------------- audio ----------------
+let ac = null, muted = false, noiseBuf = null;
+function initAudio() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+  if (ac && ac.state === "suspended") ac.resume();
+  if (ac && !noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.3, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+}
+function tone(f, d, type = "sine", v = 0.18, f2 = null, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.05);
+}
+function noise(d, v, hp = 4000) {
+  if (!ac || muted || !noiseBuf) return;
+  const t = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; f.type = "highpass"; f.frequency.value = hp;
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  s.connect(f).connect(g).connect(ac.destination); s.start(t); s.stop(t + d + 0.02);
+}
+const BASS = [55, 55, 65.4, 49]; // A A C G, one note per bar
+const drum = {
+  kick() { tone(120, 0.22, "sine", 0.35, 45); },
+  snare() { noise(0.14, 0.18, 1500); tone(190, 0.08, "triangle", 0.06); },
+  hat() { noise(0.04, 0.05, 7000); },
+  bass(f) { tone(f, 0.32, "triangle", 0.14); tone(f * 2, 0.18, "sine", 0.04); },
+};
+const sfx = {
+  perfect() { tone(988, .1, "triangle", .14); tone(1319, .18, "triangle", .13, null, .06); },
+  good() { tone(784, .14, "triangle", .13); },
+  chop() { noise(0.06, 0.12, 2500); },
+  sizzle() { noise(0.35, 0.08, 3000); },
+  done() { tone(784, .14, "triangle"); tone(988, .14, "triangle", .15, null, .1); tone(1175, .14, "triangle", .15, null, .2); tone(1568, .3, "triangle", .15, null, .3); },
+  beep(f = 660) { tone(f, .14, "square", .07); },
+};
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) {
+  if (muted || !("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1.1; speechSynthesis.speak(u); } catch {}
+}
+
+// ---------------- camera + pose ----------------
+let landmarker = null, lastVideoTime = -1, stream = null;
+function mapPoint(lm) {
+  if (testMode) return { x: (1 - lm.x) * W, y: lm.y * H };
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function startCamera() {
+  initAudio();
+  $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = stream; await video.play();
+  } catch (e) { return backToStart("没能打开摄像头。在浏览器里允许摄像头之后，再点一次开火。"); }
+  if (!landmarker) {
+    $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) { console.error(e); stopCamera(); return backToStart("身体识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true;
+  startGame(true);
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToStart(msg) { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; }
+
+// body state (screen px). hands are tracked by which SIDE OF THE SCREEN they are on, not left/right anatomically,
+// so "切 on the left card" always means the hand she sees on the left of the mirror.
+const body = { nose: null, ls: null, rs: null, w: [null, null], el: [null, null], sw: 0, seen: -1e9 };
+const hist = [[], []]; // per screen side: recent wrist samples {y, t}
+const chopEvents = []; // { side, t }
+const lastChop = [-1e9, -1e9];
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+function smooth(prev, p, k) { return prev ? { x: prev.x + (p.x - prev.x) * k, y: prev.y + (p.y - prev.y) * k } : { x: p.x, y: p.y }; }
+function ingest(lm, now) {
+  if (!lm) return;
+  const pt = (i, th = 0.4) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
+  const nose = pt(0, 0.35), ls = pt(11, 0.45), rs = pt(12, 0.45);
+  if (!nose) return;
+  body.nose = smooth(body.nose && now - body.seen < 400 ? body.nose : null, nose, 0.6);
+  if (ls && rs) { body.ls = smooth(body.ls, ls, 0.6); body.rs = smooth(body.rs, rs, 0.6);
+    const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * 0.1 : w; }
+  else if (!body.sw) body.sw = clamp(W * 0.25, 80, 260);
+  const cx = body.ls && body.rs ? (body.ls.x + body.rs.x) / 2 : body.nose.x;
+  // wrists 15/16 and elbows 13/14, re-binned by screen side
+  const raw = [pt(15, 0.3), pt(16, 0.3)].filter(Boolean), els = [pt(13, 0.3), pt(14, 0.3)].filter(Boolean);
+  const bySide = [null, null], elSide = [null, null];
+  for (const w of raw) { const s = w.x < cx ? 0 : 1; if (!bySide[s] || Math.abs(w.x - cx) > Math.abs(bySide[s].x - cx)) bySide[s] = w; }
+  for (const e of els) { const s = e.x < cx ? 0 : 1; elSide[s] = e; }
+  for (let s = 0; s < 2; s++) {
+    body.w[s] = bySide[s] ? smooth(body.w[s] && now - (body.wT?.[s] || 0) < 300 ? body.w[s] : null, bySide[s], 0.75) : null;
+    if (bySide[s]) { (body.wT ||= [0, 0])[s] = now; hist[s].push({ y: body.w[s].y, t: now }); }
+    while (hist[s].length && now - hist[s][0].t > 320) hist[s].shift();
+    body.el[s] = elSide[s];
+    detectChop(s, now);
+  }
+  body.seen = now;
+}
+function detectChop(s, now) {
+  const h = hist[s]; if (h.length < 2 || now - lastChop[s] < 280) return;
+  const cur = h[h.length - 1];
+  let minY = Infinity; for (const p of h) minY = Math.min(minY, p.y);
+  // a chop = the wrist travelled down at least ~0.45 shoulder widths within the last ~0.3 s
+  if (cur.y - minY > body.sw * 0.45) { lastChop[s] = now; chopEvents.push({ side: s, t: now }); h.length = 0; h.push(cur); if (phase === "play") sfx.chop(); }
+}
+function track(now) {
+  if (testMode) { if (window.__fake) ingest(window.__fake, now); return; }
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res; try { res = landmarker.detectForVideo(video, now); } catch { return; }
+  ingest(res.landmarks && res.landmarks[0], now);
+}
+const seen = (now) => body.nose && now - body.seen < 600;
+const center = () => (body.ls && body.rs ? { x: (body.ls.x + body.rs.x) / 2, y: (body.ls.y + body.rs.y) / 2 } : body.nose);
+function armsUp() {
+  if (!body.nose) return false;
+  const shY = body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : body.nose.y + body.sw * 0.5;
+  const up = (s) => (body.w[s] && body.w[s].y < shY - body.sw * 0.1) || (!body.w[s] && body.el[s] && body.el[s].y < shY - body.sw * 0.1);
+  return up(0) && up(1);
+}
+const squatting = () => base && body.nose && body.nose.y > base.noseY + base.sw * 0.42;
+
+// ---------------- levels + chart ----------------
+const LEVELS = {
+  easy:     { bpm: 90,  len: 120, lead: 2.6, squatP: 0.08, flipP: 0.18, dense: 0.0 },
+  normal:   { bpm: 105, len: 150, lead: 2.3, squatP: 0.15, flipP: 0.2,  dense: 0.35 },
+  strength: { bpm: 118, len: 180, lead: 2.1, squatP: 0.34, flipP: 0.16, dense: 0.3 },
+};
+let lvKey = "normal", LV = LEVELS.normal, noDuck = false;
+const WIN = 0.35, PERFECT = 0.14, REST_LEN = 10;
+// one cue per beat-slot; returns [{ t, kind: "chopL"|"chopR"|"flip"|"squat" }] in song seconds
+function buildChart(lv, len, restAt) {
+  const beat = 60 / lv.bpm, out = [];
+  let t = beat * 4; // one bar of count-in groove first
+  let lastSide = 1, sinceSquat = 99, n = 0;
+  while (t < len - 2) {
+    if (t > restAt - beat * 2 && t < restAt + REST_LEN + beat * 4) { t += beat; continue; }
+    const r = Math.random(), warm = t < 14;
+    let kind;
+    if (!warm && r < lv.squatP) { if (!noDuck && sinceSquat > 3) kind = "squat"; }
+    else if (!warm && r < lv.squatP + lv.flipP) kind = "flip";
+    if (!kind) {
+      lastSide = Math.random() < 0.7 ? 1 - lastSide : lastSide; kind = lastSide ? "chopR" : "chopL"; }
+    out.push({ t, kind, done: false, result: null });
+    sinceSquat = kind === "squat" ? 0 : sinceSquat + 1; n++;
+    // spacing: chops on every 2nd beat by default; denser later on normal/strength; squats & flips get extra room
+    let gap = 2;
+    if (kind === "chopL" || kind === "chopR") { if (t > len * 0.3 && Math.random() < lv.dense) gap = 1; }
+    else gap = kind === "squat" ? 4 : 3;
+    t += beat * gap;
+  }
+  return out;
+}
+
+// ---------------- game state ----------------
+let phase = "idle", preview = false, paused = false;
+let songT = 0, GAME_LEN = 150, REST_AT = 72, calibT = 0, countT = 0, lastBeep = 9, restT = 0, inRest = false, restDone = false;
+let nextBeat = 0, beatN = 0, beatFlash = 0;
+let base = null, chart = [], stats, combo = 0, fx = [], pops = [];
+const INGR = [
+  { name: "胡萝卜", c: "#ff9f43", need: 4 }, { name: "黄瓜", c: "#7ed36b", need: 4 }, { name: "番茄", c: "#ff5e57", need: 4 },
+  { name: "洋葱", c: "#e8c3f0", need: 4 }, { name: "土豆", c: "#e6c27a", need: 5 }, { name: "青椒", c: "#38c172", need: 4 },
+];
+let kitchen;
+function resetStats() { stats = { chop: [0, 0], flip: [0, 0], squat: [0, 0], perfect: 0, maxCombo: 0 }; kitchen = { idx: 0, cuts: 0, pot: [], stir: 0, dough: 0, potShake: 0 }; }
+resetStats();
+
+const songNow = () => songT;
+function startGame(withCam) {
+  preview = !withCam; noDuck = $("noDuck").checked; LV = LEVELS[lvKey];
+  GAME_LEN = LV.len; REST_AT = Math.round(LV.len / 2);
+  resetStats(); combo = 0; fx = []; pops = []; songT = 0; inRest = false; restDone = false; base = null;
+  chart = buildChart(LV, GAME_LEN, REST_AT); chopEvents.length = 0;
+  ["startScreen", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true));
+  $("hud").hidden = false; $("chip").hidden = false; $("big").hidden = true; $("comboHud").textContent = "0";
+  paused = false;
+  if (preview) { setupPreviewBody(); phase = "count"; countT = 3.4; lastBeep = 9; }
+  else { phase = "wait"; calibT = 0; }
+}
+function setupPreviewBody() {
+  const sw = Math.min(W * 0.28, 200);
+  body.sw = sw; body.nose = { x: W / 2, y: H * 0.5 }; body.ls = { x: W / 2 - sw / 2, y: H * 0.5 + sw * 0.55 }; body.rs = { x: W / 2 + sw / 2, y: H * 0.5 + sw * 0.55 };
+  body.w = [null, null]; body.el = [null, null]; body.seen = 1e12;
+}
+function calibrate() { const c = center(); base = { noseY: body.nose ? body.nose.y : H * 0.45, cx: c ? c.x : W / 2, sw: body.sw || 150 }; }
+
+// ---------------- judging ----------------
+function judge(now) {
+  const t = songT;
+  for (const c of chart) {
+    if (c.done) continue;
+    if (c.t - t > WIN) break;
+    const dtNow = t - c.t;
+    let hit = false, offset = dtNow;
+    if (c.kind === "chopL" || c.kind === "chopR") {
+      const side = c.kind === "chopL" ? 0 : 1;
+      // chop events carry wall time; convert to song time
+      for (let i = 0; i < chopEvents.length; i++) {
+        const ev = chopEvents[i]; if (ev.side !== side) continue;
+        const st = t - (now - ev.t) / 1000;
+        if (Math.abs(st - c.t) <= WIN) { hit = true; offset = st - c.t; chopEvents.splice(i, 1); break; }
+      }
+    } else if (c.kind === "flip") { if (Math.abs(dtNow) <= WIN && armsUp()) hit = true; }
+    else if (c.kind === "squat") { if (dtNow >= -WIN && dtNow <= WIN + 0.25 && squatting()) hit = true; }
+    if (hit) resolve(c, "hit", offset);
+    else if (dtNow > WIN + (c.kind === "squat" ? 0.25 : 0)) resolve(c, "miss", 0);
+  }
+  // drop stale chop events
+  while (chopEvents.length && now - chopEvents[0].t > 900) chopEvents.shift();
+}
+const LABEL = { chopL: "切", chopR: "切", flip: "翻锅", squat: "揉面" };
+function resolve(c, r, off) {
+  c.done = true; c.result = r; c.after = 0;
+  const key = c.kind === "chopL" || c.kind === "chopR" ? "chop" : c.kind;
+  stats[key][1]++;
+  const p = cuePos(c);
+  if (r === "hit") {
+    stats[key][0]++; combo++; stats.maxCombo = Math.max(stats.maxCombo, combo);
+    const perfect = Math.abs(off) <= PERFECT; if (perfect) stats.perfect++;
+    perfect ? sfx.perfect() : sfx.good();
+    pops.push({ x: p.x, y: p.y - 50, text: perfect ? "完美！" : "好！", t: 0, c: perfect ? "#ffe39a" : "#bff3da", big: perfect });
+    burst(p.x, p.y, perfect ? "#ffe39a" : "#bff3da", perfect ? 30 : 18);
+    if (combo > 0 && combo % 10 === 0) { pops.push({ x: W / 2, y: H * 0.42, text: `${combo} 连击！`, t: 0, c: "#ff8fa8", big: true }); sfx.done(); }
+    cook(c.kind);
+  } else {
+    combo = 0; pops.push({ x: p.x, y: p.y - 40, text: "没关系", t: 0, c: "rgba(255,255,255,.75)" });
+  }
+  $("comboHud").textContent = combo;
+}
+function cook(kind) {
+  const k = kitchen;
+  if (kind === "chopL" || kind === "chopR") {
+    k.cuts++;
+    const ing = INGR[k.idx % INGR.length];
+    if (k.cuts >= ing.need) { k.pot.push(ing); k.cuts = 0; k.idx++; k.potShake = 0.5; pops.push({ x: W * 0.78, y: kitchenY() - 10, text: `${ing.name}下锅`, t: 0, c: "#ffe39a" }); sfx.sizzle(); }
+  } else if (kind === "flip") { k.stir++; k.potShake = 0.7; sfx.sizzle(); }
+  else if (kind === "squat") { k.dough++; }
+}
+function cuePos(c) { return { x: laneX(c.kind), y: hitY() }; }
+function burst(x, y, c, n = 20) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 80 + Math.random() * 260; fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, t: 0, life: .5 + Math.random() * .5, c }); } }
+
+// ---------------- update ----------------
+function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
+function bigText(t) { const b = $("big"); if (!t) { b.hidden = true; return; } b.hidden = false; if (b.textContent !== t) b.textContent = t; }
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function update(dt, now) {
+  for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 500 * dt; } fx = fx.filter((f) => f.t < f.life);
+  for (const p of pops) p.t += dt; pops = pops.filter((p) => p.t < 1.2);
+  if (beatFlash > 0) beatFlash -= dt;
+  if (kitchen.potShake > 0) kitchen.potShake -= dt;
+  if (paused || phase === "idle" || phase === "end") return;
+
+  if (phase === "wait") {
+    const ok = seen(now) && body.ls && body.rs;
+    if (ok) { calibT += dt; chip("看到你啦，站好别动…"); } else { calibT = Math.max(0, calibT - dt * 2); chip("往后站，让我看到你的头和肩膀"); }
+    if (calibT > 1.3) { phase = "count"; countT = 3.4; lastBeep = 9; say("准备开火"); }
+    return;
+  }
+  if (phase === "count") {
+    countT -= dt; const n = Math.ceil(countT - 0.4);
+    if (n >= 1) { bigText(String(n)); if (n < lastBeep) { sfx.beep(); lastBeep = n; } }
+    else { bigText("开火！"); if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; } }
+    chip("站在中间，两手放在胸前");
+    if (countT <= 0) { bigText(""); calibrate(); phase = "play"; songT = 0; nextBeat = 0; beatN = 0; }
+    return;
+  }
+  if (!preview && !seen(now)) { chip("我看不到你了，回到画面里"); bigText("⏸"); return; }
+  bigText("");
+
+  // rest: the soup simmers; song clock keeps running but nothing is charted there
+  const restNow = songT >= REST_AT && songT < REST_AT + REST_LEN;
+  if (restNow && !inRest) { inRest = true; say("汤要炖一会儿，你也歇十秒"); }
+  if (!restNow && inRest) { inRest = false; restDone = true; say("汤好了，继续"); }
+
+  songT += dt;
+  $("timeHud").textContent = fmt(Math.max(0, GAME_LEN - songT));
+  // beat clock
+  const beat = 60 / LV.bpm;
+  while (songT >= nextBeat) {
+    const inBar = beatN % 4, bar = Math.floor(beatN / 4);
+    if (!inRest) {
+      if (inBar === 0 || inBar === 2) drum.kick(); else drum.snare();
+      drum.hat(); if (inBar === 0) drum.bass(BASS[bar % 4]); if (inBar === 2) drum.bass(BASS[bar % 4] * 1.5);
+    } else if (inBar === 0) tone(330, 0.5, "sine", 0.05);
+    beatFlash = 0.12; beatN++; nextBeat += beat;
+  }
+  judge(now);
+  for (const c of chart) if (c.done) c.after += dt;
+  if (inRest) chip(`汤在炖，歇 ${Math.ceil(REST_AT + REST_LEN - songT)} 秒`);
+  else {
+    const nx = chart.find((c) => !c.done);
+    chip(nx ? { chopL: "🔪 左边那只手，往下劈", chopR: "🔪 右边那只手，往下劈", flip: "🍳 两只手举过肩膀", squat: "🥟 蹲下去，头低过虚线" }[nx.kind] : "收尾啦…");
+    // voice: name the next non-chop cue a little ahead so she doesn't need to read
+    if (nx && !nx.said && nx.t - songT < 1.4 && nx.kind !== "chopL" && nx.kind !== "chopR") { nx.said = true; say(nx.kind === "flip" ? "翻锅" : "蹲下揉面"); }
+  }
+  if (songT >= GAME_LEN) endGame();
+}
+
+function endGame() {
+  phase = "end"; $("hud").hidden = true; $("chip").hidden = true; bigText("");
+  stopCamera(); sfx.done();
+  const keys = ["chop", "flip", "squat"]; let g = 0, n = 0; keys.forEach((k) => { g += stats[k][0]; n += stats[k][1]; });
+  const rate = n ? Math.round((g / n) * 100) : 0;
+  $("sChop").textContent = `${stats.chop[0]}/${stats.chop[1]}`; $("sFlip").textContent = `${stats.flip[0]}/${stats.flip[1]}`;
+  $("sSquat").textContent = noDuck ? "—" : `${stats.squat[0]}/${stats.squat[1]}`;
+  $("sPerfect").textContent = stats.perfect; $("sCombo").textContent = stats.maxCombo; $("sAll").textContent = rate + "%";
+  const k = kitchen, names = k.pot.map((i) => i.name);
+  const dish = names.length === 0 ? "一碗白开水" : names.length <= 2 ? names.join("炒") : `${names.slice(0, 3).join("、")}${names.length > 3 ? "等" : ""}大杂烩`;
+  const dumplings = k.dough >= 2 ? `，外加 ${k.dough * 3} 个饺子` : "";
+  $("endTitle").textContent = preview ? "预览结束" : "出锅啦：" + dish + dumplings;
+  $("dishIcons").textContent = (names.length ? "🥘" : "🍵") + (k.dough >= 2 ? "🥟" : "") + (k.stir >= 6 ? "✨" : "");
+  const bits = [];
+  if (stats.chop[0]) bits.push(`劈手 ${stats.chop[0]} 次`);
+  if (stats.flip[0]) bits.push(`举手 ${stats.flip[0]} 次`);
+  if (stats.squat[0]) bits.push(`下蹲 ${stats.squat[0]} 次`);
+  $("trained").textContent = bits.length ? `这一局练到了：${bits.join(" · ")}，跟着 ${LV.bpm} 拍连续动了 ${fmt(GAME_LEN - REST_LEN)}` : "";
+  $("endLine").textContent = preview ? "这是不开摄像头的预览，点画面代替动作。真正玩的时候用身体就好。"
+    : rate >= 80 ? "克里：这刀工，我得叫你一声主厨。（尝一口）……再来一盘行吗？"
+    : rate >= 50 ? "克里：卖相一般，味道是真的香。下一桌肯定更好。"
+    : "克里：菜切得有点豪放，不过是你做的，我全吃完。";
+  $("endScreen").hidden = false;
+}
+
+// preview: tap anywhere = do the nearest cue's move
+cv.addEventListener("pointerdown", () => {
+  if (!preview || phase !== "play") return;
+  const c = chart.find((x) => !x.done); if (!c || c.t - songT > WIN + 0.3) return;
+  if (c.kind === "chopL" || c.kind === "chopR") chopEvents.push({ side: c.kind === "chopL" ? 0 : 1, t: performance.now() });
+  if (c.kind === "flip") { const y = body.nose.y - body.sw; body.w = [{ x: body.nose.x - 60, y }, { x: body.nose.x + 60, y }]; setTimeout(() => (body.w = [null, null]), 600); }
+  if (c.kind === "squat") { const y0 = body.nose.y; body.nose.y = base.noseY + base.sw * 0.6; setTimeout(() => (body.nose.y = y0), 700); }
+});
+
+// ---------------- drawing ----------------
+const kitchenY = () => Math.max(120, H * 0.15) + 40;
+const hitY = () => H * 0.72;
+const spawnY = () => kitchenY() + 70;
+function laneX(kind) { return kind === "chopL" ? W * 0.25 : kind === "chopR" ? W * 0.75 : W / 2; }
+function drawVideo() {
+  if (preview || testMode || !stream || video.readyState < 2) {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#4a3236"); g.addColorStop(1, "#241b1f"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // tile floor hint
+    ctx.strokeStyle = "rgba(255,255,255,.04)"; ctx.lineWidth = 1; for (let x = 0; x < W; x += 48) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    return;
+  }
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+  ctx.fillStyle = "rgba(36,20,24,.28)"; ctx.fillRect(0, 0, W, H);
+}
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function drawKitchen() {
+  const y = kitchenY(), k = kitchen;
+  // counter strip
+  ctx.fillStyle = "rgba(0,0,0,.3)"; rr(8, y - 46, W - 16, 92, 18); ctx.fill();
+  // cutting board + current ingredient getting sliced
+  ctx.fillStyle = "#c98f5e"; rr(18, y - 30, W * 0.5, 60, 12); ctx.fill();
+  ctx.fillStyle = "#a8714a"; ctx.beginPath(); ctx.arc(30, y, 5, 0, 6.28); ctx.fill();
+  const ing = INGR[k.idx % INGR.length], bx = 40 + W * 0.12, len = W * 0.28;
+  const whole = 1 - k.cuts / ing.need;
+  ctx.fillStyle = ing.c;
+  // remaining whole piece
+  rr(bx, y - 14, len * whole, 28, 14); ctx.fill();
+  // slices
+  for (let i = 0; i < k.cuts; i++) { const sx = bx + len * whole + 8 + i * 14; ctx.beginPath(); ctx.ellipse(sx, y, 5, 14, 0, 0, 6.28); ctx.fill(); }
+  ctx.fillStyle = "#fff"; ctx.font = `bold 15px ${FONT}`; ctx.textAlign = "left"; ctx.fillText(`${ing.name} ${k.cuts}/${ing.need}`, 26, y - 34);
+  // pot
+  const px = W * 0.78, shake = k.potShake > 0 ? Math.sin(k.potShake * 50) * 5 : 0;
+  ctx.save(); ctx.translate(px + shake, y + 4);
+  ctx.fillStyle = "#5c6b7a"; rr(-48, -18, 96, 42, 14); ctx.fill();
+  ctx.fillStyle = "#3d4752"; ctx.fillRect(-62, -12, 14, 8); ctx.fillRect(48, -12, 14, 8);
+  // food in pot
+  k.pot.slice(-8).forEach((it, i) => { ctx.fillStyle = it.c; ctx.beginPath(); ctx.arc(-34 + (i % 4) * 22, -18 - Math.floor(i / 4) * 9 + Math.sin(T * 4 + i) * 2, 8, 0, 6.28); ctx.fill(); });
+  // steam
+  if (k.pot.length || k.stir) { ctx.strokeStyle = "rgba(255,255,255,.35)"; ctx.lineWidth = 3;
+    for (let i = -1; i <= 1; i++) { ctx.beginPath(); const sx = i * 20; ctx.moveTo(sx, -28); ctx.bezierCurveTo(sx - 8, -40 - (T * 20 % 10), sx + 8, -48, sx, -60); ctx.stroke(); } }
+  ctx.restore();
+  // dumplings counter
+  if (k.dough) { ctx.font = `bold 16px ${FONT}`; ctx.textAlign = "right"; ctx.fillStyle = "#ffe39a"; ctx.fillText(`🥟×${k.dough * 3}`, W - 18, y - 34); }
+}
+function drawLanes() {
+  const hy = hitY();
+  // lane guides
+  ctx.fillStyle = "rgba(255,255,255,.05)";
+  ctx.fillRect(W * 0.04, spawnY(), W * 0.42, hy - spawnY() + 40); ctx.fillRect(W * 0.54, spawnY(), W * 0.42, hy - spawnY() + 40);
+  // hit line, pulses on the beat
+  const pulse = beatFlash > 0 ? 1 : 0;
+  ctx.save(); ctx.strokeStyle = `rgba(255,227,154,${0.55 + pulse * 0.45})`; ctx.lineWidth = 6 + pulse * 4; ctx.shadowColor = "#ffd46b"; ctx.shadowBlur = 12 + pulse * 18;
+  ctx.beginPath(); ctx.moveTo(W * 0.03, hy); ctx.lineTo(W * 0.97, hy); ctx.stroke(); ctx.restore();
+  // squat guide line when a squat cue is near
+  const sq = chart.find((c) => !c.done && c.kind === "squat" && c.t - songT < LV.lead);
+  if (sq && base) {
+    const y = base.noseY + base.sw * 0.42;
+    ctx.save(); ctx.strokeStyle = "rgba(143,232,192,.9)"; ctx.lineWidth = 4; ctx.setLineDash([16, 12]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = "rgba(143,232,192,.95)"; ctx.font = `bold 16px ${FONT}`; ctx.textAlign = "left"; ctx.fillText("头低过这条线", 12, y - 10);
+  }
+}
+const CUE_STYLE = {
+  chopL: { icon: "🔪", text: "切", c1: "#ffb36b", c2: "#e8743b" },
+  chopR: { icon: "🔪", text: "切", c1: "#ffb36b", c2: "#e8743b" },
+  flip:  { icon: "🍳", text: "翻锅", c1: "#ffe08a", c2: "#e6a93a" },
+  squat: { icon: "🥟", text: "蹲", c1: "#9cf0c8", c2: "#3fb985" },
+};
+function drawCues() {
+  const hy = hitY(), sy = spawnY();
+  for (const c of chart) {
+    const dtc = c.t - songT;
+    if (dtc > LV.lead) break;
+    if (c.done && c.after > 0.35) continue;
+    const k = 1 - dtc / LV.lead; // 0 at spawn, 1 at hit line
+    let y = lerp(sy, hy, k), x = laneX(c.kind);
+    const st = CUE_STYLE[c.kind], wide = c.kind === "flip" || c.kind === "squat";
+    const w = wide ? W * 0.8 : W * 0.38, h = 84;
+    let a = 1, sc = 1;
+    if (c.done) { a = 1 - c.after / 0.35; sc = c.result === "hit" ? 1 + c.after * 1.2 : 1; y = hy; }
+    ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.translate(x, y); ctx.scale(sc, sc);
+    const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, c.done && c.result === "miss" ? "#777" : st.c1); g.addColorStop(1, c.done && c.result === "miss" ? "#555" : st.c2);
+    ctx.fillStyle = g; ctx.shadowColor = "rgba(0,0,0,.4)"; ctx.shadowBlur = 12; rr(-w / 2, -h / 2, w, h, 22); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#3a2410"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = `bold 44px ${FONT}`; ctx.fillText(`${st.icon} ${st.text}`, 0, 2);
+    ctx.restore();
+  }
+}
+function drawHands() {
+  const sw = base ? base.sw : body.sw;
+  body.w.forEach((w, s) => { if (!w) return;
+    ctx.fillStyle = s ? "rgba(255,179,107,.35)" : "rgba(255,179,107,.35)"; ctx.beginPath(); ctx.arc(w.x, w.y, sw * 0.26, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = "#ffe39a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, sw * 0.26, 0, 6.28); ctx.stroke(); });
+}
+let T = 0;
+function draw(dt) {
+  T += dt;
+  drawVideo();
+  if (phase === "play" || phase === "count" || phase === "wait") { drawKitchen(); }
+  if (phase === "play") { drawLanes(); drawCues(); drawHands(); }
+  for (const f of fx) { ctx.globalAlpha = 1 - f.t / f.life; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 4.5, 0, 6.28); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const p of pops) { ctx.globalAlpha = clamp(1.2 - p.t, 0, 1); ctx.fillStyle = p.c; ctx.font = `bold ${p.big ? 40 : 30}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 5; ctx.strokeText(p.text, p.x, p.y - p.t * 50); ctx.fillText(p.text, p.x, p.y - p.t * 50); }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- loop + controls ----------------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) track(now);
+  update(dt, now); draw(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__game = {
+  get phase() { return phase; }, get songT() { return songT; }, get chart() { return chart; }, get stats() { return stats; }, get base() { return base; }, get kitchen() { return kitchen; },
+  // test helper: replace the chart with given cues, `dt` seconds after now
+  setChart(list) { chart = list.map(([dt, kind]) => ({ t: songT + dt, kind, done: false, result: null })); chopEvents.length = 0; },
+  skip(s) { songT += s; nextBeat = songT; },
+};
+
+function pause(on) { if (phase === "idle" || phase === "end") return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+document.querySelectorAll(".lv").forEach((b) => (b.onclick = () => { lvKey = b.dataset.lv; document.querySelectorAll(".lv").forEach((x) => x.classList.toggle("on", x === b)); }));
+$("startBtn").onclick = () => { testMode ? (initAudio(), $("startScreen").hidden = true, startGame(true)) : startCamera(); };
+$("previewBtn").onclick = () => { initAudio(); startGame(false); };
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
+$("quitBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; endGame(); };
+$("againBtn").onclick = () => { $("endScreen").hidden = true; preview ? startGame(false) : startCamera(); };
+$("homeBtn").onclick = () => { $("endScreen").hidden = true; $("startScreen").hidden = false; phase = "idle"; };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+</script>
+</body>
+</html>

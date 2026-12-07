@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>躲雨伞</title>
+<style>
+  :root { --cream:#f3f8ff; --gold:#ffd46b; --rose:#ff9fb6; --mint:#8fe8c0; --sky:#9fd4ff;
+    --panel:rgba(24,36,58,.82); --line:rgba(160,210,255,.35);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#1d2a40; color:var(--cream); font-family:var(--font); overflow:hidden;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 24px); background:radial-gradient(circle at 50% 18%, #36507a, #172238 75%); text-align:center; overflow-y:auto; }
+  #startScreen { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 20px); }
+  h1 { font-size:34px; margin:0 0 6px; color:var(--gold); letter-spacing:2px; }
+  .sub { font-size:16px; opacity:.88; margin:0 0 16px; line-height:1.5; }
+  .moves { display:grid; grid-template-columns:1fr 1fr; gap:10px; width:min(100%,420px); margin-bottom:14px; }
+  .move { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:16px; padding:10px 8px; }
+  .move .ic { font-size:30px; line-height:1.2; }
+  .move b { display:block; font-size:16px; color:var(--gold); margin:2px 0; }
+  .move span { font-size:13px; opacity:.85; line-height:1.4; }
+  .tips { font-size:14px; opacity:.82; line-height:1.6; max-width:420px; margin:6px 0 14px; }
+  .btn { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border:none; border-radius:999px; font-size:20px; font-weight:700;
+    padding:14px 42px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:16px; font-weight:400; padding:10px 24px; box-shadow:none; }
+  .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .opt { display:flex; align-items:center; gap:8px; font-size:15px; margin:4px 0; justify-content:center; }
+  .opt input { width:20px; height:20px; accent-color:#f3b54a; }
+  .levels { display:flex; gap:8px; justify-content:center; margin:4px 0 10px; }
+  .lv { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:8px 14px; font-size:16px; font-family:inherit; cursor:pointer; min-width:92px; }
+  .lv small { display:block; font-size:12px; opacity:.75; margin-top:2px; }
+  .lv.on { background:linear-gradient(#ffe08a,#f3b54a); color:#4a2c00; border-color:transparent; font-weight:700; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:10px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0; pointer-events:none; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:15px; }
+  .pill b { color:var(--gold); font-size:19px; font-variant-numeric:tabular-nums; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px;
+    width:44px; height:44px; font-size:18px; cursor:pointer; margin-left:8px; }
+  .chip { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); transform:translateX(-50%); z-index:3;
+    background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:10px 20px; font-size:19px; white-space:nowrap; }
+  .big { position:fixed; left:0; right:0; top:42%; transform:translateY(-50%); z-index:3; text-align:center; pointer-events:none;
+    font-size:min(16vw,92px); font-weight:800; color:#fff; text-shadow:0 4px 18px rgba(0,0,0,.6); }
+  .end h2 { font-size:28px; color:var(--gold); margin:0 0 8px; }
+  .stats { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; width:min(100%,360px); margin:12px 0; }
+  .stat { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:14px; padding:10px 4px; }
+  .stat b { display:block; font-size:26px; color:var(--gold); }
+  .stat span { font-size:13px; opacity:.85; }
+  .trained { font-size:15px; line-height:1.7; margin:4px 0 6px; color:var(--mint); max-width:380px; }
+  .line { font-size:18px; line-height:1.6; margin:8px 0 4px; max-width:380px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">⏱ <b id="timeHud">2:30</b></div>
+  <div><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button></div>
+</div>
+<div class="chip" id="chip" hidden></div>
+<div class="big" id="big" hidden></div>
+
+<div class="screen" id="startScreen">
+  <h1>躲雨伞</h1>
+  <p class="sub">下雨了，一把会飞的小伞想帮你挡雨，<br>可它总是飘来飘去。跟着它走，别淋湿。</p>
+  <div class="moves">
+    <div class="move"><div class="ic">☂️</div><b>跟着伞走</b><span>伞飘到哪边，<br>你就挪到哪边</span></div>
+    <div class="move"><div class="ic">➡️</div><b>看箭头</b><span>伞要动之前，<br>会先亮一个箭头</span></div>
+    <div class="move"><div class="ic">🍃</div><b>蹲一下</b><span>落叶低低飞过来，<br>头低过虚线</span></div>
+    <div class="move"><div class="ic">🌈</div><b>抓彩虹</b><span>彩虹出现时，<br>两只手举过头</span></div>
+  </div>
+  <div class="levels" id="levels">
+    <button class="lv" data-lv="easy">轻松<small>2 分钟</small></button>
+    <button class="lv on" data-lv="normal">普通<small>2 分半</small></button>
+    <button class="lv" data-lv="strength">力量<small>3 分钟 · 多蹲</small></button>
+  </div>
+  <label class="opt"><input type="checkbox" id="smallSpace"> 地方小（挪动距离减半）</label>
+  <label class="opt"><input type="checkbox" id="noDuck"> 今天不想蹲</label>
+  <p class="tips">手机竖着立好，人往后站，拍到<b>头、肩膀和举起来的手</b>，左右要留出一步的空间。<br>淋湿了不会输，只是湿度条会涨。中场雨会停一下，你也歇一歇。</p>
+  <div class="row"><button class="btn" id="startBtn">开始</button></div>
+  <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，先看看</button></div>
+  <div class="msg" id="startMsg"></div>
+</div>
+
+<div class="screen" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <h1>暂停中</h1>
+  <p class="sub">小伞也收起来歇一会儿</p>
+  <div class="row"><button class="btn" id="resumeBtn">继续</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">结束这一局</button></div>
+</div>
+
+<div class="screen end" id="endScreen" hidden>
+  <h2 id="endTitle">雨停了</h2>
+  <div class="stats">
+    <div class="stat"><b id="sDry">0%</b><span>保持干爽</span></div>
+    <div class="stat"><b id="sFlower">0</b><span>开出的花</span></div>
+    <div class="stat"><b id="sLeaf">0</b><span>躲开落叶</span></div>
+    <div class="stat"><b id="sRainbow">0</b><span>抓到彩虹</span></div>
+  </div>
+  <p class="trained" id="trained"></p>
+  <p class="line" id="endLine"></p>
+  <div class="row"><button class="btn" id="againBtn">再来一局</button></div>
+  <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const testMode = location.hash.includes("test");
+const FONT = getComputedStyle(document.body).fontFamily;
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener("resize", resize); resize();
+
+// ---------------- audio ----------------
+let ac = null, muted = false;
+function initAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(f, d, type = "sine", v = 0.16, f2 = null, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.05);
+}
+const sfx = {
+  good() { tone(784, .16, "triangle"); tone(1175, .22, "triangle", .14, null, .09); },
+  flower() { tone(1047, .12, "sine", .12); tone(1319, .18, "sine", .12, null, .08); },
+  rainbow() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .25, "triangle", .12, null, i * .07)); },
+  miss() { tone(330, .28, "sine", .14, 180); },
+  drip() { tone(900, .07, "sine", .05, 500); },
+  whoosh() { tone(300, .35, "sawtooth", .03, 900); },
+  beep(f = 660) { tone(f, .14, "square", .07); },
+  start() { tone(523, .12); tone(659, .12, "sine", .16, null, .1); tone(784, .25, "sine", .16, null, .2); },
+};
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) {
+  if (muted || !("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1.1; speechSynthesis.speak(u); } catch {}
+}
+
+// ---------------- camera + pose ----------------
+let landmarker = null, lastVideoTime = -1, stream = null;
+function mapPoint(lm) {
+  if (testMode) return { x: (1 - lm.x) * W, y: lm.y * H };
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function startCamera() {
+  initAudio();
+  $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = stream; await video.play();
+  } catch (e) { return backToStart("没能打开摄像头。在浏览器里允许摄像头之后，再点一次开始。"); }
+  if (!landmarker) {
+    $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) { console.error(e); stopCamera(); return backToStart("身体识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true;
+  startGame(true);
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToStart(msg) { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; }
+
+const body = { nose: null, ls: null, rs: null, lw: null, rw: null, le: null, re: null, sw: 0, seen: -1e9 };
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+function smooth(prev, p, k) { return prev ? { x: prev.x + (p.x - prev.x) * k, y: prev.y + (p.y - prev.y) * k } : { x: p.x, y: p.y }; }
+function ingest(lm, now) {
+  if (!lm) return;
+  const pt = (i, th = 0.4) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
+  const nose = pt(0, 0.35), ls = pt(11, 0.45), rs = pt(12, 0.45), lw = pt(15, 0.35), rw = pt(16, 0.35);
+  if (!nose) return;
+  body.le = pt(13, 0.3); body.re = pt(14, 0.3);
+  if (lw && lw.y < nose.y) body.lwHigh = now; if (rw && rw.y < nose.y) body.rwHigh = now;
+  // head = nose averaged with visible ears: steadier than the nose alone
+  const hp = [nose]; const e1 = pt(7, 0.35), e2 = pt(8, 0.35); if (e1) hp.push(e1); if (e2) hp.push(e2);
+  const head = { x: hp.reduce((a, q) => a + q.x, 0) / hp.length, y: nose.y };
+  body.nose = smooth(body.nose && now - body.seen < 400 ? body.nose : null, head, 0.55);
+  if (ls && rs) { body.ls = smooth(body.ls, ls, 0.6); body.rs = smooth(body.rs, rs, 0.6);
+    const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * 0.1 : w; }
+  else if (!body.sw) body.sw = clamp(W * 0.25, 80, 260);
+  body.lw = lw ? smooth(body.lw && now - body.lwT < 400 ? body.lw : null, lw, 0.65) : null; if (lw) body.lwT = now;
+  body.rw = rw ? smooth(body.rw && now - body.rwT < 400 ? body.rw : null, rw, 0.65) : null; if (rw) body.rwT = now;
+  body.seen = now;
+}
+function track(now) {
+  if (testMode) { if (window.__fake) ingest(window.__fake, now); return; }
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res; try { res = landmarker.detectForVideo(video, now); } catch { return; }
+  ingest(res.landmarks && res.landmarks[0], now);
+}
+const seen = (now) => body.nose && now - body.seen < 600;
+
+// ---------------- game config ----------------
+const LEVELS = {
+  //           seconds  telegraph  glide  stay(range)   step  shelter  extra-events weights
+  easy:     { len: 120, warn: 1.8, glide: 1.0, stay: [3.2, 4.2], step: 0.85, shelter: 0.85, leafW: 0.9, rainbowW: 1.0, every: 3 },
+  normal:   { len: 150, warn: 1.5, glide: 0.85, stay: [2.5, 3.6], step: 1.0, shelter: 0.72, leafW: 1.4, rainbowW: 1.0, every: 2.5 },
+  strength: { len: 180, warn: 1.4, glide: 0.8, stay: [2.2, 3.2], step: 1.1, shelter: 0.66, leafW: 2.4, rainbowW: 0.8, every: 2 },
+};
+let LV = LEVELS.normal, lvKey = "normal", smallSpace = false, noDuck = false;
+let GAME_LEN = 150, BREAK_AT = 72; const BREAK_LEN = 10;
+
+let phase = "idle", preview = false, paused = false;
+let T = 0, playT = 0, calibT = 0, countT = 0, lastBeep = 9, breakT = 0, breakDone = false;
+let base = null, stats, fx = [], pops = [], flowers = [], drops = [], splash = [];
+// umbrella: slots -1/0/+1 around the calibrated centre (2 on wide screens in strength)
+const umb = { x: 0, slot: 0, from: 0, to: 0, state: "stay", t: 0, dur: 3, next: 0, sheltered: false, gotThisMove: true, bob: 0 };
+let ev = null, movesSince = 0, dryAcc = 0, wet = 0, wetSay = 0;
+
+function resetStats() { stats = { moves: 0, movesMade: 0, ducks: [0, 0], rainbows: [0, 0], dryT: 0, playT: 0, flowers: 0 }; }
+resetStats();
+const SW = () => (base ? base.sw : body.sw || 150);
+const stepPx = () => SW() * LV.step * (smallSpace ? 0.5 : 1);
+const slotX = (s) => clamp((base ? base.cx : W / 2) + s * stepPx(), 60, W - 60);
+const umbY = () => Math.max(110, H * 0.2);
+const shelterHalf = () => SW() * LV.shelter;
+
+function startGame(withCam) {
+  preview = !withCam; noDuck = $("noDuck").checked; smallSpace = $("smallSpace").checked;
+  LV = LEVELS[lvKey]; GAME_LEN = LV.len; BREAK_AT = Math.round(LV.len / 2) - 3;
+  resetStats(); ev = null; fx = []; pops = []; flowers = []; splash = []; T = 0; playT = 0; breakDone = false; base = null;
+  wet = 0; dryAcc = 0; movesSince = 0;
+  ["startScreen", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true));
+  $("hud").hidden = false; $("chip").hidden = false; $("big").hidden = true; paused = false;
+  initDrops();
+  if (preview) { setupPreviewBody(); phase = "count"; countT = 3.4; lastBeep = 9; }
+  else { phase = "wait"; calibT = 0; }
+  umb.x = W / 2; umb.slot = 0; umb.state = "stay"; umb.t = 0; umb.dur = 2.5; umb.gotThisMove = true;
+  sfx.start();
+}
+function setupPreviewBody() {
+  const sw = Math.min(W * 0.26, 190);
+  body.sw = sw; body.nose = { x: W / 2, y: H * 0.46 }; body.ls = { x: W / 2 - sw / 2, y: H * 0.46 + sw * 0.55 }; body.rs = { x: W / 2 + sw / 2, y: H * 0.46 + sw * 0.55 };
+  body.lw = body.rw = null; body.seen = 1e12; body.previewX = W / 2;
+}
+function calibrate() {
+  const c = body.ls && body.rs ? (body.ls.x + body.rs.x) / 2 : body.nose ? body.nose.x : W / 2;
+  base = { noseY: body.nose ? body.nose.y : H * 0.45, cx: body.nose ? body.nose.x : c, sw: body.sw || 150 };
+}
+
+// ---------------- umbrella flow ----------------
+// stay → warn (arrow shows where it will go) → glide → stay ...
+function nextUmbrella() {
+  // occasionally put an extra event between moves
+  if (playT > 14 && movesSince >= LV.every && !ev) {
+    const pool = [["rainbow", LV.rainbowW]]; if (!noDuck) pool.push(["leaf", LV.leafW]);
+    const tot = pool.reduce((a, b) => a + b[1], 0); let r = Math.random() * tot;
+    const kind = pool.find((x) => (r -= x[1]) < 0)[0];
+    if (Math.random() < 0.75) { movesSince = 0; return startEvent(kind); }
+  }
+  const maxSlot = lvKey === "strength" && !smallSpace && W > 360 ? 1 : 1;
+  const opts = [-maxSlot, 0, maxSlot].filter((s) => s !== umb.slot);
+  // far jumps (−1 → +1) only after warm-up
+  let to = pick(opts); if (playT < 20 && Math.abs(to - umb.slot) > 1) to = 0;
+  umb.state = "warn"; umb.t = 0; umb.dur = LV.warn * lerp(1, 0.85, playT / GAME_LEN); umb.to = to; umb.from = umb.slot;
+  say(to < umb.slot ? "往左" : "往右"); sfx.whoosh();
+}
+function updateUmbrella(dt) {
+  umb.t += dt;
+  if (umb.state === "warn" && umb.t >= umb.dur) { umb.state = "glide"; umb.t = 0; umb.dur = LV.glide; umb.slot = umb.to; umb.gotThisMove = false; stats.moves++; movesSince++; }
+  else if (umb.state === "glide") { const k = clamp(umb.t / umb.dur, 0, 1), s = k * k * (3 - 2 * k); umb.x = lerp(slotX(umb.from), slotX(umb.to), s);
+    if (umb.t >= umb.dur) { umb.state = "stay"; umb.t = 0; umb.dur = lerp(LV.stay[0], LV.stay[1], Math.random()) * lerp(1, 0.85, playT / GAME_LEN); } }
+  else if (umb.state === "stay") { umb.x += (slotX(umb.slot) - umb.x) * 0.2; if (umb.t >= umb.dur && !ev) nextUmbrella(); }
+}
+
+// ---------------- extra events: leaf (duck) / rainbow (raise both hands) ----------------
+function startEvent(kind) {
+  const sw = SW(), noseY = base ? base.noseY : H * 0.45;
+  if (kind === "leaf") {
+    const fromLeft = Math.random() < 0.5;
+    ev = { kind, t: 0, done: false, warn: 1.6, fly: 1.1, lineY: noseY + sw * 0.42, y: noseY - sw * 0.05, fromLeft };
+    say("落叶飞过来了，蹲");
+  } else {
+    ev = { kind, t: 0, done: false, win: 3.2, held: 0, need: 0.25, t0: performance.now() };
+    say("彩虹出来了，举起双手");
+  }
+}
+function judgeEvent(dt, now) {
+  const e = ev, sw = SW(); e.t += dt;
+  if (e.done) { e.after += dt; if (e.after > 0.9) { ev = null; umb.t = umb.dur; } return; }
+  if (e.kind === "leaf") {
+    const arr = e.warn + e.fly;
+    if (e.t > arr - 0.45 && e.t < arr + 0.25) { if (!seen(now) || (body.nose && body.nose.y > e.lineY)) return finish("good"); }
+    if (e.t >= arr + 0.25) return finish("miss");
+  } else {
+    const headY = body.nose ? body.nose.y : 0, shY = body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : headY + sw * 0.5;
+    const handUp = (w, high, el) => (w && w.y < headY) || (!w && high > e.t0 && now - high < 600) || (el && el.y < shY - sw * 0.15);
+    const up = handUp(body.lw, body.lwHigh, body.le) && handUp(body.rw, body.rwHigh, body.re);
+    if (up) e.held += dt; else e.held = Math.max(0, e.held - dt * 0.5);
+    if (e.held >= e.need) return finish("good");
+    if (e.t >= e.win) return finish("miss");
+  }
+}
+function finish(r) {
+  const e = ev; e.done = true; e.result = r; e.after = 0;
+  const key = e.kind === "leaf" ? "ducks" : "rainbows"; stats[key][1]++;
+  const p = body.nose || { x: W / 2, y: H / 2 };
+  if (r === "good") {
+    stats[key][0]++;
+    if (e.kind === "leaf") { sfx.good(); pops.push({ x: p.x, y: p.y - 40, text: pick(["躲开啦", "低头好快"]), t: 0, c: "#c9f5d9" }); }
+    else { sfx.rainbow(); burst(p.x, p.y - SW(), "#ffe39a", 30); pops.push({ x: p.x, y: p.y - SW() * 1.2, text: "抓到彩虹！", t: 0, c: "#ffe39a" }); addFlower(true); addFlower(true); }
+  } else {
+    sfx.miss(); pops.push({ x: p.x, y: p.y - 40, text: e.kind === "leaf" ? "叶子贴脸上了" : "彩虹溜走了", t: 0, c: "#ffc3d0" });
+  }
+}
+
+// ---------------- flowers, rain, fx ----------------
+const FLOWER_COLS = ["#ff9fb6", "#ffd46b", "#b7a6ff", "#8fe8c0", "#ffb37a", "#9fd4ff"];
+function addFlower(special) {
+  if (flowers.length >= 60) return;
+  flowers.push({ x: 20 + Math.random() * (W - 40), h: 26 + Math.random() * 34, c: special ? "#ffe39a" : pick(FLOWER_COLS), grow: 0, sway: Math.random() * 6 });
+  stats.flowers++; if (!special) sfx.flower();
+}
+function initDrops() { drops = []; for (let i = 0; i < 130; i++) drops.push({ x: Math.random() * W, y: Math.random() * H, v: 500 + Math.random() * 300, l: 10 + Math.random() * 12 }); }
+function burst(x, y, c, n = 20) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 80 + Math.random() * 220; fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, t: 0, life: .6 + Math.random() * .5, c }); } }
+
+// ---------------- update ----------------
+function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
+function bigText(t) { const b = $("big"); if (!t) { b.hidden = true; return; } b.hidden = false; if (b.textContent !== t) b.textContent = t; }
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function update(dt, now) {
+  T += dt;
+  for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 420 * dt; } fx = fx.filter((f) => f.t < f.life);
+  for (const p of pops) p.t += dt; pops = pops.filter((p) => p.t < 1.3);
+  for (const s of splash) s.t += dt; splash = splash.filter((s) => s.t < 0.35);
+  for (const f of flowers) f.grow = Math.min(1, f.grow + dt * 1.5);
+  const raining = phase === "play" || phase === "count" || phase === "wait";
+  for (const d of drops) { d.y += d.v * dt * (raining ? 1 : 0.15); if (d.y > H) { d.y = -20; d.x = Math.random() * W; } }
+  if (paused || phase === "idle" || phase === "end") return;
+
+  if (phase === "wait") {
+    const ok = seen(now) && body.ls && body.rs;
+    if (ok) { calibT += dt; chip("看到你啦，站在中间别动…"); } else { calibT = Math.max(0, calibT - dt * 2); chip("往后站，让我看到你的头和肩膀"); }
+    if (calibT > 1.3) { phase = "count"; countT = 3.4; lastBeep = 9; say("站在中间，小伞要来了"); }
+    return;
+  }
+  if (phase === "count") {
+    countT -= dt; const n = Math.ceil(countT - 0.4);
+    if (n >= 1) { bigText(String(n)); if (n < lastBeep) { sfx.beep(); lastBeep = n; } }
+    else { bigText("开始！"); if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; } }
+    chip("站在中间，躲进伞底下");
+    if (countT <= 0) { bigText(""); calibrate(); phase = "play"; umb.x = slotX(0); umb.slot = 0; umb.state = "stay"; umb.t = 0; umb.dur = 2.2; }
+    return;
+  }
+  if (!preview && !seen(now)) { chip("我看不到你了，回到画面里"); bigText("⏸"); return; }
+  bigText("");
+
+  if (phase === "break") {
+    breakT -= dt; chip(`雨停了一会儿，歇 ${Math.ceil(breakT)} 秒`);
+    if (breakT <= 0) { phase = "play"; calibrate(); umb.slot = 0; umb.x = slotX(0); umb.state = "stay"; umb.t = 0; umb.dur = 2; say("又下雨了"); }
+    return;
+  }
+
+  // play
+  playT += dt; $("timeHud").textContent = fmt(Math.max(0, GAME_LEN - playT));
+  if (playT >= GAME_LEN && !ev) return endGame();
+  if (!breakDone && playT >= BREAK_AT && !ev && umb.state === "stay") { breakDone = true; phase = "break"; breakT = BREAK_LEN; say("雨停了，歇一下"); return; }
+  if (ev) judgeEvent(dt, now); else updateUmbrella(dt);
+
+  // shelter check: head under the umbrella's dry zone
+  const head = body.nose;
+  const dry = head && Math.abs(head.x - umb.x) < shelterHalf() && umb.state !== "glide";
+  const dryish = head && Math.abs(head.x - umb.x) < shelterHalf();
+  umb.sheltered = !!dryish;
+  stats.playT += dt;
+  if (dryish) {
+    stats.dryT += dt; dryAcc += dt; wet = Math.max(0, wet - dt * 0.05);
+    if (!umb.gotThisMove && umb.state === "stay") { umb.gotThisMove = true; stats.movesMade++; if (stats.moves > 0) { pops.push({ x: umb.x, y: umb.y0 + 120, text: pick(["跟上了！", "好快", "干干爽爽"]), t: 0, c: "#c9f5d9" }); sfx.good(); } }
+    if (dryAcc >= 4) { dryAcc -= 4; addFlower(false); }
+  } else if (head && !ev) {
+    wet = Math.min(1, wet + dt * 0.06);
+    if (Math.random() < dt * 12) { splash.push({ x: head.x + (Math.random() - 0.5) * SW() * 0.6, y: head.y - SW() * 0.4, t: 0 }); if (Math.random() < 0.3) sfx.drip(); }
+    if (T - wetSay > 6 && umb.state === "stay" && umb.t > 1.2) { wetSay = T; say(umb.x < head.x ? "伞在左边" : "伞在右边"); }
+  }
+  chip(cueText(head, dry));
+}
+function cueText(head, dry) {
+  if (ev && !ev.done) return ev.kind === "leaf" ? "🍃 蹲！头低过虚线" : "🌈 两只手举过头";
+  if (umb.state === "warn") return umb.to < umb.from ? "⬅️ 伞要往左飘了" : "➡️ 伞要往右飘了";
+  if (umb.state === "glide") return umb.to < umb.from ? "⬅️ 往左挪" : "➡️ 往右挪";
+  if (head && !umb.sheltered) return umb.x < head.x ? "☂️ 伞在左边，挪过去" : "☂️ 伞在右边，挪过去";
+  return "☂️ 躲在伞下，干干爽爽";
+}
+function endGame() {
+  phase = "end"; ev = null; $("hud").hidden = true; $("chip").hidden = true; bigText("");
+  stopCamera(); sfx.start();
+  const dryPct = stats.playT ? Math.round((stats.dryT / stats.playT) * 100) : 0;
+  $("sDry").textContent = dryPct + "%"; $("sFlower").textContent = stats.flowers;
+  $("sLeaf").textContent = noDuck ? "—" : `${stats.ducks[0]}/${stats.ducks[1]}`; $("sRainbow").textContent = `${stats.rainbows[0]}/${stats.rainbows[1]}`;
+  const bits = [`左右移动 ${stats.movesMade} 次`];
+  if (!noDuck) bits.push(`下蹲 ${stats.ducks[0]} 次`);
+  bits.push(`举手 ${stats.rainbows[0]} 次`, `保持干爽 ${dryPct}%`);
+  $("trained").textContent = "这一局练到了：" + bits.join(" · ");
+  const [title, line] = dryPct >= 75 ? ["干干爽爽", "雨停了，你脚边开了一片花。小伞收起来，在你肩头蹭了蹭。"]
+    : dryPct >= 45 ? ["湿了一点点", "头发有点湿，但花也开了不少。擦擦头，明天再跟小伞走一遍。"]
+    : ["淋成落汤鸡", "小伞飘得太快了吧（笑）。没关系，动了就算数，花还是开了。"];
+  $("endTitle").textContent = preview ? "预览结束" : title;
+  $("endLine").textContent = preview ? "这是不开摄像头的预览，左右点屏幕代替挪动。真正玩的时候用身体就好。" : line;
+  $("endScreen").hidden = false;
+}
+
+// preview: tap left/right half to step, tap middle-low to duck, tap top to raise hands
+cv.addEventListener("pointerdown", (e) => {
+  if (!preview || phase !== "play") return;
+  if (ev && !ev.done && ev.kind === "rainbow") { body.lw = { x: body.nose.x - 40, y: body.nose.y - body.sw }; body.rw = { x: body.nose.x + 40, y: body.nose.y - body.sw }; setTimeout(() => (body.lw = body.rw = null), 800); return; }
+  if (ev && !ev.done && ev.kind === "leaf") { const y0 = body.nose.y; body.nose.y = ev.lineY + 30; setTimeout(() => (body.nose.y = y0), 900); return; }
+  const d = (e.clientX < W / 2 ? -1 : 1) * stepPx();
+  const nx = clamp(body.nose.x + d, 40, W - 40), dx = nx - body.nose.x;
+  body.nose.x = nx; body.ls.x += dx; body.rs.x += dx;
+});
+
+// ---------------- drawing ----------------
+function drawBackground() {
+  if (preview || testMode || !stream || video.readyState < 2) {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2f4568"); g.addColorStop(1, "#1a2538"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (preview && body.nose) drawGhost();
+  } else {
+    const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+    ctx.fillStyle = "rgba(20,32,56,.28)"; ctx.fillRect(0, 0, W, H);
+  }
+}
+function drawGhost() {
+  const n = body.nose, sw = body.sw; ctx.fillStyle = "rgba(255,255,255,.14)";
+  ctx.beginPath(); ctx.arc(n.x, n.y, sw * 0.36, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.ellipse((body.ls.x + body.rs.x) / 2, body.ls.y + sw * 0.6, sw * 0.6, sw * 0.75, 0, 0, 6.28); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.font = "15px " + FONT; ctx.textAlign = "center";
+  ctx.fillText("（预览：点左半边/右半边挪动）", W / 2, H - 80);
+}
+function drawClouds() {
+  for (let i = 0; i < 4; i++) {
+    const x = ((i * W * 0.33 + T * (12 + i * 4)) % (W + 200)) - 100, y = 50 + (i % 2) * 22;
+    ctx.fillStyle = "rgba(200,215,235,.55)";
+    ctx.beginPath(); ctx.arc(x, y, 30, 0, 6.28); ctx.arc(x + 32, y - 10, 36, 0, 6.28); ctx.arc(x + 66, y, 28, 0, 6.28); ctx.fill();
+  }
+}
+function drawRain() {
+  const playing = phase === "play" || phase === "count" || phase === "wait";
+  if (!playing) return;
+  const half = shelterHalf(), uy = umbY() + 18;
+  ctx.strokeStyle = "rgba(190,220,255,.6)"; ctx.lineWidth = 2; ctx.beginPath();
+  for (const d of drops) {
+    if (phase === "play" && d.y > uy && Math.abs(d.x - umb.x) < half * 0.95) continue; // the umbrella keeps this column dry
+    ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 2, d.y + d.l);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(220,240,255,.85)"; ctx.lineWidth = 2;
+  for (const s of splash) { const r = 4 + s.t * 40; ctx.globalAlpha = 1 - s.t / 0.35; ctx.beginPath(); ctx.arc(s.x, s.y, r, Math.PI, 0); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+}
+function drawShelter() {
+  if (phase !== "play") return;
+  const half = shelterHalf(), uy = umbY() + 20;
+  const g = ctx.createLinearGradient(0, uy, 0, H);
+  g.addColorStop(0, umb.sheltered ? "rgba(255,227,154,.22)" : "rgba(255,227,154,.12)"); g.addColorStop(1, "rgba(255,227,154,0)");
+  ctx.fillStyle = g; ctx.fillRect(umb.x - half, uy, half * 2, H - uy);
+  ctx.strokeStyle = "rgba(255,227,154,.35)"; ctx.setLineDash([10, 10]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(umb.x - half, uy); ctx.lineTo(umb.x - half, H * 0.8); ctx.moveTo(umb.x + half, uy); ctx.lineTo(umb.x + half, H * 0.8); ctx.stroke(); ctx.setLineDash([]);
+}
+function drawUmbrella() {
+  const x = umb.x, y = umbY() + Math.sin(T * 2.4) * 5; umb.y0 = y;
+  const r = Math.max(60, shelterHalf() * 1.05);
+  ctx.save(); ctx.translate(x, y);
+  // canopy
+  const cols = ["#ff9fb6", "#ffd46b", "#8fe8c0", "#9fd4ff", "#b7a6ff"];
+  for (let i = 0; i < 5; i++) { ctx.fillStyle = cols[i]; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, r, Math.PI + (i * Math.PI) / 5, Math.PI + ((i + 1) * Math.PI) / 5); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle = "#1d2a40"; for (let i = 0; i < 5; i++) { const cx = -r + r * 0.2 + i * r * 0.4; ctx.beginPath(); ctx.arc(cx, 0, r * 0.2, Math.PI, 0); ctx.fill(); }
+  // handle
+  ctx.strokeStyle = "#e8d2b0"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 26); ctx.arc(-7, 26, 7, 0, Math.PI); ctx.stroke();
+  // face
+  const fy = -r * 0.45, happy = umb.sheltered;
+  ctx.fillStyle = "#3a2c2a"; ctx.strokeStyle = "#3a2c2a"; ctx.lineWidth = 3;
+  if (happy) { ctx.beginPath(); ctx.arc(-14, fy, 5, Math.PI, 0); ctx.moveTo(19, fy); ctx.arc(14, fy, 5, Math.PI, 0); ctx.stroke(); }
+  else { ctx.beginPath(); ctx.arc(-14, fy, 4.5, 0, 6.28); ctx.arc(14, fy, 4.5, 0, 6.28); ctx.fill(); }
+  ctx.beginPath(); if (happy) ctx.arc(0, fy + 8, 8, 0.1, Math.PI - 0.1); else { ctx.moveTo(-6, fy + 13); ctx.lineTo(6, fy + 13); } ctx.stroke();
+  ctx.fillStyle = "rgba(255,120,150,.5)"; ctx.beginPath(); ctx.arc(-26, fy + 8, 6, 0, 6.28); ctx.arc(26, fy + 8, 6, 0, 6.28); ctx.fill();
+  ctx.restore();
+  // telegraph arrow
+  if (phase === "play" && umb.state === "warn") {
+    const dir = umb.to < umb.from ? -1 : 1, ax = x + dir * (r + 46 + Math.sin(T * 10) * 8);
+    ctx.save(); ctx.fillStyle = "#ffe39a"; ctx.strokeStyle = "rgba(0,0,0,.4)"; ctx.lineWidth = 4;
+    ctx.translate(ax, y - r * 0.3); ctx.scale(dir, 1);
+    ctx.beginPath(); ctx.moveTo(-30, -14); ctx.lineTo(4, -14); ctx.lineTo(4, -30); ctx.lineTo(36, 0); ctx.lineTo(4, 30); ctx.lineTo(4, 14); ctx.lineTo(-30, 14); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+    // ghost of the destination
+    ctx.save(); ctx.globalAlpha = 0.25 + 0.15 * Math.sin(T * 8); ctx.strokeStyle = "#ffe39a"; ctx.lineWidth = 4; ctx.setLineDash([8, 8]);
+    ctx.beginPath(); ctx.arc(slotX(umb.to), y, r, Math.PI, 0); ctx.stroke(); ctx.restore();
+  }
+}
+function drawEvent() {
+  if (!ev) return;
+  const e = ev, sw = SW();
+  if (e.kind === "leaf") {
+    if (!e.done) {
+      ctx.save(); ctx.strokeStyle = "rgba(143,232,192,.9)"; ctx.lineWidth = 4; ctx.setLineDash([16, 12]);
+      ctx.beginPath(); ctx.moveTo(0, e.lineY); ctx.lineTo(W, e.lineY); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = "rgba(143,232,192,.95)"; ctx.font = "bold 18px " + FONT; ctx.textAlign = "left"; ctx.fillText("头低过这条线", 12, e.lineY - 10);
+    }
+    const k = clamp((e.t - e.warn) / e.fly, -0.2, 1.4);
+    const sx = e.fromLeft ? -40 : W + 40, ex = e.fromLeft ? W + 40 : -40;
+    for (let i = 0; i < 3; i++) {
+      const x = lerp(sx, ex, k - i * 0.08), y = e.y + Math.sin(T * 9 + i) * 10 - i * 18;
+      drawLeaf(x, y, 22 - i * 4, T * 6 + i, e.done && e.result === "miss" && i === 0);
+    }
+    if (!e.done && e.t < e.warn) { ctx.fillStyle = "#c9f5d9"; ctx.font = "bold 44px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🍃", e.fromLeft ? 40 : W - 40, e.y + Math.sin(T * 12) * 6); }
+  } else {
+    const n = body.nose || { x: W / 2, y: H / 2 }, cy = Math.max(umbY() + 90, n.y - sw * 1.45);
+    if (!e.done || e.result === "good") {
+      const cols = ["#ff8fa8", "#ffb37a", "#ffe39a", "#8fe8c0", "#9fd4ff", "#b7a6ff"], R0 = sw * 1.25;
+      ctx.save(); ctx.globalAlpha = e.done ? clamp(1 - e.after, 0, 1) : 0.55 + 0.3 * Math.sin(T * 5);
+      ctx.lineWidth = 9; cols.forEach((c, i) => { ctx.strokeStyle = c; ctx.beginPath(); ctx.arc(n.x, cy + sw * 0.6, R0 - i * 9, Math.PI, 0); ctx.stroke(); });
+      ctx.restore();
+    }
+    if (!e.done) { ctx.font = "bold 52px sans-serif"; ctx.textAlign = "center"; ctx.fillText("🙌", n.x, cy + Math.sin(T * 6) * 8);
+      if (e.held > 0) { ctx.strokeStyle = "#ffe39a"; ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(n.x, cy - 14, 42, -1.57, -1.57 + 6.28 * clamp(e.held / e.need, 0, 1)); ctx.stroke(); } }
+  }
+}
+function drawLeaf(x, y, s, rot, stuck) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(rot) * 0.6);
+  ctx.fillStyle = stuck ? "#d9a441" : "#7fcf7a"; ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.5, 0, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = "rgba(40,90,40,.7)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(s, 0); ctx.stroke(); ctx.restore();
+}
+function drawFlowers() {
+  const gy = H - 74;
+  ctx.fillStyle = "rgba(90,150,90,.45)"; ctx.fillRect(0, gy - 4, W, 8);
+  for (const f of flowers) {
+    const h = f.h * f.grow, sway = Math.sin(T * 1.5 + f.sway) * 3;
+    ctx.strokeStyle = "#6fbf6a"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(f.x, gy); ctx.quadraticCurveTo(f.x + sway, gy - h / 2, f.x + sway, gy - h); ctx.stroke();
+    ctx.fillStyle = f.c; for (let i = 0; i < 5; i++) { const a = i * 1.256 + T * 0.3; ctx.beginPath(); ctx.arc(f.x + sway + Math.cos(a) * 6 * f.grow, gy - h + Math.sin(a) * 6 * f.grow, 4.5 * f.grow, 0, 6.28); ctx.fill(); }
+    ctx.fillStyle = "#fff6c8"; ctx.beginPath(); ctx.arc(f.x + sway, gy - h, 3 * f.grow, 0, 6.28); ctx.fill();
+  }
+}
+function drawWetMeter() {
+  if (phase !== "play" && phase !== "break") return;
+  const x = 24, y0 = H * 0.5, h = Math.min(180, H * 0.22);
+  ctx.fillStyle = "rgba(20,30,50,.6)"; ctx.fillRect(x - 9, y0, 18, h);
+  ctx.fillStyle = "#9fd4ff"; ctx.fillRect(x - 9, y0 + h * (1 - wet), 18, h * wet);
+  ctx.strokeStyle = "rgba(160,210,255,.6)"; ctx.lineWidth = 2; ctx.strokeRect(x - 9, y0, 18, h);
+  ctx.fillStyle = "#cfe6ff"; ctx.font = "13px " + FONT; ctx.textAlign = "center"; ctx.fillText("湿度", x, y0 + h + 18);
+}
+function drawHead() {
+  if (phase !== "play" || !body.nose) return;
+  const n = body.nose, r = SW() * 0.34;
+  ctx.strokeStyle = umb.sheltered ? "rgba(255,227,154,.9)" : "rgba(159,212,255,.9)"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, 6.28); ctx.stroke();
+}
+function draw() {
+  drawBackground();
+  drawClouds();
+  drawShelter();
+  drawRain();
+  drawFlowers();
+  if (phase === "play" || phase === "break" || phase === "count") drawUmbrella();
+  drawHead();
+  drawEvent();
+  drawWetMeter();
+  for (const f of fx) { ctx.globalAlpha = 1 - f.t / f.life; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.28); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const p of pops) { ctx.globalAlpha = clamp(1.3 - p.t, 0, 1); ctx.fillStyle = p.c; ctx.font = `bold 30px ${FONT}`; ctx.textAlign = "center";
+    ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.lineWidth = 5; ctx.strokeText(p.text, p.x, p.y - p.t * 40); ctx.fillText(p.text, p.x, p.y - p.t * 40); }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- loop + controls ----------------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) track(now);
+  update(dt, now); draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__game = {
+  get phase() { return phase; }, get ev() { return ev; }, get stats() { return stats; }, get base() { return base; }, umb,
+  slotX, stepPx, shelterHalf, skip(s) { playT += s; }, forceEvent(k) { ev = null; startEvent(k); }, forceMove(to) { ev = null; umb.state = "warn"; umb.t = 0; umb.dur = 0.3; umb.from = umb.slot; umb.to = to; },
+};
+
+function pause(on) { if (phase === "idle" || phase === "end") return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+document.querySelectorAll(".lv").forEach((b) => (b.onclick = () => { lvKey = b.dataset.lv; document.querySelectorAll(".lv").forEach((x) => x.classList.toggle("on", x === b)); }));
+$("startBtn").onclick = () => { testMode ? (initAudio(), $("startScreen").hidden = true, startGame(true)) : startCamera(); };
+$("previewBtn").onclick = () => { initAudio(); startGame(false); };
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
+$("quitBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; endGame(); };
+$("againBtn").onclick = () => { $("endScreen").hidden = true; preview ? startGame(false) : startCamera(); };
+$("homeBtn").onclick = () => { $("endScreen").hidden = true; $("startScreen").hidden = false; phase = "idle"; };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+</script>
+</body>
+</html>
