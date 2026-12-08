@@ -167,13 +167,23 @@ try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
 // Every new line cancels the previous one, and stopVoice() runs on every step change, pause and finish.
 let voiceMap = {}, clip = null;
 fetch("voice.json").then((r) => (r.ok ? r.json() : {})).then((m) => (voiceMap = m || {})).catch(() => {});
-function stopVoice() { if (clip) { try { clip.pause(); } catch {} clip = null; } try { speechSynthesis.cancel(); } catch {} }
-function tts(text) { if (!("speechSynthesis" in window)) return; try { const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, "")); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1; speechSynthesis.speak(u); } catch {} }
-function say(text, id) {
-  if (muted) return; stopVoice();
+// Lines queue behind each other so a new prompt never cuts the one being spoken.
+// Only rhythm beats use { cut: true }, and rhythm never starts until the queue is empty (see voiceIdle()).
+let vq = [], speaking = false, vgen = 0;
+function stopVoice() { vgen++; vq = []; speaking = false; if (clip) { try { clip.pause(); } catch {} clip = null; } try { speechSynthesis.cancel(); } catch {} }
+const voiceIdle = () => !speaking && !vq.length;
+function playLine(text, id) {
+  const g = vgen; speaking = true; const done = () => { if (g !== vgen) return; speaking = false; clip = null; const n = vq.shift(); if (n) playLine(n[0], n[1]); };
   const f = id && voiceMap[id];
-  if (f) { const a = new Audio("../audio/md/" + f); clip = a; a.play().catch(() => { if (clip === a) tts(text); }); }
-  else tts(text);
+  const viaTTS = () => { if (!("speechSynthesis" in window)) return done(); try { const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, "")); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1;
+    u.onend = done; u.onerror = done; speechSynthesis.speak(u); setTimeout(() => { if (g === vgen && speaking && !speechSynthesis.speaking) done(); }, 800 + text.length * 450); } catch { done(); } };
+  if (f) { const a = new Audio("../audio/md/" + f); clip = a; a.onended = done; a.play().catch(() => { if (clip === a) viaTTS(); }); }
+  else viaTTS();
+}
+function say(text, id, opt = {}) {
+  if (muted || !text) return;
+  if (opt.cut) { stopVoice(); return playLine(text, id); }
+  if (speaking) vq.push([text, id]); else playLine(text, id);
 }
 
 // ---------- camera + pose ----------
@@ -257,6 +267,12 @@ const EX = {
     a: fig({ h: [84, 36], sh: [78, 50], hip: [60, 96], kn: [50, 124], ft: [40, 150], hd: [104, 52] }, WALL), aCap: "离墙一臂远，手按在肩膀高度",
     b: fig({ h: [94, 38], sh: [88, 54], hip: [66, 96], kn: [53, 124], ft: [40, 150], el: [92, 76], hd: [104, 52] }, WALL), bCap: "弯手肘，胸口靠近墙，再推回来",
     cues: ["身体从头到脚一条直线，不塌腰", "胸口靠近墙，再推回来"], easier: "站得离墙近一点" },
+  twist: { name: "站姿转体", parts: "上背", needs: "", a: fig({ h: [60, 22], sh: [60, 40], hip: [60, 86], kn: [56, 118], ft: [54, 150], kn2: [64, 118], ft2: [66, 150], hd: [60, 40] },
+      `<path d="M40 48 H80" stroke="#3b2f22" stroke-width="5"/><path d="M30 30 Q60 10 90 30" stroke="#e08a3c" stroke-width="3" fill="none"/><path d="M84 24 L91 31 L82 34" stroke="#e08a3c" stroke-width="3" fill="none"/>`), b: null, cues: [], easier: "" },
+  hipflex: { name: "髋前侧拉伸", parts: "大腿前侧连到髋", needs: "", a: fig({ h: [60, 22], sh: [60, 40], hip: [60, 88], kn: [84, 118], ft: [86, 150], kn2: [44, 128], ft2: [26, 150], hd: [60, 84] },
+      `<path d="M50 96 L66 92" stroke="#e08a3c" stroke-width="3"/><path d="M60 86 L70 88 L62 96" stroke="#e08a3c" stroke-width="3" fill="none"/>`), b: null, cues: [], easier: "" },
+  breath: { name: "慢呼吸", parts: "", needs: "", a: fig({ h: [60, 22], sh: [60, 40], hip: [60, 86], kn: [56, 118], ft: [54, 150], kn2: [64, 118], ft2: [66, 150], hd: [60, 82] },
+      `<circle cx="60" cy="58" r="16" stroke="#9fd3e8" stroke-width="3" fill="none"/>`), b: null, cues: [], easier: "" },
   balance: { name: "扶墙单腿站", parts: "脚踝、臀侧的稳定", needs: "一面墙",
     a: fig({ h: [70, 22], sh: [70, 40], hip: [70, 86], kn: [68, 118], ft: [68, 150], kn2: [82, 104], ft2: [76, 128], hd: [104, 60] }, WALL), aCap: "一只手扶墙，抬起一只脚",
     b: null, cues: ["站稳就好，晃也没关系"], easier: "脚尖点地" },
@@ -315,18 +331,20 @@ function buildSteps() {
       [92, "走到墙边，轻轻推墙 5 下", "很轻，只是熟悉一下"] ] },
     { type: "teach", tag: L, ex: leg === "sit" ? "sit" : "squat" },
     { type: "lift", tag: `${L} · 第 1 组`, move: "squat", set: 0 },
-    { type: "rest", tag: "休息", dur: 50, next: "squat", set: 1 },
+    { type: "rest", tag: "休息", dur: 30, next: "squat", set: 1 },
     { type: "lift", tag: `${L} · 第 2 组`, move: "squat", set: 1 },
     { type: "feel", move: "squat" },
     { type: "pushIntro", tag: "扶墙推 · 准备" },
     { type: "push", tag: "扶墙推 · 第 1 组", set: 0 },
-    { type: "rest", tag: "休息", dur: 45, next: "push", set: 1 },
+    { type: "rest", tag: "休息", dur: 30, next: "push", set: 1 },
     { type: "push", tag: "扶墙推 · 第 2 组", set: 1 },
     { type: "feel", move: "push" },
     { type: "balanceAsk", tag: "可选 · 单腿站" },
-    { type: "timed", tag: "放松 · 码头收工", dur: 60, cues: [
-      [0, "站着，双手抱胸，慢慢左右转身", "转到舒服的地方就停"], [20, "一脚在前一脚在后，后腿那侧的髋往前送", "感觉大腿前面被轻轻拉开"],
-      [35, "换另一边", "不用压得很深"], [50, "慢慢吸气，慢慢呼气", "今天的活干完了"] ] },
+    { type: "timed", tag: "放松 · 码头收工", dur: 85, cues: [
+      [0, "站着，双手抱胸，慢慢左右转身", "转到舒服的地方就停", "twist", "活动上背。坐久了上背容易僵，刚推完墙，也让胸口和肩膀松一松。"],
+      [25, "一脚在前一脚在后，后腿那侧的髋往前送", "感觉大腿前面被轻轻拉开，不用压深", "hipflex", "坐久了，连着大腿和髋的那块肌肉会变紧；刚蹲完，拉开它，腰会舒服一点。"],
+      [47, "换另一条腿在后", "同样轻轻往前送", "hipflex", ""],
+      [67, "慢慢吸气，再更慢地呼气", "呼气比吸气长一点", "breath", "呼气拉长，心跳会慢慢降下来，身体从干活切回休息。"] ] },
     { type: "end" },
   ];
 }
@@ -387,17 +405,18 @@ function liftTick(dt, now) {
     const d = bodyDrop(); L.h = lerp(L.h, clamp((d - .03) / .25, 0, 1), .35);
     if (!L.down && d > .15) { L.down = true; tone(440, .1, "sine", .06); }
     else if (L.down && d < .07) { L.down = false; L.cycles++; st.squatCam++; sfx.good(); L.flying.push({ t: 0, e: pickItem(L) });
-      if (L.cycles <= L.n) say(String(L.cycles));
+      if (L.cycles <= L.n) say(String(L.cycles), null, { cut: true });
       if (L.cycles === L.n) later(900, () => { say("这组够了。"); liftDone(); }); }
     $("bar").style.width = `${clamp(L.cycles / L.n, 0, 1) * 100}%`;
     return;
   }
-  // voice tempo: 3s per rep — "下" at 0, "起" at 2s
+  // voice tempo: 3s per rep — "下" at 0, "起" at 2s. Waits for any story line to finish first.
+  if (L.beatT === 0 && !voiceIdle()) return;
   L.beatT += dt; const rep = Math.floor(L.beatT / 3), ph = L.beatT % 3;
   if (rep >= L.n) { if (!L.voiceDone) { L.voiceDone = true; say("这组够了。"); later(800, () => liftDone()); } return; }
   L.beat = rep;
   const key = rep * 2 + (ph >= 2 ? 1 : 0);
-  if (key !== L.lastKey) { L.lastKey = key; if (ph < 2) say(rep === 0 ? "慢慢下" : `${rep + 1}，下`, rep === 0 ? "sq_down" : null); else { say("起", "sq_up"); L.flying.push({ t: 0, e: pickItem(L) }); } }
+  if (key !== L.lastKey) { L.lastKey = key; if (ph < 2) say(rep === 0 ? "慢慢下" : `${rep + 1}，下`, rep === 0 ? "sq_down" : null, { cut: true }); else { say("起", "sq_up", { cut: true }); L.flying.push({ t: 0, e: pickItem(L) }); } }
   L.h = ph < 2 ? clamp(ph / 2, 0, 1) : clamp(1 - (ph - 2), 0, 1);
   $("bar").style.width = `${clamp(L.beatT / (L.n * 3), 0, 1) * 100}%`;
 }
@@ -427,15 +446,14 @@ function startRest() {
   const reduce = () => { const k = isSquat ? "squat" : "push"; target[k][1] = Math.max(4, target[k][1] - 3); $("hint").innerHTML = `好，下一组改成 ${target[k][1]} 个。`; };
   const skip = () => { st.skippedSets.push(`${isSquat ? legName() : "扶墙推"}第2组（主动收工）`); skipToFeel(isSquat ? "squat" : "push"); };
   panel(`休息 <b id="restN">${step.dur}</b> 秒`, `喝口水，读封信。<div class="letter">${txt}<small>—— ${from}</small></div>`,
-    [["下一组少做点", reduce, true], [`${isSquat ? legName() : "扶墙推"}今天就到这`, skip, true]], true);
+    [["歇好了，开始下一组", () => nextStep()], ["下一组少做点", reduce, true], [`${isSquat ? legName() : "扶墙推"}今天就到这`, skip, true]], true);
   if (isSquat && useCam && R.odd) { step.odd = { t: 0, side: Math.random() < .5 ? -1 : 1, got: false }; bubble(R.oddOwner, `咦，我的${R.oddName.slice(3)}混进货里了！伸手碰一下就能拿出来。不拿也没关系。`, 5); }
   else if (isSquat) { bubble("克里", `货里混进了${R.oddName}，我先帮你放一边了。`, 4); st.oddFound = false; }
 }
 function restTick(dt, now) {
   step.left -= dt; const n = Math.max(0, Math.ceil(step.left)); const el = $("restN"); if (el) el.textContent = n;
   $("bar").style.width = `${clamp(1 - step.left / step.dur, 0, 1) * 100}%`;
-  if (step.left <= 0 && !step.ready) { step.ready = true; sfx.bell(); say("休息够了。想多歇就多歇。", "rest_over");
-    const a = $("actions"); const b = document.createElement("button"); b.className = "btn small"; b.textContent = "开始下一组"; b.onclick = () => nextStep(); a.prepend(b); }
+  if (step.left <= 0 && !step.ready) { step.ready = true; sfx.bell(); say("休息够了。想多歇就多歇。", "rest_over"); $("restN").parentElement.innerHTML = "休息够了，准备好就开始"; }
   const o = step.odd; if (!o || o.got) return;
   o.t += dt; if (o.t > 14) { step.odd = null; st.oddFound = false; bubble(R.oddOwner, R.oddMissed, 4); return; }
   const p = oddPos(o);
@@ -466,11 +484,11 @@ function startPush() {
 }
 function pushTick(dt) {
   const P = push; if (P.closed) return; P.t += dt;
-  if (P.t < 0) { const k = Math.ceil(-P.t); if (k !== P.lastKey) { P.lastKey = k; say(String(k)); } return; }
+  if (P.t < 0) { if (P.t < -2.9 && !voiceIdle()) { P.t = -3; return; } const k = Math.ceil(-P.t); if (k !== P.lastKey) { P.lastKey = k; say(String(k), null, { cut: true }); } return; }
   const rep = Math.floor(P.t / 3.2), ph = P.t % 3.2;
   if (rep >= P.n) { if (!P.doneSaid) { P.doneSaid = true; say("这组够了，离开墙站好。"); later(1200, () => pushDone()); } return; }
   const key = rep * 2 + (ph >= 2 ? 1 : 0);
-  if (key !== P.lastKey) { P.lastKey = key; P.rep = rep; if (ph < 2) say(rep === 0 ? "慢慢靠近墙" : `${rep + 1}，靠近`, rep === 0 ? "wp_in" : null); else say("推回来", "wp_out"); }
+  if (key !== P.lastKey) { P.lastKey = key; P.rep = rep; if (ph < 2) say(rep === 0 ? "慢慢靠近墙" : `${rep + 1}，靠近`, rep === 0 ? "wp_in" : null, { cut: true }); else say("推回来", "wp_out", { cut: true }); }
   $("cue").textContent = `扶墙推 · 第 ${rep + 1} 拍 / ${P.n}`;
   $("bar").style.width = `${clamp(P.t / (P.n * 3.2), 0, 1) * 100}%`;
 }
@@ -565,7 +583,10 @@ function loop(now) {
 }
 function timedTick(dt, now) {
   const s = step; let ci = 0; s.cues.forEach((c, i) => { if (stepT >= c[0]) ci = i; });
-  if (ci !== s.ci) { s.ci = ci; const c = s.cues[ci]; $("cue").textContent = c[1]; $("hint").textContent = c[2]; say(c[1]); }
+  if (ci !== s.ci) { s.ci = ci; const c = s.cues[ci];
+    $("cue").textContent = c[1];
+    $("hint").innerHTML = (c[3] ? `<div style="display:flex;gap:10px;align-items:center;text-align:left;margin-top:6px"><div style="background:#fffaf0;border-radius:12px;flex:none;width:90px">${EX[c[3]].a.replace('width="120" height="160"', 'width="90" height="120"')}</div><div>${c[2]}${c[4] ? `<br><b style="color:var(--gold)">为什么：</b>${c[4]}` : ""}</div></div>` : c[2]);
+    say(c[1]); if (c[4]) say(c[4]); }
   $("bar").style.width = `${clamp(stepT / s.dur, 0, 1) * 100}%`;
   if (s.lamps && useCam && seen(now) && body.ls && body.wr.length) {
     const up = body.wr.some((w) => w.y < shY() - body.sw * .4);
