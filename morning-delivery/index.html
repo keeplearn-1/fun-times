@@ -162,7 +162,19 @@ const sfx = { good() { tone(784, .15, "triangle"); tone(1175, .22, "triangle", .
 let zhVoice = null;
 function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
 try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
-function say(text) { if (muted || !("speechSynthesis" in window)) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, "")); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1; speechSynthesis.speak(u); } catch {} }
+// Voice: the training timer is the clock; voice only reacts to it. say(text, id) plays a pre-recorded clip
+// (../audio/md/<file> listed in voice.json) when one exists for that id, otherwise device TTS.
+// Every new line cancels the previous one, and stopVoice() runs on every step change, pause and finish.
+let voiceMap = {}, clip = null;
+fetch("voice.json").then((r) => (r.ok ? r.json() : {})).then((m) => (voiceMap = m || {})).catch(() => {});
+function stopVoice() { if (clip) { try { clip.pause(); } catch {} clip = null; } try { speechSynthesis.cancel(); } catch {} }
+function tts(text) { if (!("speechSynthesis" in window)) return; try { const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, "")); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1; speechSynthesis.speak(u); } catch {} }
+function say(text, id) {
+  if (muted) return; stopVoice();
+  const f = id && voiceMap[id];
+  if (f) { const a = new Audio("../audio/md/" + f); clip = a; a.play().catch(() => { if (clip === a) tts(text); }); }
+  else tts(text);
+}
 
 // ---------- camera + pose ----------
 let landmarker = null, stream = null, lastVT = -1;
@@ -222,6 +234,51 @@ function bodyDrop() {
   return n;
 }
 
+// ---------- exercise library (one teaching card per move; pictures are Keri's placeholder sketches until Nova's art lands) ----------
+const fig = (pts, extra = "") => {
+  const P = pts, line = (a, b) => `<line x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}"/>`;
+  return `<svg viewBox="0 0 120 160" width="120" height="160"><g stroke="#3b2f22" stroke-width="5" stroke-linecap="round" fill="none">${extra}
+    ${line("sh", "hip")}${line("hip", "kn")}${line("kn", "ft")}${P.kn2 ? line("hip", "kn2") + line("kn2", "ft2") : ""}${P.el ? line("sh", "el") + line("el", "hd") : line("sh", "hd")}</g>
+    <circle cx="${P.h[0]}" cy="${P.h[1]}" r="9" fill="#3b2f22"/><line x1="0" y1="152" x2="120" y2="152" stroke="#b9a68a" stroke-width="3"/></svg>`;
+};
+const WALL = `<line x1="104" y1="10" x2="104" y2="152" stroke="#b9a68a" stroke-width="6"/>`;
+const CHAIR = `<path d="M18 104 H52 M22 104 V150 M48 104 V150 M18 104 V62" stroke="#b9a68a" stroke-width="5"/>`;
+const ARROW = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#e08a3c" stroke-width="3" marker-end="url(#ah)"/>`;
+const EX = {
+  squat: { name: "深蹲", parts: "大腿前侧、臀部", needs: "一块能站稳的地方",
+    a: fig({ h: [60, 22], sh: [60, 40], hip: [60, 86], kn: [56, 118], ft: [54, 150], kn2: [64, 118], ft2: [66, 150], hd: [60, 82] }), aCap: "站直，脚比肩稍宽",
+    b: fig({ h: [52, 54], sh: [56, 70], hip: [36, 104], kn: [68, 114], ft: [62, 150], hd: [96, 76] }), bCap: "屁股往后坐，膝盖朝脚尖",
+    cues: ["屁股往后坐，像要坐椅子", "脚掌全踩地，膝盖朝脚尖方向"], easier: "换成坐站：坐到椅子上再站起来" },
+  sit: { name: "坐站", parts: "大腿前侧、臀部", needs: "一把不会滑的椅子",
+    a: fig({ h: [48, 44], sh: [50, 60], hip: [38, 100], kn: [68, 102], ft: [68, 150], hd: [86, 70] }, CHAIR), aCap: "坐在椅子前半部分",
+    b: fig({ h: [62, 22], sh: [62, 40], hip: [62, 86], kn: [64, 118], ft: [66, 150], hd: [62, 82] }, CHAIR), bCap: "身体前倾，站起来；再慢慢坐回去",
+    cues: ["站起来时身体先往前倾", "坐回去要慢，轻轻碰到椅子就起"], easier: "用手扶一下大腿借点力" },
+  wallpush: { name: "扶墙推", parts: "胸、肩膀前侧、手臂后侧", needs: "一面稳的墙",
+    a: fig({ h: [84, 36], sh: [78, 50], hip: [60, 96], kn: [50, 124], ft: [40, 150], hd: [104, 52] }, WALL), aCap: "离墙一臂远，手按在肩膀高度",
+    b: fig({ h: [94, 38], sh: [88, 54], hip: [66, 96], kn: [53, 124], ft: [40, 150], el: [92, 76], hd: [104, 52] }, WALL), bCap: "弯手肘，胸口靠近墙，再推回来",
+    cues: ["身体从头到脚一条直线，不塌腰", "胸口靠近墙，再推回来"], easier: "站得离墙近一点" },
+  balance: { name: "扶墙单腿站", parts: "脚踝、臀侧的稳定", needs: "一面墙",
+    a: fig({ h: [70, 22], sh: [70, 40], hip: [70, 86], kn: [68, 118], ft: [68, 150], kn2: [82, 104], ft2: [76, 128], hd: [104, 60] }, WALL), aCap: "一只手扶墙，抬起一只脚",
+    b: null, cues: ["站稳就好，晃也没关系"], easier: "脚尖点地" },
+};
+function cardHTML(id) {
+  const e = EX[id];
+  return `<h2>${e.name}</h2><p class="note" style="margin:0 auto">练到：${e.parts}<br>需要：${e.needs}</p>
+  <div style="display:flex;gap:10px;justify-content:center;margin:10px 0;background:#fffaf0;border-radius:14px;padding:8px">
+    <div style="color:#3b2f22;font-size:13px;width:140px">${e.a}<div>${e.aCap}</div></div>
+    ${e.b ? `<div style="color:#3b2f22;font-size:13px;width:140px">${e.b}<div>${e.bCap}</div></div>` : ""}</div>
+  <div style="text-align:left;font-size:15px;line-height:1.7">${e.cues.map((c) => "· " + c).join("<br>")}<br><span class="note">更简单的版本：${e.easier}</span></div>
+  <p class="note" style="margin-top:6px">示意草图，正式教学图之后由师父来画。</p>`;
+}
+const seenCards = () => store.get("mdSeenCards", {});
+function teach(id, then) {
+  const e = EX[id], first = !seenCards()[id];
+  const open = () => { modal(cardHTML(id), [["看懂了", () => { const s = seenCards(); s[id] = 1; store.set("mdSeenCards", s); then(); }], ["再听一遍", () => open(), true]]);
+    say(`${e.name}。${e.cues.join("。")}。`, `teach_${id}`); };
+  if (first) open();
+  else panel(`下一个：${e.name}`, `练${e.parts}。做过了，可以直接开始。`, [["开始", () => then()], ["看看动作", () => open(), true]]);
+}
+
 // ---------- session state ----------
 let routeId = "carrot", leg = "squat", useCam = true, R = ROUTES.carrot;
 let steps = [], si = -1, step = null, stepT = 0, runId = 0, stepId = 0, sessionT = 0, running = false;
@@ -232,13 +289,14 @@ function resetStats() {
 const legName = () => (leg === "sit" ? "坐站" : "深蹲");
 const later = (ms, fn) => { const id = stepId; setTimeout(() => { if (id === stepId && running) fn(); }, ms); };
 let bubbleT = 0;
-function bubble(who, text, dur = 4.5) { const b = $("bubble"); b.innerHTML = `<b>${who}</b>${text}`; b.hidden = false; b.style.opacity = 1; bubbleT = dur; say(text); }
+function bubble(who, text, dur = 4.5, id) { const b = $("bubble"); b.innerHTML = `<b>${who}</b>${text}`; b.hidden = false; b.style.opacity = 1; bubbleT = dur; say(text, id); }
 function panel(cue, hint = "", actions = [], showBar = false) {
   $("panel").hidden = false; $("cue").innerHTML = cue; $("hint").innerHTML = hint; $("barWrap").hidden = !showBar;
   const a = $("actions"); a.innerHTML = "";
   actions.forEach(([label, fn, ghost]) => { const b = document.createElement("button"); b.className = "btn small" + (ghost ? " ghost" : ""); b.textContent = label; b.onclick = () => { initAudio(); fn(); }; a.appendChild(b); });
 }
 function modal(html, buttons) {
+  $("bubble").hidden = true; bubbleT = 0;
   $("modalBox").innerHTML = html; const row = document.createElement("div"); row.className = "row"; row.style.flexDirection = "column"; row.style.alignItems = "center";
   buttons.forEach(([label, fn, ghost]) => { const b = document.createElement("button"); b.className = "btn small" + (ghost ? " ghost" : ""); b.textContent = label; b.onclick = () => { $("modal").hidden = true; fn(); }; row.appendChild(b); });
   $("modalBox").appendChild(row); $("modal").hidden = false;
@@ -249,11 +307,13 @@ let target = { squat: [8, 8], push: [8, 8] };
 function buildSteps() {
   const L = legName();
   return [
-    { type: "talk", tag: "开场", lines: [["Nova", "今天练大腿、臀部、胸和手臂后侧。两种动作，各计划两组。准备好就出发。"], ["克里", `我负责检查货物。顺便问一句，${R.odd === "🫖" ? "茶壶" : "胡萝卜"}算货物吗？`], [R.oddOwner, "不算。请把它还给我。"]] },
+    { type: "talk", tag: "开场", lines: store.get("mdRuns", 0) > 0 ? [["Nova", "今天还是腿和推，两种动作各两组。准备好就出发。", "open_short"]]
+      : [["Nova", "今天练大腿、臀部、胸和手臂后侧。两种动作，各计划两组。准备好就出发。", "open_nova"], ["克里", `我负责检查货物。顺便问一句，${R.odd === "🫖" ? "茶壶" : "胡萝卜"}算货物吗？`, `open_keri_${routeId}`], [R.oddOwner, "不算。请把它还给我。", `open_owner_${routeId}`]] },
     { type: "timed", tag: "热身 · 唤醒码头", dur: 115, lamps: true, cues: [
       [0, "原地踏步，手臂自然摆", "码头的灯一盏盏亮起来"], [28, "肩膀往后绕圈", "慢慢绕，不用大"],
       [45, "双手慢慢举高，再放下", "举起来能点亮码头的灯（点不亮也没关系）"], [68, `半程慢${leg === "sit" ? "坐站，屁股碰一下椅子就起" : "蹲，蹲一半就起"}，做 6 个`, "很轻松，是在预演"],
       [92, "走到墙边，轻轻推墙 5 下", "很轻，只是熟悉一下"] ] },
+    { type: "teach", tag: L, ex: leg === "sit" ? "sit" : "squat" },
     { type: "lift", tag: `${L} · 第 1 组`, move: "squat", set: 0 },
     { type: "rest", tag: "休息", dur: 50, next: "squat", set: 1 },
     { type: "lift", tag: `${L} · 第 2 组`, move: "squat", set: 1 },
@@ -273,13 +333,13 @@ function buildSteps() {
 
 // ---------- step engine ----------
 function startStep(i) {
-  si = i; step = steps[i]; stepT = 0; stepId++; $("modal").hidden = true;
+  si = i; step = steps[i]; stepT = 0; stepId++; $("modal").hidden = true; stopVoice();
   if (!step) return finish();
   $("tag").textContent = step.tag || "";
   const t = step.type;
   if (t === "talk") {
     panel("", "", [["开始", () => nextStep()]]); $("cue").textContent = "";
-    step.lines.forEach(([who, text], k) => later(k * 3800, () => bubble(who, text, 3.8)));
+    step.lines.forEach(([who, text, id], k) => later(k * 3800, () => bubble(who, text, 3.8, id)));
     later(step.lines.length * 3800 + 300, () => panel("准备好了就开始热身", "约 2 分钟，很轻松", [["开始热身", () => nextStep()]]));
   } else if (t === "timed") {
     step.ci = -1; step.lit = 0; step.armUp = false;
@@ -288,6 +348,7 @@ function startStep(i) {
   else if (t === "rest") startRest();
   else if (t === "feel") startFeel();
   else if (t === "pushIntro") startPushIntro();
+  else if (t === "teach") { $("panel").hidden = true; teach(step.ex, () => nextStep()); }
   else if (t === "push") startPush();
   else if (t === "balanceAsk") startBalanceAsk();
   else if (t === "balance") { step.ci = -1; panel("", "", [["这段跳过", () => nextStep(), true]], true); }
@@ -336,7 +397,7 @@ function liftTick(dt, now) {
   if (rep >= L.n) { if (!L.voiceDone) { L.voiceDone = true; say("这组够了。"); later(800, () => liftDone()); } return; }
   L.beat = rep;
   const key = rep * 2 + (ph >= 2 ? 1 : 0);
-  if (key !== L.lastKey) { L.lastKey = key; if (ph < 2) say(rep === 0 ? "下" : `${rep + 1}，下`); else { say("起"); L.flying.push({ t: 0, e: pickItem(L) }); } }
+  if (key !== L.lastKey) { L.lastKey = key; if (ph < 2) say(rep === 0 ? "慢慢下" : `${rep + 1}，下`, rep === 0 ? "sq_down" : null); else { say("起", "sq_up"); L.flying.push({ t: 0, e: pickItem(L) }); } }
   L.h = ph < 2 ? clamp(ph / 2, 0, 1) : clamp(1 - (ph - 2), 0, 1);
   $("bar").style.width = `${clamp(L.beatT / (L.n * 3), 0, 1) * 100}%`;
 }
@@ -353,9 +414,9 @@ function liftDone() {
 function confirmSet(title, guess, note, cb) {
   let v = clamp(guess || 0, 0, 30);
   const draw = () => `<h2>${title}实际做了几个？</h2><div class="stepper"><button id="mm">−</button><b id="vv">${v}</b><button id="pp">＋</button></div><p class="note">${note}</p>`;
-  modal(draw(), [[`记下`, () => cb(v)], ["没数，只记完成了一组", () => cb(-1), true], ["这组没做", () => cb(null), true]]);
-  $("mm").onclick = () => { v = Math.max(0, v - 1); $("vv").textContent = v; }; $("pp").onclick = () => { v = Math.min(30, v + 1); $("vv").textContent = v; };
-  $("modalBox").querySelector(".btn").textContent = "记下这个数";
+  modal(draw(), [[`我完成了 ${v} 次`, () => cb(v)], ["没数，只记完成了一组", () => cb(-1), true], ["这组没做", () => cb(null), true]]);
+  const ok = $("modalBox").querySelector(".btn"), upd = () => { $("vv").textContent = v; ok.textContent = `我完成了 ${v} 次`; };
+  $("mm").onclick = () => { v = Math.max(0, v - 1); upd(); }; $("pp").onclick = () => { v = Math.min(30, v + 1); upd(); };
 }
 
 // ---- rest ----
@@ -373,7 +434,7 @@ function startRest() {
 function restTick(dt, now) {
   step.left -= dt; const n = Math.max(0, Math.ceil(step.left)); const el = $("restN"); if (el) el.textContent = n;
   $("bar").style.width = `${clamp(1 - step.left / step.dur, 0, 1) * 100}%`;
-  if (step.left <= 0 && !step.ready) { step.ready = true; sfx.bell(); say("休息够了。想多歇就多歇。");
+  if (step.left <= 0 && !step.ready) { step.ready = true; sfx.bell(); say("休息够了。想多歇就多歇。", "rest_over");
     const a = $("actions"); const b = document.createElement("button"); b.className = "btn small"; b.textContent = "开始下一组"; b.onclick = () => nextStep(); a.prepend(b); }
   const o = step.odd; if (!o || o.got) return;
   o.t += dt; if (o.t > 14) { step.odd = null; st.oddFound = false; bubble(R.oddOwner, R.oddMissed, 4); return; }
@@ -393,9 +454,9 @@ function feel(v) { if (step.move === "squat") st.feelSquat = v; else st.feelPush
 
 // ---- push ----
 function startPushIntro() {
-  panel("走到墙边，不用看手机", "面对墙站，离墙大约一臂远。双手比肩稍宽，按在和肩同高的位置。<br>身体保持一条直线，弯手肘让胸口靠近墙，再推回来。<br>觉得难就站近一点；觉得轻松就站远一点。",
-    [["准备好了", () => nextStep()]]);
   bubble("Nova", "货车卡在码头的木板缝里了。每推完一组，它就往前挪一大段。", 5);
+  $("panel").hidden = true;
+  later(1200, () => teach("wallpush", () => panel("走到墙边，不用看手机", "跟着声音推。觉得难就站近一点，轻松就站远一点。", [["准备好了", () => nextStep()]])));
 }
 let push = null;
 function startPush() {
@@ -409,7 +470,7 @@ function pushTick(dt) {
   const rep = Math.floor(P.t / 3.2), ph = P.t % 3.2;
   if (rep >= P.n) { if (!P.doneSaid) { P.doneSaid = true; say("这组够了，离开墙站好。"); later(1200, () => pushDone()); } return; }
   const key = rep * 2 + (ph >= 2 ? 1 : 0);
-  if (key !== P.lastKey) { P.lastKey = key; P.rep = rep; if (ph < 2) say(rep === 0 ? "慢慢靠近墙" : `${rep + 1}，靠近`); else say("推回来"); }
+  if (key !== P.lastKey) { P.lastKey = key; P.rep = rep; if (ph < 2) say(rep === 0 ? "慢慢靠近墙" : `${rep + 1}，靠近`, rep === 0 ? "wp_in" : null); else say("推回来", "wp_out"); }
   $("cue").textContent = `扶墙推 · 第 ${rep + 1} 拍 / ${P.n}`;
   $("bar").style.width = `${clamp(P.t / (P.n * 3.2), 0, 1) * 100}%`;
 }
@@ -427,7 +488,7 @@ let cart = 0;
 
 // ---- balance (optional) ----
 function startBalanceAsk() {
-  panel("可选：扶墙单腿站，每边 20 秒", "练脚踝和臀侧的稳定。扶着墙，抬起一只脚，脚尖点地也行。", [["做一下", () => {
+  panel("可选：扶墙单腿站，每边 20 秒", `练脚踝和臀侧的稳定。<div style="background:#fffaf0;border-radius:12px;margin:6px auto;width:150px">${EX.balance.a}</div>`, [["做一下", () => {
     steps.splice(si + 1, 0, { type: "balance", tag: "单腿站", dur: 45, cues: [[0, "扶墙，抬起左脚", "站稳就好，晃也没关系"], [22, "换右脚", "还是扶着墙"]] });
     st.balance = "done"; nextStep(); }], ["跳过，去放松", () => nextStep(), true]]);
 }
@@ -437,9 +498,9 @@ function fmtSet(arr) { if (!arr.length) return "没做"; return arr.map((r) => (
 const FEEL = { easy: "很轻松", ok: "适中", hard: "太吃力", null: "没答" };
 function adviceFor(f) { return f === "easy" ? "下次可以小幅加一点（每组多 2 个）。" : f === "hard" ? "下次可以少做几个，或者换简单一点的版本。" : f === "ok" ? "强度刚好，下次保持。" : ""; }
 function finish() {
-  running = false; stepId++; stopCamera(); speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+  running = false; stepId++; stopCamera(); stopVoice();
   ["panel", "hud", "bubble", "modal"].forEach((i) => ($(i).hidden = true));
-  const mins = Math.round((Date.now() - st.startedAt) / 60000);
+  const mins = Math.round((Date.now() - st.startedAt) / 60000); store.set("mdRuns", store.get("mdRuns", 0) + 1);
   const did = st.squat.length || st.push.length;
   const log = { at: new Date().toISOString(), route: routeId, leg, cam: useCam, squat: st.squat, push: st.push, squatCamCycles: st.squatCam, feelSquat: st.feelSquat, feelPush: st.feelPush, balance: st.balance, oddFound: st.oddFound, lost: st.lost, skipped: st.skippedSets, minutes: mins };
   const e = $("endScreen"); e.hidden = false;
@@ -483,7 +544,7 @@ $("startBtn").onclick = async () => {
   $("startScreen").hidden = true; $("hud").hidden = false;
   target = { squat: [8, 8], push: [8, 8] }; resetStats(); steps = buildSteps(); running = true; runId++; cart = 0; sessionT = 0; sfx.bell(); startStep(0);
 };
-$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) stopVoice(); };
 $("stopBtn").onclick = () => modal("<h2>今天到这里？</h2><p class='note'>做了多少记多少，没做完也没关系。</p>", [["结束，看看今天练了什么", () => finish()], ["继续", () => {}, true]]);
 
 // ---------- loop ----------
