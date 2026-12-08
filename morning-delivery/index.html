@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>小岛晨间配送 · 训练 A</title>
+<style>
+  :root { --cream:#fff8ec; --ink:#2d3a3a; --gold:#ffd97a; --mint:#9ff0cf; --rose:#ffb3c4;
+    --panel:rgba(26,46,52,.88); --line:rgba(255,230,170,.35);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#183038; color:var(--cream); font-family:var(--font); overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    padding:calc(env(safe-area-inset-top,0px) + 22px) 20px calc(env(safe-area-inset-bottom,0px) + 24px);
+    background:radial-gradient(circle at 50% 15%, #2f5a5e, #142629 75%); text-align:center; overflow-y:auto; }
+  h1 { font-size:30px; margin:6px 0 4px; color:var(--gold); letter-spacing:2px; }
+  h2 { font-size:24px; color:var(--gold); margin:8px 0 6px; }
+  .sub { font-size:16px; opacity:.9; margin:0 0 12px; line-height:1.6; max-width:430px; }
+  .plan { width:min(100%,430px); text-align:left; background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:16px; padding:12px 16px; font-size:15px; line-height:1.75; }
+  .plan b { color:var(--gold); }
+  .label { font-size:14px; opacity:.75; margin:14px 0 6px; }
+  .cards { display:flex; gap:10px; width:min(100%,430px); }
+  .card { flex:1; background:rgba(255,255,255,.07); border:2px solid var(--line); border-radius:18px; padding:10px 8px; cursor:pointer; color:var(--cream); font-family:inherit; }
+  .card.on { border-color:var(--gold); background:rgba(255,217,122,.14); }
+  .card .ic { font-size:36px; line-height:1.1; }
+  .card b { display:block; font-size:16px; color:var(--gold); margin:4px 0 2px; }
+  .card span { font-size:13px; opacity:.85; line-height:1.45; display:block; }
+  .seg { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+  .seg button { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:9px 16px; font-size:15px; font-family:inherit; cursor:pointer; }
+  .seg button.on { background:linear-gradient(#ffe39a,#f2b64e); color:#4a2c00; border-color:transparent; font-weight:700; }
+  .btn { background:linear-gradient(#ffe39a,#f2b64e); color:#4a2c00; border:none; border-radius:999px; font-size:19px; font-weight:700; padding:13px 38px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:15px; font-weight:400; padding:10px 20px; box-shadow:none; }
+  .btn.small { font-size:16px; padding:10px 22px; }
+  .row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:8px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center; padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0; pointer-events:none; }
+  .tag { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-size:14px; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px; width:44px; height:44px; font-size:17px; cursor:pointer; margin-left:8px; }
+  .panel { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 14px); transform:translateX(-50%); z-index:3; width:min(94vw,460px);
+    background:var(--panel); border:1px solid var(--line); border-radius:20px; padding:12px 16px 14px; text-align:center; }
+  .panel .cue { font-size:21px; line-height:1.45; }
+  .panel .hint { font-size:14px; opacity:.8; margin-top:4px; line-height:1.5; }
+  .bar { height:6px; background:rgba(255,255,255,.12); border-radius:6px; margin-top:10px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:var(--mint); }
+  .bubble { position:fixed; left:50%; top:calc(env(safe-area-inset-top,0px) + 62px); transform:translateX(-50%); z-index:3; width:min(92vw,460px); background:rgba(255,248,236,.95); color:var(--ink); border-radius:18px; padding:11px 15px; font-size:18px; line-height:1.45; box-shadow:0 8px 24px rgba(0,0,0,.35); text-align:left; transition:opacity .4s; }
+  .bubble b { display:block; font-size:13px; color:#9a6a12; margin-bottom:2px; }
+  .modal { position:fixed; inset:0; z-index:6; background:rgba(10,20,22,.72); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .modal .box { width:min(100%,420px); background:#22403f; border:1px solid var(--line); border-radius:22px; padding:18px; text-align:center; }
+  .stepper { display:flex; align-items:center; justify-content:center; gap:18px; margin:12px 0 4px; }
+  .stepper button { width:52px; height:52px; border-radius:50%; border:1px solid var(--line); background:rgba(255,255,255,.08); color:var(--cream); font-size:26px; cursor:pointer; }
+  .stepper b { font-size:44px; color:var(--gold); min-width:70px; }
+  .letter { background:#fffaf0; color:#3b2f22; border-radius:6px; padding:14px 16px; font-size:17px; line-height:1.7; text-align:left; margin-top:10px; transform:rotate(-1deg); font-family:"Kaiti SC","STKaiti","KaiTi",var(--font); }
+  .letter small { display:block; text-align:right; font-size:14px; margin-top:6px; }
+  .big { font-size:54px; color:var(--gold); font-weight:700; margin:4px 0; }
+  .sum { width:min(100%,430px); text-align:left; background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:16px; padding:12px 16px; margin:8px 0; font-size:15px; line-height:1.75; }
+  .sum h3 { margin:0 0 4px; font-size:16px; color:var(--gold); }
+  .q { width:min(100%,430px); text-align:left; margin:10px 0 2px; font-size:15px; }
+  .q .seg { justify-content:flex-start; margin-top:6px; }
+  .q .seg button { font-size:14px; padding:8px 12px; }
+  textarea { width:min(100%,430px); min-height:60px; margin-top:8px; border-radius:12px; border:1px solid var(--line); background:rgba(255,255,255,.07); color:var(--cream); font-family:inherit; font-size:15px; padding:10px; -webkit-user-select:text; user-select:text; }
+  .note { font-size:13px; opacity:.72; max-width:420px; line-height:1.5; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div class="tag" id="tag"></div>
+  <div><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="stopBtn" title="今天到这里">⏹</button></div>
+</div>
+<div class="bubble" id="bubble" hidden></div>
+<div class="panel" id="panel" hidden>
+  <div class="cue" id="cue"></div>
+  <div class="hint" id="hint"></div>
+  <div class="bar" id="barWrap"><i id="bar"></i></div>
+  <div class="row" id="actions"></div>
+</div>
+<div class="modal" id="modal" hidden><div class="box" id="modalBox"></div></div>
+
+<div class="screen" id="startScreen">
+  <h1>小岛晨间配送</h1>
+  <p class="sub">今天集市开门。装货平台还没升起来，货车也卡在码头上。你是今天的临时港口管理员。</p>
+  <div class="plan">
+    <b>今日训练 A：腿部力量 + 上肢推力</b><br>
+    深蹲（或坐站）2 组，练大腿和臀部<br>
+    扶墙推 2 组，练胸和手臂后侧<br>
+    每组 6–10 个，做到<b>还能再做两三个</b>就停<br>
+    约 8–12 分钟 · 需要一面稳的墙，可选一把椅子 · 不用躺下
+  </div>
+  <div class="label">今天先帮谁？</div>
+  <div class="cards">
+    <button class="card on" data-r="carrot"><div class="ic">🐰</div><b>皮普的胡萝卜</b><span>送去柳桥集市。皮普已经在码头跺脚了。</span></button>
+    <button class="card" data-r="tea"><div class="ic">🐢</div><b>莫斯的茶具</b><span>送去芦苇茶亭。莫斯说不急，但茶壶好像不见了。</span></button>
+  </div>
+  <div class="label">腿部动作</div>
+  <div class="seg" id="legSeg"><button class="on" data-v="squat">深蹲</button><button data-v="sit">坐站（有椅子）</button></div>
+  <div class="label">平台怎么动</div>
+  <div class="seg" id="camSeg"><button class="on" data-v="cam">用摄像头，平台跟着我</button><button data-v="voice">不开摄像头，跟声音做</button></div>
+  <p class="note" style="margin-top:12px">摄像头只在搬货那段用：手机竖着放，拍到头和肩膀就行。扶墙推不用看手机，跟着声音做。</p>
+  <div class="row"><button class="btn" id="startBtn">开工</button></div>
+  <div class="msg" id="startMsg"></div>
+</div>
+
+<div class="screen" id="loadScreen" hidden style="justify-content:center"><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+<div class="screen" id="endScreen" hidden></div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const testMode = location.hash.includes("test");
+let W = 0, H = 0;
+function resize() { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); ctx.setTransform(d, 0, 0, d, 0, 0); }
+addEventListener("resize", resize); resize();
+const FONT = getComputedStyle(document.body).fontFamily;
+
+// ---------- story ----------
+const ROUTES = {
+  carrot: { who: "皮普", whoE: "🐰", dest: "柳桥集市", item: "🥕", items: ["🥕", "🧺", "🥕", "📦"], odd: "🫖", oddName: "莫斯的茶壶", oddOwner: "莫斯",
+    oddFound: "莫斯：我的茶壶！它怎么跑进胡萝卜堆里了。谢谢你。", oddMissed: "莫斯慢慢走过来，自己从胡萝卜堆里抱走了茶壶。",
+    endWorld: "胡萝卜送到了柳桥集市。皮普第一个开摊，到处跟人说他今天没迟到。" },
+  tea: { who: "莫斯", whoE: "🐢", dest: "芦苇茶亭", item: "🍵", items: ["🍵", "🧺", "🫙", "📦"], odd: "🥕", oddName: "皮普的胡萝卜", oddOwner: "皮普",
+    oddFound: "皮普：我的胡萝卜！我找了一早上。不许告诉别人我找了一早上。", oddMissed: "皮普一阵风似的跑过来，叼走胡萝卜就去集市了。",
+    endWorld: "茶具送到了芦苇茶亭。莫斯泡好了第一壶茶，说第二杯给你留着。" },
+};
+const LETTERS = [
+  ["致我们的新船长：愿你无论驶向何方，河水都温柔待你。", "Nova &amp; 克里"],
+  ["我今天提前了七分钟到集市。请不要向任何人透露。我在村里经营多年的迟到形象不能毁于一旦。", "皮普"],
+  ["茶已经泡好了。第二杯也准备好了。没有时间限制；茶凉了，我们就重新泡。", "莫斯"],
+  ["事故：Nova 声称可以用魔法召来顺风。结果：他的帽子飞走了。船长无需救援，帽子目前享有自由。", "克里（码头事故报告，非正式）"],
+  ["有些日子适合远航，有些日子只适合把船轻轻划离码头。两种日子都可以成为你的故事。", "Nova"],
+  ["捡到一顶帽子。黑色，十分浮夸。有一位魔法师坚持它是特意放生的。请失主自行来认领。", "热心居民（一只不愿具名的鸭子）"],
+  ["五星。速度惊人。我昨天出发去对岸，今天发现已经到了。原计划下星期抵达。", "一位满意的蜗牛乘客"],
+  ["什么东西越暗越容易看见，却不需要太阳？提示：它现在就在我身上。<br><span style='opacity:.6'>（答案：我的小灯）</span>", "Wisp"],
+  ["提议岛上新增一个「什么都不做观景台」。我已经测试了整整半小时。体验优异，建议保留。", "克里"],
+  ["Nova：今日航程完成，船长可以休息了。<br>克里：终于有人批准我去喝茶了。<br>Nova：我说的是船长。<br>克里：……那我陪她去。", "收工通知"],
+];
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+function nextLetter() {
+  let pool = store.get("islandLetterPool", []);
+  if (!pool.length) { pool = LETTERS.map((_, i) => i); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; } }
+  const i = pool.shift(); store.set("islandLetterPool", pool); return LETTERS[i];
+}
+
+// ---------- audio ----------
+let ac = null, muted = false;
+function initAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(f, d, type = "sine", v = .14, delay = 0) {
+  if (!ac || muted) return; const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + .05);
+}
+const sfx = { good() { tone(784, .15, "triangle"); tone(1175, .22, "triangle", .12, .09); }, chime() { tone(988, .2, "triangle"); tone(1319, .3, "triangle", .1, .12); tone(1760, .4, "triangle", .08, .24); },
+  tick() { tone(660, .08, "square", .05); }, bell() { tone(660, .5, "sine", .12); tone(990, .7, "sine", .08, .05); } };
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) { if (muted || !("speechSynthesis" in window)) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/<[^>]+>/g, "")); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1; speechSynthesis.speak(u); } catch {} }
+
+// ---------- camera + pose ----------
+let landmarker = null, stream = null, lastVT = -1;
+function mapPoint(lm) {
+  if (testMode) return { x: (1 - lm.x) * W, y: lm.y * H };
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function openCamera() {
+  if (testMode) return true;
+  $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); video.srcObject = stream; await video.play(); }
+  catch { $("loadScreen").hidden = true; return false; }
+  if (!landmarker) {
+    $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+    try {
+      const base = new URL("../mp/", location.href).href; const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4, minTrackingConfidence: .4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); } catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) { console.error(e); stopCamera(); $("loadScreen").hidden = true; return false; }
+  }
+  $("loadScreen").hidden = true; return true;
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+
+const body = { nose: null, ls: null, rs: null, sw: 0, seen: -1e9, shSeen: -1e9, wr: [] };
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+const sm = (prev, p, k) => (prev ? { x: prev.x + (p.x - prev.x) * k, y: prev.y + (p.y - prev.y) * k } : { x: p.x, y: p.y });
+function ingest(lm, now) {
+  if (!lm) return;
+  const pt = (i, th) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
+  const nose = pt(0, .35), ls = pt(11, .4), rs = pt(12, .4); if (!nose) return;
+  const fresh = now - body.seen < 500;
+  body.nose = sm(fresh ? body.nose : null, nose, .6);
+  if (ls && rs) { body.shSeen = now; body.ls = sm(fresh ? body.ls : null, ls, .6); body.rs = sm(fresh ? body.rs : null, rs, .6); const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * .1 : w; }
+  else if (!body.sw) body.sw = clamp(W * .25, 80, 260);
+  body.wr = [pt(15, .3), pt(16, .3)].filter(Boolean);
+  body.seen = now;
+}
+function track(now) {
+  if (!useCam) return;
+  if (testMode) { if (window.__fake) ingest(window.__fake, now); return; }
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVT) return; lastVT = video.currentTime;
+  let r; try { r = landmarker.detectForVideo(video, now); } catch { return; } ingest(r.landmarks && r.landmarks[0], now);
+}
+const seen = (now) => body.nose && now - body.seen < 700;
+const shY = () => (body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : body.nose ? body.nose.y + body.sw * .5 : H / 2);
+const headY = () => (body.ls && body.rs && body.nose ? (body.nose.y + shY()) / 2 : body.nose ? body.nose.y : 0);
+let base = null;
+function calibrate() { base = { head: headY(), nose: body.nose.y, sw: body.sw || 150 }; }
+function bodyDrop() {
+  if (!base || !body.nose) return 0;
+  const n = (body.nose.y - base.nose) / base.sw;
+  if (body.ls && body.rs && performance.now() - body.shSeen < 300) return Math.max(n, (headY() - base.head) / base.sw);
+  return n;
+}
+
+// ---------- session state ----------
+let routeId = "carrot", leg = "squat", useCam = true, R = ROUTES.carrot;
+let steps = [], si = -1, step = null, stepT = 0, runId = 0, stepId = 0, sessionT = 0, running = false;
+let st;
+function resetStats() {
+  st = { startedAt: Date.now(), squat: [], push: [], squatCam: 0, squatMode: "", feelSquat: null, feelPush: null, oddFound: null, balance: "skipped", lost: 0, letters: [], skippedSets: [] };
+}
+const legName = () => (leg === "sit" ? "坐站" : "深蹲");
+const later = (ms, fn) => { const id = stepId; setTimeout(() => { if (id === stepId && running) fn(); }, ms); };
+let bubbleT = 0;
+function bubble(who, text, dur = 4.5) { const b = $("bubble"); b.innerHTML = `<b>${who}</b>${text}`; b.hidden = false; b.style.opacity = 1; bubbleT = dur; say(text); }
+function panel(cue, hint = "", actions = [], showBar = false) {
+  $("panel").hidden = false; $("cue").innerHTML = cue; $("hint").innerHTML = hint; $("barWrap").hidden = !showBar;
+  const a = $("actions"); a.innerHTML = "";
+  actions.forEach(([label, fn, ghost]) => { const b = document.createElement("button"); b.className = "btn small" + (ghost ? " ghost" : ""); b.textContent = label; b.onclick = () => { initAudio(); fn(); }; a.appendChild(b); });
+}
+function modal(html, buttons) {
+  $("modalBox").innerHTML = html; const row = document.createElement("div"); row.className = "row"; row.style.flexDirection = "column"; row.style.alignItems = "center";
+  buttons.forEach(([label, fn, ghost]) => { const b = document.createElement("button"); b.className = "btn small" + (ghost ? " ghost" : ""); b.textContent = label; b.onclick = () => { $("modal").hidden = true; fn(); }; row.appendChild(b); });
+  $("modalBox").appendChild(row); $("modal").hidden = false;
+}
+
+// ---------- plan ----------
+let target = { squat: [8, 8], push: [8, 8] };
+function buildSteps() {
+  const L = legName();
+  return [
+    { type: "talk", tag: "开场", lines: [["Nova", "今天练大腿、臀部、胸和手臂后侧。两种动作，各计划两组。准备好就出发。"], ["克里", `我负责检查货物。顺便问一句，${R.odd === "🫖" ? "茶壶" : "胡萝卜"}算货物吗？`], [R.oddOwner, "不算。请把它还给我。"]] },
+    { type: "timed", tag: "热身 · 唤醒码头", dur: 115, lamps: true, cues: [
+      [0, "原地踏步，手臂自然摆", "码头的灯一盏盏亮起来"], [28, "肩膀往后绕圈", "慢慢绕，不用大"],
+      [45, "双手慢慢举高，再放下", "举起来能点亮码头的灯（点不亮也没关系）"], [68, `半程慢${leg === "sit" ? "坐站，屁股碰一下椅子就起" : "蹲，蹲一半就起"}，做 6 个`, "很轻松，是在预演"],
+      [92, "走到墙边，轻轻推墙 5 下", "很轻，只是熟悉一下"] ] },
+    { type: "lift", tag: `${L} · 第 1 组`, move: "squat", set: 0 },
+    { type: "rest", tag: "休息", dur: 50, next: "squat", set: 1 },
+    { type: "lift", tag: `${L} · 第 2 组`, move: "squat", set: 1 },
+    { type: "feel", move: "squat" },
+    { type: "pushIntro", tag: "扶墙推 · 准备" },
+    { type: "push", tag: "扶墙推 · 第 1 组", set: 0 },
+    { type: "rest", tag: "休息", dur: 45, next: "push", set: 1 },
+    { type: "push", tag: "扶墙推 · 第 2 组", set: 1 },
+    { type: "feel", move: "push" },
+    { type: "balanceAsk", tag: "可选 · 单腿站" },
+    { type: "timed", tag: "放松 · 码头收工", dur: 60, cues: [
+      [0, "站着，双手抱胸，慢慢左右转身", "转到舒服的地方就停"], [20, "一脚在前一脚在后，后腿那侧的髋往前送", "感觉大腿前面被轻轻拉开"],
+      [35, "换另一边", "不用压得很深"], [50, "慢慢吸气，慢慢呼气", "今天的活干完了"] ] },
+    { type: "end" },
+  ];
+}
+
+// ---------- step engine ----------
+function startStep(i) {
+  si = i; step = steps[i]; stepT = 0; stepId++; $("modal").hidden = true;
+  if (!step) return finish();
+  $("tag").textContent = step.tag || "";
+  const t = step.type;
+  if (t === "talk") {
+    panel("", "", [["开始", () => nextStep()]]); $("cue").textContent = "";
+    step.lines.forEach(([who, text], k) => later(k * 3800, () => bubble(who, text, 3.8)));
+    later(step.lines.length * 3800 + 300, () => panel("准备好了就开始热身", "约 2 分钟，很轻松", [["开始热身", () => nextStep()]]));
+  } else if (t === "timed") {
+    step.ci = -1; step.lit = 0; step.armUp = false;
+    panel("", "", [["这段跳过", () => nextStep(), true]], true);
+  } else if (t === "lift") startLift();
+  else if (t === "rest") startRest();
+  else if (t === "feel") startFeel();
+  else if (t === "pushIntro") startPushIntro();
+  else if (t === "push") startPush();
+  else if (t === "balanceAsk") startBalanceAsk();
+  else if (t === "balance") { step.ci = -1; panel("", "", [["这段跳过", () => nextStep(), true]], true); }
+  else if (t === "end") finish();
+}
+function nextStep() { startStep(si + 1); }
+function skipToFeel(move) { for (let i = si + 1; i < steps.length; i++) if (steps[i].type === "feel" && steps[i].move === move) return startStep(i); finish(); }
+
+// ---- lift (squat / sit-to-stand) ----
+let lift = null;
+function startLift() {
+  const n = target.squat[step.set];
+  lift = { n, cycles: 0, h: 0, down: false, mode: useCam ? "calib" : "voice", calibT: 0, pk: [], beat: 0, beatT: 0, lostT: 0, flying: [], set: step.set };
+  const what = step.set === 0 ? `第一批货：你降下来，平台降到码头接货；你站起来，平台把货送上货架。` : `第二批：把货架上的货一箱箱装上货车。`;
+  bubble("克里", what, 5);
+  if (lift.mode === "calib") panel("站好，让我看到你的头和肩膀", "我先记一下你站直的高度", [["改用声音带节奏", () => liftVoice(), true]]);
+  else liftVoice();
+}
+function liftVoice() {
+  lift.mode = "voice"; lift.beatT = 0; lift.beat = 0;
+  panel(`跟着声音${legName()}`, `下 2 秒，起 1 秒。计划 ${lift.n} 个，做到还能再做两三个就停。`, [["这组做完了", () => liftDone()]], true);
+}
+function liftTick(dt, now) {
+  const L = lift;
+  L.flying.forEach((f) => (f.t += dt)); L.flying = L.flying.filter((f) => f.t < 1);
+  if (L.mode === "calib") {
+    if (seen(now) && body.ls && body.rs) { L.calibT += dt; if (L.calibT > 1.1) { calibrate(); L.mode = "cam"; say(`好，开始。计划 ${L.n} 个。`);
+      panel(`${legName()}，平台跟着你走`, `舒服地降下来再站起来，一个来回运一箱货。不用蹲很深。`, [["这组做完了", () => liftDone()], ["改用声音带节奏", () => liftVoice(), true]], true); } }
+    else L.calibT = Math.max(0, L.calibT - dt * 2);
+    return;
+  }
+  if (L.mode === "cam") {
+    if (!seen(now)) { L.lostT += dt; if (L.lostT > 2 && !L.lostShown) { L.lostShown = true; st.lost++; $("hint").innerHTML = "暂时看不到你。照常做就行，做完点「这组做完了」自己报数。"; } return; }
+    if (L.lostShown) { L.lostShown = false; $("hint").innerHTML = "又看到你啦。"; }
+    L.lostT = 0;
+    const d = bodyDrop(); L.h = lerp(L.h, clamp((d - .03) / .25, 0, 1), .35);
+    if (!L.down && d > .15) { L.down = true; tone(440, .1, "sine", .06); }
+    else if (L.down && d < .07) { L.down = false; L.cycles++; st.squatCam++; sfx.good(); L.flying.push({ t: 0, e: pickItem(L) });
+      if (L.cycles <= L.n) say(String(L.cycles));
+      if (L.cycles === L.n) later(900, () => { say("这组够了。"); liftDone(); }); }
+    $("bar").style.width = `${clamp(L.cycles / L.n, 0, 1) * 100}%`;
+    return;
+  }
+  // voice tempo: 3s per rep — "下" at 0, "起" at 2s
+  L.beatT += dt; const rep = Math.floor(L.beatT / 3), ph = L.beatT % 3;
+  if (rep >= L.n) { if (!L.voiceDone) { L.voiceDone = true; say("这组够了。"); later(800, () => liftDone()); } return; }
+  L.beat = rep;
+  const key = rep * 2 + (ph >= 2 ? 1 : 0);
+  if (key !== L.lastKey) { L.lastKey = key; if (ph < 2) say(rep === 0 ? "下" : `${rep + 1}，下`); else { say("起"); L.flying.push({ t: 0, e: pickItem(L) }); } }
+  L.h = ph < 2 ? clamp(ph / 2, 0, 1) : clamp(1 - (ph - 2), 0, 1);
+  $("bar").style.width = `${clamp(L.beatT / (L.n * 3), 0, 1) * 100}%`;
+}
+function pickItem(L) { const k = L.cycles + (L.mode === "voice" ? L.beat : 0); return L.set === 0 && k === L.n - 1 ? R.odd : R.items[k % R.items.length]; }
+function liftDone() {
+  if (step.type !== "lift" || lift.closed) return; lift.closed = true;
+  const guess = lift.mode === "cam" ? lift.cycles : (lift.voiceDone ? lift.n : lift.beat + 1);
+  confirmSet(`${legName()}这组`, guess, lift.mode === "cam" ? `镜头看到上身降低 ${lift.cycles} 次，只作参考。按你实际做的来。` : "按你实际做的来。", (reps) => {
+    st.squatMode = lift.mode === "cam" ? "摄像头" : "声音";
+    if (reps !== null) st.squat.push(reps); else st.skippedSets.push(`${legName()}第${lift.set + 1}组`);
+    nextStep();
+  });
+}
+function confirmSet(title, guess, note, cb) {
+  let v = clamp(guess || 0, 0, 30);
+  const draw = () => `<h2>${title}实际做了几个？</h2><div class="stepper"><button id="mm">−</button><b id="vv">${v}</b><button id="pp">＋</button></div><p class="note">${note}</p>`;
+  modal(draw(), [[`记下`, () => cb(v)], ["没数，只记完成了一组", () => cb(-1), true], ["这组没做", () => cb(null), true]]);
+  $("mm").onclick = () => { v = Math.max(0, v - 1); $("vv").textContent = v; }; $("pp").onclick = () => { v = Math.min(30, v + 1); $("vv").textContent = v; };
+  $("modalBox").querySelector(".btn").textContent = "记下这个数";
+}
+
+// ---- rest ----
+function startRest() {
+  const isSquat = step.next === "squat";
+  step.left = step.dur; step.ready = false; step.odd = null;
+  const [txt, from] = nextLetter(); st.letters.push(from);
+  const reduce = () => { const k = isSquat ? "squat" : "push"; target[k][1] = Math.max(4, target[k][1] - 3); $("hint").innerHTML = `好，下一组改成 ${target[k][1]} 个。`; };
+  const skip = () => { st.skippedSets.push(`${isSquat ? legName() : "扶墙推"}第2组（主动收工）`); skipToFeel(isSquat ? "squat" : "push"); };
+  panel(`休息 <b id="restN">${step.dur}</b> 秒`, `喝口水，读封信。<div class="letter">${txt}<small>—— ${from}</small></div>`,
+    [["下一组少做点", reduce, true], [`${isSquat ? legName() : "扶墙推"}今天就到这`, skip, true]], true);
+  if (isSquat && useCam && R.odd) { step.odd = { t: 0, side: Math.random() < .5 ? -1 : 1, got: false }; bubble(R.oddOwner, `咦，我的${R.oddName.slice(3)}混进货里了！伸手碰一下就能拿出来。不拿也没关系。`, 5); }
+  else if (isSquat) { bubble("克里", `货里混进了${R.oddName}，我先帮你放一边了。`, 4); st.oddFound = false; }
+}
+function restTick(dt, now) {
+  step.left -= dt; const n = Math.max(0, Math.ceil(step.left)); const el = $("restN"); if (el) el.textContent = n;
+  $("bar").style.width = `${clamp(1 - step.left / step.dur, 0, 1) * 100}%`;
+  if (step.left <= 0 && !step.ready) { step.ready = true; sfx.bell(); say("休息够了。想多歇就多歇。");
+    const a = $("actions"); const b = document.createElement("button"); b.className = "btn small"; b.textContent = "开始下一组"; b.onclick = () => nextStep(); a.prepend(b); }
+  const o = step.odd; if (!o || o.got) return;
+  o.t += dt; if (o.t > 14) { step.odd = null; st.oddFound = false; bubble(R.oddOwner, R.oddMissed, 4); return; }
+  const p = oddPos(o);
+  if (seen(now) && body.wr.some((w) => Math.hypot(w.x - p.x, w.y - p.y) < Math.max(70, body.sw * .55))) { o.got = true; st.oddFound = true; sfx.chime(); bubble(R.oddOwner, R.oddFound, 4.5); later(1500, () => (step.odd = null)); }
+}
+function oddPos(o) { const cx = body.ls && body.rs ? (body.ls.x + body.rs.x) / 2 : W / 2, sw = body.sw || 150; return { x: clamp(cx + o.side * sw * 1.25, 50, W - 50), y: clamp(shY() - sw * .1 + Math.sin(o.t * 2) * 8, 120, H * .6) }; }
+
+// ---- feel ----
+function startFeel() {
+  const name = step.move === "squat" ? legName() : "扶墙推";
+  $("panel").hidden = true;
+  modal(`<h2>${name}做完了，感觉怎样？</h2><p class="note">只问这一次，用来调下次的量。</p>`, [
+    ["很轻松", () => feel("easy")], ["适中，还能再做两三个", () => feel("ok"), true], ["太吃力", () => feel("hard"), true]]);
+}
+function feel(v) { if (step.move === "squat") st.feelSquat = v; else st.feelPush = v; nextStep(); }
+
+// ---- push ----
+function startPushIntro() {
+  panel("走到墙边，不用看手机", "面对墙站，离墙大约一臂远。双手比肩稍宽，按在和肩同高的位置。<br>身体保持一条直线，弯手肘让胸口靠近墙，再推回来。<br>觉得难就站近一点；觉得轻松就站远一点。",
+    [["准备好了", () => nextStep()]]);
+  bubble("Nova", "货车卡在码头的木板缝里了。每推完一组，它就往前挪一大段。", 5);
+}
+let push = null;
+function startPush() {
+  push = { n: target.push[step.set], t: -3, lastKey: null, rep: 0, set: step.set };
+  bubble("克里", step.set === 0 ? "我数三下就开始。跟着我的声音推。" : `最后一段，把货车推到${R.dest}门口。`, 3.5);
+  panel(`扶墙推 · 计划 ${push.n} 个`, "靠近墙 2 秒，推回来 1 秒。做到还能再做两三个就停。", [["这组做完了", () => pushDone()]], true);
+}
+function pushTick(dt) {
+  const P = push; if (P.closed) return; P.t += dt;
+  if (P.t < 0) { const k = Math.ceil(-P.t); if (k !== P.lastKey) { P.lastKey = k; say(String(k)); } return; }
+  const rep = Math.floor(P.t / 3.2), ph = P.t % 3.2;
+  if (rep >= P.n) { if (!P.doneSaid) { P.doneSaid = true; say("这组够了，离开墙站好。"); later(1200, () => pushDone()); } return; }
+  const key = rep * 2 + (ph >= 2 ? 1 : 0);
+  if (key !== P.lastKey) { P.lastKey = key; P.rep = rep; if (ph < 2) say(rep === 0 ? "慢慢靠近墙" : `${rep + 1}，靠近`); else say("推回来"); }
+  $("cue").textContent = `扶墙推 · 第 ${rep + 1} 拍 / ${P.n}`;
+  $("bar").style.width = `${clamp(P.t / (P.n * 3.2), 0, 1) * 100}%`;
+}
+function pushDone() {
+  if (step.type !== "push" || push.closed) return; push.closed = true;
+  const guess = push.doneSaid ? push.n : Math.max(0, push.rep + (push.t > 0 ? 1 : 0));
+  confirmSet("扶墙推这组", guess, "节奏只是带拍子，不代表我看到了。按你实际做的来。", (reps) => {
+    if (reps !== null) st.push.push(reps); else st.skippedSets.push(`扶墙推第${push.set + 1}组`);
+    cart = Math.min(2, st.push.length); sfx.chime();
+    if (reps !== null) bubble("克里", push.set === 0 ? "货车挪出木板缝了！码头大门开了。" : `货车到${R.dest}门口了。`, 4);
+    later(1200, () => nextStep());
+  });
+}
+let cart = 0;
+
+// ---- balance (optional) ----
+function startBalanceAsk() {
+  panel("可选：扶墙单腿站，每边 20 秒", "练脚踝和臀侧的稳定。扶着墙，抬起一只脚，脚尖点地也行。", [["做一下", () => {
+    steps.splice(si + 1, 0, { type: "balance", tag: "单腿站", dur: 45, cues: [[0, "扶墙，抬起左脚", "站稳就好，晃也没关系"], [22, "换右脚", "还是扶着墙"]] });
+    st.balance = "done"; nextStep(); }], ["跳过，去放松", () => nextStep(), true]]);
+}
+
+// ---- end ----
+function fmtSet(arr) { if (!arr.length) return "没做"; return arr.map((r) => (r < 0 ? "1 组（没数）" : `${r} 个`)).join(" + "); }
+const FEEL = { easy: "很轻松", ok: "适中", hard: "太吃力", null: "没答" };
+function adviceFor(f) { return f === "easy" ? "下次可以小幅加一点（每组多 2 个）。" : f === "hard" ? "下次可以少做几个，或者换简单一点的版本。" : f === "ok" ? "强度刚好，下次保持。" : ""; }
+function finish() {
+  running = false; stepId++; stopCamera(); speechSynthesis && speechSynthesis.cancel && speechSynthesis.cancel();
+  ["panel", "hud", "bubble", "modal"].forEach((i) => ($(i).hidden = true));
+  const mins = Math.round((Date.now() - st.startedAt) / 60000);
+  const did = st.squat.length || st.push.length;
+  const log = { at: new Date().toISOString(), route: routeId, leg, cam: useCam, squat: st.squat, push: st.push, squatCamCycles: st.squatCam, feelSquat: st.feelSquat, feelPush: st.feelPush, balance: st.balance, oddFound: st.oddFound, lost: st.lost, skipped: st.skippedSets, minutes: mins };
+  const e = $("endScreen"); e.hidden = false;
+  e.innerHTML = `<h2>${did ? "今天的活干完了" : "今天先到这里"}</h2>
+  <div class="sum"><h3>今日身体收获</h3>
+    <b>${legName()}</b>：${fmtSet(st.squat)}（你确认的）${st.squatCam ? `<br><span class="note">镜头另外看到上身降低 ${st.squatCam} 次，只作参考</span>` : ""}<br>练到：大腿前侧、臀部。${FEEL[st.feelSquat] !== "没答" ? "感觉" + FEEL[st.feelSquat] + "。" : ""}<br>
+    <b>扶墙推</b>：${fmtSet(st.push)}（你确认的）<br>练到：胸、肩膀前侧、手臂后侧。${FEEL[st.feelPush] !== "没答" ? "感觉" + FEEL[st.feelPush] + "。" : ""}<br>
+    ${st.balance === "done" ? "<b>单腿站</b>：做了，练脚踝和臀侧稳定。<br>" : ""}
+    用时约 ${mins} 分钟。<br>
+    <span class="note">${[adviceFor(st.feelSquat) && legName() + "：" + adviceFor(st.feelSquat), adviceFor(st.feelPush) && "扶墙推：" + adviceFor(st.feelPush)].filter(Boolean).join("<br>")}</span>
+    <br><span class="note">这周腿和推有了。下一节可以练背、核心和单腿。</span></div>
+  <div class="sum"><h3>今日小岛变化</h3>
+    ${st.push.length >= 2 ? R.endWorld : st.push.length === 1 ? `货车挪出了码头，居民接力把货送到了${R.dest}。` : `货装好了，居民说货车明天再推也不迟。`}<br>
+    ${st.oddFound === true ? `你把${R.oddName}还给了${R.oddOwner}。` : st.oddFound === false ? R.oddMissed : ""}
+    ${st.letters.length ? `<br>休息时读了 ${st.letters.length} 封信。` : ""}</div>
+  <div class="q">这节有运动感吗？<div class="seg" data-q="effort"><button>轻松</button><button>适中</button><button>吃力</button></div></div>
+  <div class="q">想再做这节课吗？<div class="seg" data-q="again"><button>想</button><button>还行</button><button>不太想</button></div></div>
+  <div class="q">长度？<div class="seg" data-q="length"><button>太短</button><button>刚好</button><button>终于结束了</button></div></div>
+  <div class="q">平台跟着身体动，好玩吗？<div class="seg" data-q="lift"><button>好玩</button><button>一般</button><button>没感觉</button><button>没用摄像头</button></div></div>
+  <textarea id="comment" placeholder="（可选）不看上面，你能说出今天练了什么吗？哪一段最想留下、哪一段想删？"></textarea>
+  <div class="row"><button class="btn" id="saveBtn">保存反馈</button></div>
+  <div class="row"><button class="btn ghost" id="copyBtn">复制反馈，贴给克里和师父</button><button class="btn ghost" id="againBtn">回到开头</button></div>
+  <div class="msg" id="endMsg"></div>`;
+  const ans = {};
+  e.querySelectorAll(".seg[data-q]").forEach((sg) => sg.querySelectorAll("button").forEach((b) => (b.onclick = () => { sg.querySelectorAll("button").forEach((x) => x.classList.remove("on")); b.classList.add("on"); ans[sg.dataset.q] = b.textContent; })));
+  const full = () => ({ ...log, answers: ans, comment: $("comment").value.trim() });
+  $("saveBtn").onclick = () => { const all = store.get("morningDeliveryLog", []); all.push(full()); store.set("morningDeliveryLog", all); $("endMsg").textContent = "存好了（只在这台手机上）。"; };
+  $("copyBtn").onclick = async () => { const f = full(); const txt = `【晨间配送·训练A 反馈】\n路线：${R.who}的${routeId === "carrot" ? "胡萝卜" : "茶具"}｜${legName()}｜${useCam ? "摄像头" : "声音"}\n${legName()}：${fmtSet(st.squat)}（镜头上身降低 ${st.squatCam} 次）感觉 ${FEEL[st.feelSquat]}\n扶墙推：${fmtSet(st.push)} 感觉 ${FEEL[st.feelPush]}\n单腿站：${st.balance === "done" ? "做了" : "跳过"}｜跳过的组：${st.skippedSets.join("、") || "无"}｜追踪中断 ${st.lost} 次｜约 ${mins} 分钟\n运动感：${ans.effort || "-"}｜想再做：${ans.again || "-"}｜长度：${ans.length || "-"}｜平台好玩：${ans.lift || "-"}\n意见：${f.comment || "-"}`;
+    try { await navigator.clipboard.writeText(txt); $("endMsg").textContent = "复制好了，去贴吧。"; } catch { $("comment").value = txt; $("endMsg").textContent = "没能自动复制，已经放进上面的框里了，长按全选复制。"; } };
+  $("againBtn").onclick = () => { e.hidden = true; $("startScreen").hidden = false; };
+  window.__md && (window.__md.log = log);
+}
+
+// ---------- start ----------
+document.querySelectorAll(".card[data-r]").forEach((c) => (c.onclick = () => { document.querySelectorAll(".card[data-r]").forEach((x) => x.classList.remove("on")); c.classList.add("on"); routeId = c.dataset.r; }));
+function segPick(id, fn) { document.querySelectorAll(`#${id} button`).forEach((b) => (b.onclick = () => { document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.remove("on")); b.classList.add("on"); fn(b.dataset.v); })); }
+segPick("legSeg", (v) => (leg = v)); segPick("camSeg", (v) => (useCam = v === "cam"));
+$("startBtn").onclick = async () => {
+  initAudio(); $("startMsg").textContent = ""; R = ROUTES[routeId];
+  if (useCam) { $("startScreen").hidden = true; const ok = await openCamera(); if (!ok) { useCam = false; $("startScreen").hidden = false; $("startMsg").textContent = "没能打开摄像头，已经改成跟声音做。再点一次「开工」。"; document.querySelectorAll("#camSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === "voice")); return; } }
+  $("startScreen").hidden = true; $("hud").hidden = false;
+  target = { squat: [8, 8], push: [8, 8] }; resetStats(); steps = buildSteps(); running = true; runId++; cart = 0; sessionT = 0; sfx.bell(); startStep(0);
+};
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+$("stopBtn").onclick = () => modal("<h2>今天到这里？</h2><p class='note'>做了多少记多少，没做完也没关系。</p>", [["结束，看看今天练了什么", () => finish()], ["继续", () => {}, true]]);
+
+// ---------- loop ----------
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(.1, (now - lastT) / 1000); lastT = now;
+  if (running) {
+    track(now); stepT += dt; sessionT += dt;
+    if (bubbleT > 0) { bubbleT -= dt; if (bubbleT <= 0) { $("bubble").style.opacity = 0; setTimeout(() => { if (bubbleT <= 0) $("bubble").hidden = true; }, 400); } }
+    const t = step && step.type;
+    if (t === "timed" || t === "balance") timedTick(dt, now);
+    else if (t === "lift" && $("modal").hidden) liftTick(dt, now);
+    else if (t === "rest") restTick(dt, now);
+    else if (t === "push" && $("modal").hidden) pushTick(dt);
+  }
+  draw(now);
+  requestAnimationFrame(loop);
+}
+function timedTick(dt, now) {
+  const s = step; let ci = 0; s.cues.forEach((c, i) => { if (stepT >= c[0]) ci = i; });
+  if (ci !== s.ci) { s.ci = ci; const c = s.cues[ci]; $("cue").textContent = c[1]; $("hint").textContent = c[2]; say(c[1]); }
+  $("bar").style.width = `${clamp(stepT / s.dur, 0, 1) * 100}%`;
+  if (s.lamps && useCam && seen(now) && body.ls && body.wr.length) {
+    const up = body.wr.some((w) => w.y < shY() - body.sw * .4);
+    if (up && !s.armUp && s.lit < 5) { s.lit++; sfx.good(); } s.armUp = up;
+  }
+  if (stepT >= s.dur) { sfx.bell(); nextStep(); }
+}
+
+// ---------- draw ----------
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function emoji(e, x, y, size) { ctx.font = `${size}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(e, x, y); }
+function draw(now) {
+  ctx.clearRect(0, 0, W, H);
+  if (useCam && stream && video.readyState >= 2) {
+    const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+    ctx.fillStyle = "rgba(14,30,34,.42)"; ctx.fillRect(0, 0, W, H);
+  } else { const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#29525a"); g.addColorStop(1, "#13272b"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+  if (!running || !step) return;
+  // sea strip + dock
+  ctx.fillStyle = "rgba(120,200,230,.18)"; ctx.fillRect(0, H * .8, W, H * .2);
+  const t = step.type;
+  if (t === "timed" && step.lamps) {
+    for (let i = 0; i < 5; i++) { const x = W * (.14 + i * .18), y = H * .2; ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(x - 2, y, 4, 40);
+      ctx.fillStyle = i < step.lit ? "#ffd97a" : "rgba(255,255,255,.18)"; ctx.beginPath(); ctx.arc(x, y, 12, 0, 7); ctx.fill();
+      if (i < step.lit) { ctx.fillStyle = "rgba(255,217,122,.18)"; ctx.beginPath(); ctx.arc(x, y, 28, 0, 7); ctx.fill(); } }
+  }
+  if (t === "lift" && lift) drawLift(now);
+  if (t === "push" || t === "pushIntro" || (t === "rest" && step.next === "push") || t === "feel" && step.move === "push") drawCart(now);
+  if (t === "rest" && step.odd && !step.odd.got) { const p = oddPos(step.odd); ctx.fillStyle = "rgba(159,240,207,.25)"; ctx.beginPath(); ctx.arc(p.x, p.y, 40 + Math.sin(now / 200) * 4, 0, 7); ctx.fill(); emoji(R.odd, p.x, p.y, 44); }
+  if (useCam && seen(now) && (t === "rest" || t === "lift" || t === "timed")) body.wr.forEach((w) => { ctx.strokeStyle = "rgba(159,240,207,.8)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, 16, 0, 7); ctx.stroke(); });
+}
+function drawLift(now) {
+  const L = lift, x = W * .8, top = H * .2, bot = H * .7, py = lerp(top, bot, L.h);
+  // rail + shelf + dock
+  ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(x - 40, top - 10, 6, bot - top + 40); ctx.fillRect(x + 34, top - 10, 6, bot - top + 40);
+  ctx.fillStyle = "rgba(160,110,60,.85)"; ctx.fillRect(x - 90, top - 14, 50, 8); ctx.fillRect(x - 90, bot + 38, 50, 8);
+  const placed = L.mode === "cam" ? L.cycles : L.beat;
+  for (let i = 0; i < Math.min(placed, 8); i++) emoji(L.set === 0 ? R.items[i % 4] : "📦", x - 80 + (i % 4) * 12, top - 28 - Math.floor(i / 4) * 22, 20);
+  if (L.set === 1) { emoji("🛒", W * .2, H * .74, 48); for (let i = 0; i < Math.min(placed, 6); i++) emoji(R.items[i % 4], W * .2 - 20 + (i % 3) * 18, H * .7 - Math.floor(i / 3) * 16, 16); }
+  rr(x - 44, py, 88, 14, 5); ctx.fillStyle = L.down ? "#9ff0cf" : "#ffd97a"; ctx.fill();
+  emoji(L.set === 0 && (L.mode === "cam" ? L.cycles : L.beat) === L.n - 1 ? R.odd : R.item, x, py - 18, 30);
+  L.flying.forEach((f) => emoji(f.e, lerp(x, x - 65, f.t), lerp(py - 20, top - 30, f.t) - Math.sin(f.t * 3.1) * 30, 26));
+  // count
+  ctx.fillStyle = "#fff8ec"; ctx.font = `700 34px ${FONT}`; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText(`${placed} / ${L.n}`, 16, 64); ctx.font = `14px ${FONT}`; ctx.globalAlpha = .8; ctx.fillText(L.mode === "cam" ? "运送（镜头）" : "节拍", 18, 104); ctx.globalAlpha = 1;
+  // head marker + guide
+  if (L.mode === "cam" && base && body.nose) {
+    const gy = base.nose + base.sw * .15; ctx.setLineDash([8, 8]); ctx.strokeStyle = L.down ? "#9ff0cf" : "rgba(255,217,122,.8)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(body.nose.x - 70, gy); ctx.lineTo(body.nose.x + 70, gy); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(255,217,122,.9)"; ctx.beginPath(); ctx.arc(body.nose.x, body.nose.y, 7, 0, 7); ctx.fill();
+  }
+}
+function drawCart(now) {
+  const y = H * .3, x0 = W * .12, x1 = W * .88;
+  ctx.strokeStyle = "rgba(200,160,110,.6)"; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(x0, y + 26); ctx.lineTo(x1, y + 26); ctx.stroke();
+  emoji("⚓", x0, y - 4, 26); emoji(R.dest === "柳桥集市" ? "🏪" : "🍵", x1, y - 6, 34);
+  let k = cart / 2; if (step.type === "push" && push && !push.closed && push.t > 0) k += Math.sin(now / 300) * .006;
+  const cx = lerp(x0 + 30, x1 - 40, k); emoji("🛒", cx, y, 44); emoji(R.item, cx, y - 26, 20);
+  if (step.type === "push" && push && push.t > 0 && !push.closed) { const ph = push.t % 3.2; const r = ph < 2 ? 30 + ph * 18 : 66 - (ph - 2) * 30;
+    ctx.strokeStyle = ph < 2 ? "rgba(255,217,122,.7)" : "rgba(159,240,207,.9)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(W / 2, H * .52, r, 0, 7); ctx.stroke(); }
+}
+requestAnimationFrame(loop);
+
+// test hook
+window.__md = { get step() { return step && step.type; }, get si() { return si; }, get lift() { return lift; }, get push() { return push; }, get st() { return st; }, get target() { return target; },
+  next: () => nextStep(), finish: () => finish(), skipTime: (s) => { stepT += s; if (step && step.type === "rest") step.left -= s; if (push) push.t += s; if (lift && lift.mode === "voice") lift.beatT += s; } };
+</script>
+</body>
+</html>
