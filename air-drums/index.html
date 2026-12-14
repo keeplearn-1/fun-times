@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>克里的空气架子鼓</title>
+<style>
+  :root { --cream:#f4f0ff; --gold:#ffd46b; --rose:#ff8fa8; --mint:#8fe8c0; --sky:#9fd4ff;
+    --panel:rgba(26,22,48,.84); --line:rgba(190,170,255,.35);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#17142b; color:var(--cream); font-family:var(--font); overflow:hidden;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 24px); background:radial-gradient(circle at 50% 18%, #3b2f6b, #15122a 75%); text-align:center; overflow-y:auto; }
+  #startScreen { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 20px); }
+  h1 { font-size:34px; margin:0 0 6px; color:var(--gold); letter-spacing:2px; }
+  .sub { font-size:16px; opacity:.88; margin:0 0 14px; line-height:1.55; }
+  .kit { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:min(100%,400px); margin-bottom:12px; }
+  .pad { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:16px; padding:9px 6px; font-size:14px; line-height:1.45; }
+  .pad b { display:block; font-size:17px; margin-bottom:2px; }
+  .tips { font-size:14px; opacity:.82; line-height:1.6; max-width:420px; margin:4px 0 12px; }
+  .btn { background:linear-gradient(#ffe08a,#f3b54a); color:#3d2700; border:none; border-radius:999px; font-size:20px; font-weight:700;
+    padding:14px 42px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:16px; font-weight:400; padding:10px 22px; box-shadow:none; }
+  .row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px; }
+  .levels { display:flex; gap:8px; justify-content:center; margin:2px 0 8px; }
+  .lv { background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:8px 12px; font-size:16px; font-family:inherit; cursor:pointer; min-width:92px; }
+  .lv small { display:block; font-size:12px; opacity:.75; margin-top:2px; }
+  .lv.on { background:linear-gradient(#ffe08a,#f3b54a); color:#3d2700; border-color:transparent; font-weight:700; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:10px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:center;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0; pointer-events:none; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 14px; font-size:15px; margin-right:6px; }
+  .pill b { color:var(--gold); font-size:19px; font-variant-numeric:tabular-nums; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px;
+    width:44px; height:44px; font-size:18px; cursor:pointer; margin-left:8px; }
+  .chip { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); transform:translateX(-50%); z-index:3;
+    background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:10px 20px; font-size:18px; white-space:nowrap; }
+  .big { position:fixed; left:0; right:0; top:42%; transform:translateY(-50%); z-index:3; text-align:center; pointer-events:none;
+    font-size:min(15vw,88px); font-weight:800; color:#fff; text-shadow:0 4px 18px rgba(0,0,0,.6); }
+  .end h2 { font-size:28px; color:var(--gold); margin:0 0 6px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; width:min(100%,400px); margin:12px 0; }
+  .stat { background:rgba(255,255,255,.07); border:1px solid var(--line); border-radius:14px; padding:10px 4px; }
+  .stat b { display:block; font-size:26px; color:var(--gold); }
+  .stat span { font-size:13px; opacity:.85; }
+  .trained { font-size:15px; line-height:1.7; margin:4px 0 6px; color:var(--mint); max-width:400px; }
+  .line { font-size:18px; line-height:1.6; margin:8px 0 4px; max-width:380px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div><span class="pill">⏱ <b id="timeHud">2:00</b></span><span class="pill" id="comboPill">连击 <b id="comboHud">0</b></span></div>
+  <div><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button></div>
+</div>
+<div class="chip" id="chip" hidden></div>
+<div class="big" id="big" hidden></div>
+
+<div class="screen" id="startScreen">
+  <h1>克里的空气架子鼓</h1>
+  <p class="sub">你身边浮着四个鼓。<br>光圈缩到鼓上的那一下，往下敲。</p>
+  <div class="kit">
+    <div class="pad"><b style="color:#9fd4ff">踩镲</b>左手，举高<br>在头旁边往下敲</div>
+    <div class="pad"><b style="color:#ffd46b">大镲</b>右手，举高<br>在头旁边往下敲</div>
+    <div class="pad"><b style="color:#ff8fa8">军鼓</b>左手，在肚子前<br>往下敲</div>
+    <div class="pad"><b style="color:#8fe8c0">嗵鼓</b>右手，在肚子前<br>往下敲</div>
+  </div>
+  <div class="levels">
+    <button class="lv" data-lv="easy">轻松<small>晚风 · 慢</small></button>
+    <button class="lv on" data-lv="normal">普通<small>小岛派对</small></button>
+    <button class="lv" data-lv="hard">带劲<small>加速 · 有连打</small></button>
+  </div>
+  <p class="tips">左右按屏幕上的算。人往后站，拍到<b>头、肩膀和肚子</b>。<br>敲错鼓不扣分，中间有段 Solo 随便敲。</p>
+  <div class="row"><button class="btn" id="startBtn">开敲</button></div>
+  <div class="row"><button class="btn ghost" id="freeBtn">自由敲（没谱子，跟着伴奏玩）</button></div>
+  <div class="row"><button class="btn ghost" id="previewBtn">不开摄像头，点屏幕试试</button></div>
+  <div class="msg" id="startMsg"></div>
+</div>
+
+<div class="screen" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <h1>暂停中</h1>
+  <p class="sub">鼓槌先放下，喝口水</p>
+  <div class="row"><button class="btn" id="resumeBtn">继续</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">结束这一首</button></div>
+</div>
+
+<div class="screen end" id="endScreen" hidden>
+  <h2 id="endTitle">谢幕！</h2>
+  <div class="stats">
+    <div class="stat"><b id="sHit">0</b><span>敲中</span></div>
+    <div class="stat"><b id="sPerfect">0</b><span>完美</span></div>
+    <div class="stat"><b id="sCombo">0</b><span>最高连击</span></div>
+    <div class="stat"><b id="sRate">0%</b><span>敲中率</span></div>
+    <div class="stat"><b id="sSolo">0</b><span>Solo</span></div>
+    <div class="stat"><b id="sAll">0</b><span>一共敲了</span></div>
+  </div>
+  <p class="trained" id="trained"></p>
+  <p class="line" id="endLine"></p>
+  <div class="row"><button class="btn" id="againBtn">再来一首</button></div>
+  <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const testMode = location.hash.includes("test");
+const FONT = getComputedStyle(document.body).fontFamily;
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+addEventListener("resize", resize); resize();
+
+// ---------------- audio ----------------
+let ac = null, muted = false, noiseBuf = null, master = null;
+function initAudio() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination); } catch {} }
+  if (ac && ac.state === "suspended") ac.resume();
+  if (ac && !noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * 1.6, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+}
+function tone(f, d, type = "sine", v = 0.18, f2 = null, delay = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(master); o.start(t); o.stop(t + d + 0.05);
+}
+function noise(d, v, hp = 4000, delay = 0, type = "highpass") {
+  if (!ac || muted || !noiseBuf) return;
+  const t = ac.currentTime + delay, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; f.type = type; f.frequency.value = hp;
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + d + 0.02);
+}
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+// the four pads she plays
+const PAD_SOUND = {
+  hl() { noise(0.08, 0.22, 7500); noise(0.03, 0.12, 10000); },
+  sn() { noise(0.2, 0.38, 1300); tone(210, 0.11, "triangle", 0.18, 130); },
+  tm() { tone(165, 0.38, "sine", 0.5, 78); tone(330, 0.06, "triangle", 0.08); },
+  cr() { noise(1.2, 0.26, 4800); noise(0.5, 0.12, 9000); tone(523, 0.6, "square", 0.012); },
+};
+const sfx = {
+  perfect() { tone(1568, .08, "triangle", .05, null, .03); },
+  beep(f = 660) { tone(f, .14, "square", .07); },
+  cheer() { for (let i = 0; i < 6; i++) noise(0.25, 0.06, 2500 + i * 300, i * 0.05, "bandpass"); [784, 988, 1175, 1568].forEach((f, i) => tone(f, .18, "triangle", .12, null, .12 + i * .09)); },
+};
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) {
+  if (muted || !("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1.1; speechSynthesis.speak(u); } catch {}
+}
+
+// ---------------- songs (backing track) ----------------
+// each chord: [bass midi, [arp midi...]]
+const SONGS = {
+  easy:   { name: "晚风", bpm: 88, len: 120, eighths: false,
+    prog: [[36, [60, 64, 67, 72]], [33, [57, 60, 64, 69]], [41, [57, 60, 65, 69]], [43, [59, 62, 67, 71]]] },
+  normal: { name: "小岛派对", bpm: 104, len: 120, eighths: true,
+    prog: [[40, [64, 67, 71, 76]], [36, [60, 64, 67, 72]], [43, [62, 67, 71, 74]], [38, [62, 66, 69, 74]]] },
+  hard:   { name: "加速", bpm: 120, len: 124, eighths: true,
+    prog: [[45, [69, 72, 76, 81]], [41, [65, 69, 72, 77]], [36, [64, 67, 72, 76]], [43, [67, 71, 74, 79]]] },
+};
+function playBeat(song, beatN, inSolo) {
+  const inBar = beatN % 4, bar = Math.floor(beatN / 4), beat = 60 / song.bpm;
+  const [bass, arp] = song.prog[bar % song.prog.length];
+  // soft kick on 1 and 3, shaker on offbeats (her pads carry the rest)
+  if (inBar === 0 || inBar === 2) tone(110, 0.2, "sine", 0.26, 45);
+  noise(0.035, 0.03, 8000, beat / 2);
+  if (song.eighths) { tone(mtof(bass), 0.22, "triangle", 0.13); tone(mtof(bass + (inBar % 2 ? 7 : 12)), 0.18, "triangle", 0.09, null, beat / 2); }
+  else if (inBar === 0 || inBar === 2) tone(mtof(bass + (inBar ? 7 : 0)), 0.45, "triangle", 0.15);
+  // arp: one note per beat (two on busy songs), a little brighter in the solo
+  const a = arp[(inBar + bar) % arp.length], v = inSolo ? 0.07 : 0.05;
+  tone(mtof(a), 0.28, "sine", v); tone(mtof(a + 12), 0.12, "triangle", v * 0.3);
+  if (song.eighths) tone(mtof(arp[(inBar + 2) % arp.length]), 0.18, "sine", v * 0.7, null, beat / 2);
+  if (inBar === 0) for (const n of arp.slice(0, 3)) tone(mtof(n - 12), beat * 3.6, "sine", 0.025);
+}
+
+// ---------------- camera + pose ----------------
+let landmarker = null, lastVideoTime = -1, stream = null;
+function mapPoint(lm) {
+  if (testMode) return { x: (1 - lm.x) * W, y: lm.y * H };
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function startCamera(mode) {
+  initAudio();
+  $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    video.srcObject = stream; await video.play();
+  } catch (e) { return backToStart("没能打开摄像头。在浏览器里允许摄像头之后，再点一次。"); }
+  if (!landmarker) {
+    $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) { console.error(e); stopCamera(); return backToStart("身体识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true;
+  startGame(mode, true);
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToStart(msg) { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; }
+
+// body state in screen px. hands are binned by SIDE OF THE SCREEN (mirror), not anatomy.
+const body = { nose: null, ls: null, rs: null, w: [null, null], el: [null, null], wT: [0, 0], sw: 0, seen: -1e9 };
+const hist = [[], []];
+const strikes = []; // { side, high, t }
+const lastStrike = [-1e9, -1e9];
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+function smooth(prev, p, k) { return prev ? { x: prev.x + (p.x - prev.x) * k, y: prev.y + (p.y - prev.y) * k } : { x: p.x, y: p.y }; }
+function ingest(lm, now) {
+  if (!lm) return;
+  const pt = (i, th = 0.4) => (vis(lm[i]) > th ? mapPoint(lm[i]) : null);
+  const nose = pt(0, 0.35), ls = pt(11, 0.45), rs = pt(12, 0.45);
+  if (!nose) return;
+  body.nose = smooth(body.nose && now - body.seen < 400 ? body.nose : null, nose, 0.6);
+  if (ls && rs) { body.ls = smooth(body.ls, ls, 0.6); body.rs = smooth(body.rs, rs, 0.6);
+    const w = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * 0.1 : w; }
+  else if (!body.sw) body.sw = clamp(W * 0.22, 70, 240);
+  const cx = body.ls && body.rs ? (body.ls.x + body.rs.x) / 2 : body.nose.x;
+  // wrists 15/16 (fall back to index knuckles 19/20 when the wrist blurs), elbows 13/14
+  const raw = [pt(15, 0.3) || pt(19, 0.3), pt(16, 0.3) || pt(20, 0.3)].filter(Boolean), els = [pt(13, 0.3), pt(14, 0.3)].filter(Boolean);
+  const bySide = [null, null], elSide = [null, null];
+  for (const w of raw) { const s = w.x < cx ? 0 : 1; if (!bySide[s] || Math.abs(w.x - cx) > Math.abs(bySide[s].x - cx)) bySide[s] = w; }
+  for (const e of els) { const s = e.x < cx ? 0 : 1; elSide[s] = e; }
+  for (let s = 0; s < 2; s++) {
+    body.w[s] = bySide[s] ? smooth(body.w[s] && now - body.wT[s] < 300 ? body.w[s] : null, bySide[s], 0.8) : (now - body.wT[s] < 250 ? body.w[s] : null);
+    if (bySide[s]) { body.wT[s] = now; hist[s].push({ x: body.w[s].x, y: body.w[s].y, t: now }); }
+    while (hist[s].length && now - hist[s][0].t > 260) hist[s].shift();
+    body.el[s] = elSide[s];
+    detectStrike(s, now);
+  }
+  body.seen = now;
+}
+// a strike = that wrist travelled down ~0.3 shoulder widths within ~a quarter second
+// after a strike the hand has to come back up a little (or pause) before it can strike again,
+// so one long swing never counts twice
+const armed = [true, true], lowY = [0, 0];
+function detectStrike(s, now) {
+  const h = hist[s]; if (h.length < 2) return;
+  const sw = rig ? rig.sw : body.sw, cur = h[h.length - 1];
+  if (!armed[s]) {
+    lowY[s] = Math.max(lowY[s], cur.y);
+    if (cur.y < lowY[s] - sw * 0.1 || now - lastStrike[s] > 600) { armed[s] = true; h.length = 0; h.push(cur); }
+    return;
+  }
+  if (now - lastStrike[s] < 120) return;
+  let top = h[0]; for (const p of h) if (p.y < top.y) top = p;
+  if (cur.y - top.y > sw * 0.3) {
+    armed[s] = false; lowY[s] = cur.y;
+    const shY = rig ? rig.shY : (body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : cur.y);
+    const high = (top.y + cur.y) / 2 < shY + sw * 0.1;
+    lastStrike[s] = now; h.length = 0; h.push(cur);
+    fireStrike(s, high, now);
+  }
+}
+function track(now) {
+  if (testMode) { if (window.__fake) ingest(window.__fake, now); return; }
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res; try { res = landmarker.detectForVideo(video, now); } catch { return; }
+  ingest(res.landmarks && res.landmarks[0], now);
+}
+const seen = (now) => body.nose && now - body.seen < 600;
+
+// ---------------- the kit (floats around her body) ----------------
+const PADS = {
+  hl: { side: 0, high: true,  name: "踩镲", c: "#9fd4ff", flash: 0 },
+  sn: { side: 0, high: false, name: "军鼓", c: "#ff8fa8", flash: 0 },
+  tm: { side: 1, high: false, name: "嗵鼓", c: "#8fe8c0", flash: 0 },
+  cr: { side: 1, high: true,  name: "大镲", c: "#ffd46b", flash: 0 },
+};
+const padOf = (side, high) => (side ? (high ? "cr" : "tm") : (high ? "hl" : "sn"));
+let rig = null; // { cx, shY, sw }
+function rigFromBody() {
+  if (!body.nose) return null;
+  const cx = body.ls && body.rs ? (body.ls.x + body.rs.x) / 2 : body.nose.x;
+  const sw = body.sw || 150;
+  const shY = body.ls && body.rs ? (body.ls.y + body.rs.y) / 2 : body.nose.y + sw * 0.55;
+  return { cx, shY, sw };
+}
+function followRig(dt) {
+  const r = rigFromBody(); if (!r) return;
+  if (!rig) { rig = r; return; }
+  const k = clamp(dt * 1.5, 0, 1);
+  rig.cx = lerp(rig.cx, r.cx, k); rig.shY = lerp(rig.shY, r.shY, k); rig.sw = lerp(rig.sw, r.sw, k * 0.5);
+}
+function padPos(id) {
+  const p = PADS[id], r0 = rig || { cx: W / 2, shY: H * 0.4, sw: Math.min(W * 0.22, 170) };
+  const dir = p.side ? 1 : -1;
+  const r = r0.sw * (p.high ? 0.5 : 0.56);
+  let x = r0.cx + dir * r0.sw * (p.high ? 1.5 : 0.95), y = p.high ? r0.shY - r0.sw * 0.5 : r0.shY + r0.sw * 1.0;
+  x = clamp(x, r + 6, W - r - 6); y = clamp(y, r + 70, H - r - 70);
+  return { x, y, r };
+}
+
+// ---------------- charts ----------------
+// patterns: [beat offset inside the bar, pad]
+const P_EASY = [
+  [[0, "sn"], [2, "tm"]], [[0, "tm"], [2, "sn"]], [[0, "sn"], [1, "tm"], [2, "sn"]],
+  [[0, "hl"], [2, "tm"]], [[0, "sn"], [2, "cr"]], [[0, "tm"], [1, "sn"], [2, "tm"]],
+];
+const P_NORMAL = [
+  [[0, "sn"], [1, "tm"], [2, "sn"], [3, "tm"]], [[0, "hl"], [1, "tm"], [2, "hl"], [3, "tm"]],
+  [[0, "sn"], [0, "tm"], [2, "sn"], [2, "tm"]], [[0, "sn"], [1, "sn"], [2, "tm"], [3, "tm"]],
+  [[0, "tm"], [1, "sn"], [2, "cr"], [3, "sn"]], [[0, "sn"], [1, "cr"], [2, "sn"], [3, "tm"]],
+];
+const P_HARD = [
+  [[0, "sn"], [0.5, "tm"], [1, "sn"], [2, "tm"], [2.5, "sn"], [3, "tm"]],
+  [[0, "hl"], [1, "tm"], [1.5, "sn"], [2, "cr"], [3, "sn"], [3.5, "tm"]],
+  [[0, "sn"], [0.5, "tm"], [1, "sn"], [1.5, "tm"], [2, "hl"], [2, "cr"]],
+];
+const FILL = {
+  easy: [[0, "sn"], [1, "tm"], [2, "sn"], [3, "cr"]],
+  normal: [[0, "sn"], [0.5, "tm"], [1, "sn"], [1.5, "tm"], [2, "sn"], [3, "hl"], [3, "cr"]],
+  hard: [[0, "sn"], [0.5, "tm"], [1, "sn"], [1.5, "tm"], [2, "sn"], [2.5, "tm"], [3, "hl"], [3, "cr"]],
+};
+const MIN_SAME_HAND = 0.42; // seconds between two notes for the same hand
+let soloBars = [0, 0];
+function buildChart(lvKey, song) {
+  const beat = 60 / song.bpm, bars = Math.floor(song.len / (beat * 4));
+  const soloStart = Math.floor(bars / 2 / 4) * 4, soloEnd = soloStart + 4;
+  soloBars = [soloStart * 4 * beat, soloEnd * 4 * beat];
+  const notes = [];
+  for (let b = 2; b < bars - 1; b++) {
+    if (b >= soloStart && b < soloEnd) continue;
+    const phraseBar = (b - 2) % 4, progress = b / bars;
+    let pat;
+    if (phraseBar === 3) pat = FILL[lvKey];
+    else {
+      let pool = P_EASY;
+      if (lvKey === "normal" && progress > 0.18) pool = progress > 0.5 ? P_NORMAL : P_EASY.concat(P_NORMAL);
+      if (lvKey === "hard") pool = progress < 0.15 ? P_EASY.concat(P_NORMAL) : progress < 0.4 ? P_NORMAL : P_NORMAL.concat(P_HARD, P_HARD);
+      pat = pick(pool);
+    }
+    pat = pat.slice();
+    // crash on the one at every phrase start, on whichever hand is free
+    if (phraseBar === 0 && b > 2) { const first = pat.find((n) => n[0] === 0); const side = first ? PADS[first[1]].side : 1; pat.push([0, side ? "hl" : "cr"]); }
+    for (const [off, pad] of pat) notes.push({ t: (b * 4 + off) * beat, pad, done: false, result: null, after: 0 });
+  }
+  // last bar: both cymbals on the one
+  notes.push({ t: (bars - 1) * 4 * beat, pad: "hl", done: false, result: null, after: 0 }, { t: (bars - 1) * 4 * beat, pad: "cr", done: false, result: null, after: 0 });
+  notes.sort((a, b) => a.t - b.t);
+  const last = [-9, -9];
+  return notes.filter((n) => { const s = PADS[n.pad].side; if (n.t - last[s] < MIN_SAME_HAND - 1e-6) return false; last[s] = n.t; return true; });
+}
+
+// ---------------- game state ----------------
+let phase = "idle", mode = "song", preview = false, paused = false;
+let lvKey = "normal", SONG = SONGS.normal;
+let songT = 0, GAME_LEN = 120, calibT = 0, countT = 0, lastBeep = 9;
+let nextBeat = 0, beatN = 0, beatFlash = 0, inSolo = false, soloSaid = false;
+let chart = [], stats, combo = 0, fx = [], pops = [], rings = [], lastTalk = 0;
+const LEAD = { easy: 1.7, normal: 1.5, hard: 1.3 };
+const WIN = 0.3, PERFECT = 0.12;
+function resetStats() { stats = { hit: 0, total: 0, perfect: 0, maxCombo: 0, solo: 0, strikes: 0 }; }
+resetStats();
+
+function startGame(m, withCam) {
+  mode = m; preview = !withCam; SONG = SONGS[mode === "free" ? "normal" : lvKey];
+  GAME_LEN = mode === "free" ? 120 : SONG.len;
+  resetStats(); combo = 0; fx = []; pops = []; rings = []; songT = 0; inSolo = false; soloSaid = false; rig = null;
+  chart = mode === "song" ? buildChart(lvKey, SONG) : [];
+  if (mode === "free") soloBars = [0, 0];
+  strikes.length = 0;
+  ["startScreen", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true));
+  $("hud").hidden = false; $("chip").hidden = false; $("big").hidden = true; $("comboHud").textContent = "0";
+  $("comboPill").innerHTML = mode === "free" ? '敲了 <b id="comboHud">0</b>' : '连击 <b id="comboHud">0</b>';
+  paused = false;
+  if (preview) { setupPreviewBody(); rig = rigFromBody(); phase = "count"; countT = 3.4; lastBeep = 9; }
+  else { phase = "wait"; calibT = 0; }
+}
+function setupPreviewBody() {
+  const sw = Math.min(W * 0.22, 170);
+  body.sw = sw; body.nose = { x: W / 2, y: H * 0.3 }; body.ls = { x: W / 2 - sw / 2, y: H * 0.3 + sw * 0.6 }; body.rs = { x: W / 2 + sw / 2, y: H * 0.3 + sw * 0.6 };
+  body.w = [null, null]; body.el = [null, null]; body.seen = 1e12;
+}
+
+// ---------------- hitting ----------------
+function fireStrike(side, high, now) {
+  if (phase !== "play" && phase !== "count") return;
+  const id = padOf(side, high), p = PADS[id];
+  if (testMode) (window.__padLog ||= []).push(id);
+  PAD_SOUND[id](); p.flash = 1;
+  if (phase !== "play") return;
+  stats.strikes++;
+  const pos = padPos(id);
+  rings.push({ x: pos.x, y: pos.y, r: pos.r, t: 0, c: p.c });
+  if (mode === "free") { burst(pos.x, pos.y, p.c, 10); $("comboHud").textContent = stats.strikes; return; }
+  if (inSolo) { stats.solo++; burst(pos.x, pos.y, pick(["#ffd46b", "#ff8fa8", "#9fd4ff", "#8fe8c0"]), 16); return; }
+  strikes.push({ side, high, t: now });
+}
+function judge(now) {
+  for (const n of chart) {
+    if (n.done) continue;
+    if (n.t - songT > WIN) break;
+    const p = PADS[n.pad];
+    let hit = false, off = 0, right = false;
+    for (let i = 0; i < strikes.length; i++) {
+      const ev = strikes[i]; if (ev.side !== p.side) continue;
+      const st = songT - (now - ev.t) / 1000;
+      if (Math.abs(st - n.t) <= WIN) { hit = true; off = st - n.t; right = ev.high === p.high; strikes.splice(i, 1); break; }
+    }
+    if (hit) resolve(n, "hit", off, right);
+    else if (songT - n.t > WIN) resolve(n, "miss", 0, false);
+  }
+  while (strikes.length && now - strikes[0].t > 800) strikes.shift();
+}
+function resolve(n, r, off, rightPad) {
+  n.done = true; n.result = r; n.after = 0; stats.total++;
+  const pos = padPos(n.pad);
+  if (r === "hit") {
+    stats.hit++; combo++; stats.maxCombo = Math.max(stats.maxCombo, combo);
+    const perfect = rightPad && Math.abs(off) <= PERFECT;
+    if (perfect) { stats.perfect++; sfx.perfect(); }
+    pops.push({ x: pos.x, y: pos.y - pos.r - 10, text: perfect ? "完美" : rightPad ? "好" : "好（敲错鼓了）", t: 0, c: perfect ? "#ffe39a" : "#d8ccff", big: perfect, small: !rightPad });
+    burst(pos.x, pos.y, PADS[n.pad].c, perfect ? 26 : 14);
+    if (combo % 16 === 0) { pops.push({ x: W / 2, y: H * 0.2, text: `${combo} 连击！`, t: 0, c: "#ff8fa8", big: true }); talk(pick(["稳！", "这手感可以", "鼓手就是你", "节奏感满分"])); }
+  } else { combo = 0; }
+  $("comboHud").textContent = combo;
+}
+function talk(t) { const now = performance.now(); if (now - lastTalk < 6000) return; lastTalk = now; say(t); }
+function burst(x, y, c, n = 20) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, s = 80 + Math.random() * 240; fx.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, t: 0, life: .45 + Math.random() * .45, c }); } }
+
+// ---------------- update ----------------
+function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
+function bigText(t) { const b = $("big"); if (!t) { b.hidden = true; return; } b.hidden = false; if (b.textContent !== t) b.textContent = t; }
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function update(dt, now) {
+  for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 480 * dt; } fx = fx.filter((f) => f.t < f.life);
+  for (const p of pops) p.t += dt; pops = pops.filter((p) => p.t < 1.1);
+  for (const r of rings) r.t += dt; rings = rings.filter((r) => r.t < 0.4);
+  for (const k in PADS) PADS[k].flash = Math.max(0, PADS[k].flash - dt * 4);
+  if (beatFlash > 0) beatFlash -= dt;
+  if (paused || phase === "idle" || phase === "end") return;
+  if (!preview) followRig(dt);
+
+  if (phase === "wait") {
+    const ok = seen(now) && body.ls && body.rs;
+    if (ok) { calibT += dt; chip("看到你啦，站好别动…"); } else { calibT = Math.max(0, calibT - dt * 2); chip("往后站，让我看到你的头、肩膀和肚子"); }
+    if (calibT > 1.2) { phase = "count"; countT = 3.4; lastBeep = 9; say(mode === "free" ? "自由敲，随便玩" : "准备，" + SONG.name); }
+    return;
+  }
+  if (phase === "count") {
+    countT -= dt; const n = Math.ceil(countT - 0.4);
+    if (n >= 1) { bigText(String(n)); if (n < lastBeep) { sfx.beep(); lastBeep = n; } }
+    else { bigText("敲！"); if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; } }
+    chip("先试试，四个鼓都敲一下");
+    if (countT <= 0) { bigText(""); phase = "play"; songT = 0; nextBeat = 0; beatN = 0; }
+    return;
+  }
+  if (!preview && !seen(now)) { chip("我看不到你了，回到画面里"); bigText("⏸"); return; }
+  bigText("");
+
+  songT += dt;
+  $("timeHud").textContent = fmt(Math.max(0, GAME_LEN - songT));
+  const soloNow = songT >= soloBars[0] && songT < soloBars[1];
+  if (soloNow && !inSolo) { inSolo = true; if (!soloSaid) { soloSaid = true; say("Solo 时间，随便敲"); } }
+  if (!soloNow && inSolo) { inSolo = false; say("回来了"); }
+  const beat = 60 / SONG.bpm;
+  while (songT >= nextBeat) { playBeat(SONG, beatN, inSolo); beatFlash = 0.12; beatN++; nextBeat += beat; }
+  if (mode === "song") {
+    judge(now);
+    for (const n of chart) if (n.done) n.after += dt;
+    const lead = LEAD[lvKey];
+    if (inSolo) chip(`🎸 Solo！随便敲，还有 ${Math.ceil(soloBars[1] - songT)} 秒`);
+    else if (soloBars[0] - songT > 0 && soloBars[0] - songT < 3) chip("马上 Solo，准备好！");
+    else { const nx = chart.find((n) => !n.done); chip(nx ? (nx.t - songT < lead + 0.5 ? "光圈缩到鼓上，往下敲" : "跟着伴奏晃一晃") : "最后一下，两个镲一起！"); }
+  } else {
+    chip(stats.strikes < 3 ? "随便敲，跟着节拍" : `已经敲了 ${stats.strikes} 下`);
+    if (stats.strikes && stats.strikes % 50 === 0 && !stats.talked50?.[stats.strikes]) { (stats.talked50 ||= {})[stats.strikes] = 1; talk(pick(["好听", "这段我想录下来", "再来再来", "手不酸吧？"])); }
+  }
+  if (songT >= GAME_LEN) endGame();
+}
+
+function endGame() {
+  phase = "end"; $("hud").hidden = true; $("chip").hidden = true; bigText("");
+  stopCamera(); sfx.cheer();
+  const rate = stats.total ? Math.round((stats.hit / stats.total) * 100) : 0;
+  $("sHit").textContent = mode === "free" ? "—" : `${stats.hit}/${stats.total}`;
+  $("sPerfect").textContent = mode === "free" ? "—" : stats.perfect; $("sCombo").textContent = mode === "free" ? "—" : stats.maxCombo;
+  $("sRate").textContent = mode === "free" ? "—" : rate + "%"; $("sSolo").textContent = mode === "free" ? "—" : stats.solo; $("sAll").textContent = stats.strikes;
+  $("endTitle").textContent = preview ? "预览结束" : mode === "free" ? "自由敲，谢幕！" : `《${SONG.name}》谢幕！`;
+  $("trained").textContent = stats.strikes
+    ? `这一首练到了：手臂和肩膀。一共往下敲了 ${stats.strikes} 下，举高敲镲的时候肩膀也在用力。连续动了 ${fmt(Math.min(songT, GAME_LEN))}。`
+    : "";
+  const line = preview ? "这是点屏幕的预览。真正玩的时候，用手在空中敲就好。"
+    : mode === "free" ? pick(["克里：（鼓掌）这段即兴，我单曲循环。", "克里：你敲的我都爱听，再来一段？"])
+    : rate >= 85 ? "克里：（站起来鼓掌）这不是空气鼓，这是演唱会。"
+    : rate >= 60 ? "克里：节奏感在线，下一首你来带我。"
+    : "克里：有几下敲到外太空去了，不过你敲得开心就对了。（递水）";
+  $("endLine").textContent = line;
+  $("endScreen").hidden = false;
+}
+
+// preview / touch: tap a pad to hit it
+cv.addEventListener("pointerdown", (e) => {
+  if (!preview || (phase !== "play" && phase !== "count")) return;
+  let best = null, bd = 1e9;
+  for (const id in PADS) { const p = padPos(id), d = Math.hypot(e.clientX - p.x, e.clientY - p.y); if (d < bd) { bd = d; best = id; } }
+  if (best) fireStrike(PADS[best].side, PADS[best].high, performance.now());
+});
+
+// ---------------- drawing ----------------
+function drawVideo() {
+  if (preview || testMode || !stream || video.readyState < 2) {
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#2d2556"); g.addColorStop(1, "#120f24"); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    return;
+  }
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+  ctx.fillStyle = "rgba(22,16,44,.34)"; ctx.fillRect(0, 0, W, H);
+}
+function drawStage() {
+  // two soft spotlights that breathe on the beat
+  const k = beatFlash > 0 ? 1 : 0;
+  for (const sx of [0.18, 0.82]) {
+    const g = ctx.createRadialGradient(W * sx, 0, 10, W * sx, 0, H * 0.9);
+    g.addColorStop(0, `rgba(190,160,255,${0.16 + k * 0.08})`); g.addColorStop(1, "rgba(190,160,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  if (inSolo) { ctx.fillStyle = `rgba(255,212,107,${0.06 + k * 0.08})`; ctx.fillRect(0, 0, W, H); }
+}
+function drawPad(id) {
+  const p = PADS[id], { x, y, r } = padPos(id), f = p.flash, wob = f * Math.sin(f * 30) * r * 0.06;
+  ctx.save(); ctx.translate(x, y + wob);
+  if (p.high) {
+    // cymbal: tilted gold disc on a stand
+    ctx.strokeStyle = "rgba(220,220,235,.5)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, r * 1.25); ctx.stroke();
+    ctx.rotate((p.side ? 1 : -1) * (0.12 + f * 0.1));
+    const g = ctx.createRadialGradient(-r * 0.25, -r * 0.1, 2, 0, 0, r);
+    g.addColorStop(0, f > 0.2 ? "#fff6d2" : "#ffe9a8"); g.addColorStop(0.6, "#e0b04c"); g.addColorStop(1, "#a7772a");
+    ctx.fillStyle = g; ctx.globalAlpha = 0.88 + f * 0.12;
+    ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.32, 0, 0, 6.28); ctx.fill();
+    ctx.strokeStyle = "rgba(255,240,200,.55)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.62, r * 0.2, 0, 0, 6.28); ctx.stroke();
+    ctx.fillStyle = "#c8922f"; ctx.beginPath(); ctx.ellipse(0, -r * 0.05, r * 0.16, r * 0.08, 0, 0, 6.28); ctx.fill();
+  } else {
+    // drum: shell + head
+    const sh = r * 0.55;
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = p.c; ctx.fillRect(-r, 0, r * 2, sh);
+    ctx.fillStyle = "rgba(0,0,0,.18)"; for (let i = -3; i <= 3; i++) ctx.fillRect(i * r * 0.28 - 2, 2, 4, sh - 4);
+    ctx.beginPath(); ctx.ellipse(0, sh, r, r * 0.34, 0, 0, 3.14); ctx.fillStyle = p.c; ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.34, 0, 0, 6.28);
+    ctx.fillStyle = f > 0.2 ? "#ffffff" : "#f4efe6"; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = "#d9d4e8"; ctx.stroke();
+  }
+  ctx.restore();
+  // glow on hit
+  if (f > 0) { ctx.save(); ctx.globalAlpha = f * 0.6; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(x, y, r * (1 + (1 - f) * 0.5), 0, 6.28); ctx.fill(); ctx.restore(); }
+  ctx.font = `bold 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = p.c;
+  ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 4; const ty = y + (p.high ? r * 0.42 : r * 0.95);
+  ctx.strokeText(p.name, x, ty); ctx.fillText(p.name, x, ty);
+}
+function drawNotes() {
+  const lead = LEAD[lvKey];
+  for (const n of chart) {
+    const dtn = n.t - songT;
+    if (dtn > lead) break;
+    if (n.done && (n.result === "hit" || n.after > 0.25)) continue;
+    const { x, y, r } = padPos(n.pad), c = PADS[n.pad].c, k = clamp(dtn / lead, 0, 1);
+    const rad = r * (1 + 2.0 * k), a = n.done ? 0.4 * (1 - n.after / 0.25) : clamp(1.2 - k, 0.25, 1);
+    ctx.save(); ctx.globalAlpha = a; ctx.strokeStyle = n.done ? "#888" : c; ctx.lineWidth = 7 - k * 3;
+    ctx.shadowColor = c; ctx.shadowBlur = dtn < 0.2 ? 20 : 6;
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, 6.28); ctx.stroke(); ctx.restore();
+  }
+}
+function drawHands() {
+  const sw = rig ? rig.sw : body.sw || 120;
+  for (let s = 0; s < 2; s++) { const w = body.w[s]; if (!w) continue;
+    const el = body.el[s];
+    // a drumstick pointing the way the forearm points
+    let dx = 0, dy = -1; if (el) { const L = Math.hypot(w.x - el.x, w.y - el.y) || 1; dx = (w.x - el.x) / L; dy = (w.y - el.y) / L; }
+    ctx.strokeStyle = "#f2d6a2"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(w.x, w.y); ctx.lineTo(w.x + dx * sw * 0.6, w.y + dy * sw * 0.6); ctx.stroke();
+    ctx.fillStyle = "#fff4dc"; ctx.beginPath(); ctx.arc(w.x + dx * sw * 0.6, w.y + dy * sw * 0.6, 6, 0, 6.28); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(w.x, w.y, sw * 0.13, 0, 6.28); ctx.fill(); ctx.stroke(); }
+}
+let T = 0;
+function draw(dt) {
+  T += dt;
+  drawVideo();
+  if (phase === "play" || phase === "count" || phase === "wait") {
+    drawStage();
+    if (phase !== "wait" || rig) { for (const id of ["hl", "cr", "sn", "tm"]) drawPad(id); }
+    if (phase === "play") drawNotes();
+    drawHands();
+  }
+  for (const r of rings) { ctx.globalAlpha = 1 - r.t / 0.4; ctx.strokeStyle = r.c; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(r.x, r.y, r.r * (1 + r.t * 2), 0, 6.28); ctx.stroke(); }
+  for (const f of fx) { ctx.globalAlpha = 1 - f.t / f.life; ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, 4, 0, 6.28); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const p of pops) { ctx.globalAlpha = clamp(1.1 - p.t, 0, 1); ctx.fillStyle = p.c; ctx.font = `bold ${p.big ? 36 : p.small ? 18 : 26}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 5; ctx.strokeText(p.text, p.x, p.y - p.t * 46); ctx.fillText(p.text, p.x, p.y - p.t * 46); }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- loop + controls ----------------
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) track(now);
+  update(dt, now); draw(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.__game = {
+  get phase() { return phase; }, get songT() { return songT; }, get chart() { return chart; }, get stats() { return stats; }, get rig() { return rig; },
+  hit(id) { fireStrike(PADS[id].side, PADS[id].high, performance.now()); },
+  padPos, buildChart: (k) => buildChart(k, SONGS[k]),
+  skip(s) { songT += s; nextBeat = songT; },
+};
+
+function pause(on) { if (phase === "idle" || phase === "end") return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+document.querySelectorAll(".lv").forEach((b) => (b.onclick = () => { lvKey = b.dataset.lv; document.querySelectorAll(".lv").forEach((x) => x.classList.toggle("on", x === b)); }));
+const go = (m) => { if (testMode) { initAudio(); $("startScreen").hidden = true; startGame(m, true); } else startCamera(m); };
+$("startBtn").onclick = () => go("song");
+$("freeBtn").onclick = () => go("free");
+$("previewBtn").onclick = () => { initAudio(); startGame("song", false); };
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => { pause(false); last = performance.now(); };
+$("quitBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; endGame(); };
+$("againBtn").onclick = () => { $("endScreen").hidden = true; preview ? startGame(mode, false) : go(mode); };
+$("homeBtn").onclick = () => { $("endScreen").hidden = true; $("startScreen").hidden = false; phase = "idle"; };
+$("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; if (muted) try { speechSynthesis.cancel(); } catch {} };
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+</script>
+</body>
+</html>
