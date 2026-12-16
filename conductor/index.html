@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>你来指挥</title>
+<link rel="stylesheet" href="../lib/ui.css">
+<style>:root { --bg:#4a1024; --accent:#f2c14e; --panel:rgba(52,9,26,.92); } video { display:none; } #songSeg button { line-height:1.25; } #songSeg small { display:block; font-size:12.5px; font-weight:400; opacity:.75; }</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>你来指挥</h1>
+    <p>两只手跟着光带走，跟得越稳，乐队越响。<br>手一停，他们就打瞌睡。</p>
+    <div class="seg" id="songSeg"><button data-s="snow">雪落下来<small>慢，舒展</small></button><button data-s="fair">小狗赶集<small>轻快</small></button><button data-s="opera">午夜剧院<small>带劲</small></button></div>
+    <div class="tempo"><span>快慢</span><input type="range" id="sp" min="70" max="130" step="5" aria-label="快慢百分比"><b><span id="spOut"></span>%</b></div>
+    <div class="row"><button class="btn" id="startBtn">开摄像头，上台</button></div>
+    <div class="row"><button class="btn ghost" id="touchBtn">用手指玩</button></div>
+    <p class="dim" id="msg">坐着站着都行，拍到头和肩膀，手有地方挥就好。画面只留在你手机里。</p>
+  </div>
+</div>
+<div class="screen mid" id="loadScreen" hidden><div class="panel"><h2 id="loadText">开灯中</h2><p class="dim">第一次要多等几秒</p><div class="row"><button class="btn ghost" id="loadCancel">算了</button></div></div></div>
+<div class="screen mid" id="endScreen" hidden>
+  <div class="panel">
+    <h2 id="endTitle"></h2><div class="score" id="endScore"></div><p class="dim" id="endBest"></p>
+    <div class="stats"><span><b id="sOn"></b>乐队醒着</span><span><b id="sStar"></b>接住的光</span><span><b id="sMove"></b><span id="sMoveL"></span></span></div>
+    <p class="say" id="endSay"></p>
+    <div class="row"><button class="btn" id="againBtn">再来一首</button></div><div class="row"><button class="btn ghost" id="homeBtn">换曲子</button></div>
+  </div>
+</div>
+<script src="../lib/beat.js"></script><script src="../lib/pup.js"></script><script src="../lib/kit.js"></script>
+<script>
+{
+const { $, pick, clamp, lerp } = Kit, I = Beat.I, COL = ["#79e6d3", "#ff9fb2"], test = location.hash === "#test";
+// 和弦：[低音, 三和弦]
+const RIB = [[121,230,211],[255,159,178]].map((c) => Array.from({ length: 21 }, (_, i) => { const k = .12 + i / 20 * .72, b = [104,26,48]; return `rgb(${c.map((v, j) => Math.round(b[j] + (v - b[j]) * k)).join(",")})`; }));
+const ch = { C:[36,[60,64,67]], Am:[33,[57,60,64]], F:[41,[57,60,65]], G:[43,[59,62,67]], Em:[40,[59,64,67]], Dm:[38,[57,62,65]], D:[38,[57,62,66]], Gm:[43,[58,62,67]], A:[45,[57,61,64]], Bb:[46,[58,62,65]], C7:[36,[58,60,64]] };
+const SONGS = {
+  snow: { n: "雪落下来", bpm: 84, m: 3, form: "ABCA", intro: 2,
+    A: { c: "C Am F G C Em F C", t: [[76,2],[79,1],[84,2],[83,1],[81,1.5],[79,.5],[77,1],[79,3],[76,2],[79,1],[83,2],[79,1],[81,1],[77,1],[74,1],[72,3]] },
+    B: { c: "Am Em F G F C Dm G", t: [[84,1],[86,1],[88,1],[88,1.5],[86,.5],[83,1],[81,2],[84,1],[86,3],[84,1],[83,1],[81,1],[79,2],[76,1],[77,1],[74,1],[77,1],[79,3]] },
+    C: { c: "F G Em Am F G C G", t: [[81,1],[84,1],[89,1],[88,2],[86,1],[83,1],[86,1],[91,1],[88,3],[89,2],[88,1],[86,2],[83,1],[84,3],[79,3]] } },
+  fair: { n: "小狗赶集", bpm: 116, m: 4, form: "AABA", intro: 2,
+    A: { c: "G G C D G Em C G", t: [[74,1],[71,.5],[74,.5],[79,1],[74,1],[71,.5],[72,.5],[74,1],[67,2],[76,1],[72,.5],[76,.5],[79,1],[76,1],[74,3],[0,1],[74,1],[71,.5],[74,.5],[79,1],[83,1],[81,.5],[79,.5],[76,1],[79,2],[76,1],[74,.5],[72,.5],[71,1],[69,1],[67,3],[0,1]] },
+    B: { c: "G D C G Em C D D", t: [[79,1.5],[81,.5],[83,2],[81,1.5],[79,.5],[78,2],[76,1.5],[78,.5],[79,1],[76,1],[74,4],[79,1.5],[81,.5],[83,1],[86,1],[84,1],[83,1],[81,1],[79,1],[78,1],[76,1],[74,1],[76,1],[78,3],[0,1]] } },
+  opera: { n: "午夜剧院", bpm: 138, m: 3, form: "AABBA", intro: 2, organ: true,
+    A: { c: "Dm Dm Gm A Dm Bb A Dm", t: [[74,2],[77,1],[81,2],[77,1],[79,1],[82,1],[79,1],[76,3],[74,2],[77,1],[82,2],[81,1],[79,1],[76,1],[73,1],[74,3]] },
+    B: { c: "F F Bb F Bb Gm A A", t: [[77,2],[81,1],[84,2],[81,1],[82,1],[84,1],[86,1],[84,3],[86,2],[84,1],[82,2],[81,1],[79,1],[77,1],[76,1],[81,3]] } },
+};
+// 动作：右手的位置，左手镜像。u 是小节里的位置，x 0..1 往外，y -1 高 .9 低
+const MV = {
+  three: [[0,.4,.65],[.34,.88,.05],[.67,.5,-.6]], four: [[0,.4,.65],[.25,.26,0],[.5,.92,.05],[.75,.5,-.6]], ring: [[0,.55,.65],[.25,.95,0],[.5,.55,-.65],[.75,.2,0]], ringR: [[0,.55,.65],[.25,.2,0],[.5,.55,-.65],[.75,.95,0]],
+  open: [[0,.16,.1],[.5,1,-.15]], wing: [[0,.85,.55],[.5,.8,-.75]], wave: [[0,.35,-.4],[.5,.85,.5]], lift2: [[0,.45,.8],[.5,.65,.35]], lift3: [[0,.5,-.2],[.5,.6,-.85]],
+};
+const PLAN = { snow: ["open","three","ring","three|wing","wave","three","ringR","open|wing"], fair: ["wing","four","open","four|wing","x:wave","four","ring","x:wing"], opera: ["wing","open","x:wing","ring2|wing","wave","x:wave","open","x:open"] }; MV.ring2 = [[0,.5,.6],[.5,.9,-.5]];
+let song = Beat.store.get("cond-song", "snow"), phase = "idle", mode = "touch", S, B, M, keys = [[], []], endT = 0, bus = [], drumBus, st, on = [1, 1], combo = 0, score = 0, rose = [], lastSay = "", sayT = 0, holdT = 0, waitT = 0;
+const hands = [{ x: 0, y: 0, ok: false, tr: [] }, { x: 0, y: 0, ok: false, tr: [] }], speed = Kit.tempo("sp", "cond-sp", 100);
+
+function build() {
+  S = SONGS[song]; M = S.m; B = 60 / (S.bpm * speed() / 100); keys = [[], []]; const bars = S.intro + S.form.length * 8, pl = PLAN[song];
+  const add = (h, t, x, y, star = 1) => keys[h].push({ t, x, y, star, r: null });
+  for (let h = 0; h < 2; h++) { add(h, -2, .5, .4, 0); add(h, (S.intro * M - 1.5) * B, .5, .2, 0); }
+  for (let b = S.intro; b < bars; b++) { const q = b - S.intro; let nm = pl[Math.floor(q / 4) % pl.length], alt = nm.split("|"); nm = alt[1] && q % 4 === 3 ? alt[1] : alt[0]; const x = nm.startsWith("x:"), mv = MV[x ? nm.slice(2) : nm], rest = q % 16 === 8 || q % 16 === 9 ? 0 : q % 16 === 10 || q % 16 === 11 ? 1 : -1;
+    for (let h = 0; h < 2; h++) { if (rest === h && song !== "opera") { if (q % 2 === 0) add(h, b * M * B, .62, .5, 0); continue; } const sh = x && h === 0 ? .5 : 0; for (const [u, X, Y] of mv) add(h, (b + (u + sh) % 1) * M * B, X, Y); } }
+  keys.forEach((k) => k.sort((a, b2) => a.t - b2.t)); endT = bars * M * B; // 最后：举高、定住、收
+  for (let h = 0; h < 2; h++) { add(h, endT, .55, -.75); add(h, endT + M * B * 1.6, .62, -.9, 0); add(h, endT + M * B * 2, .25, .75); add(h, endT + M * B * 2 + 3, .25, .75, 0); }
+  sound(bars);
+}
+function sound(bars) {
+  bus = [Beat.bus(1), Beat.bus(1)]; drumBus = Beat.bus(.8); const at = (b, f) => Beat.at(b * B, f), [L, R] = bus, org = S.organ;
+  for (let b = 0; b < S.intro; b++) for (let k = 0; k < M; k++) at(b * M + k, (t) => I.rim(t, k ? .22 : .4, drumBus)); const c0 = ch[S.A.c.split(" ")[0]]; at(0, (t) => I.pad(t, c0[1], S.intro * M * B, .035, drumBus));
+  [...S.form].forEach((f, si) => { const P = S[f], o = (S.intro + si * 8) * M, cs = P.c.split(" "); let p = 0; for (const [n, d] of P.t) { if (n) { const q = o + p; at(q, (t) => { if (org) { I.organ(t, [n], d * B * .95, .075, R); I.bell(t, n, .05, .6, R); } else { I.pluck(t, n, .17, Math.max(.4, d * B), R, .45); I.bell(t, n, .06, .9, R); I.pad(t, [n], d * B, .022, R, 2400); } if (si >= 2) I.ep(t, n - 5, d * B, .035, R); }); } p += d; }
+    cs.forEach((c, i) => { const [bs, tr] = ch[c], q = o + i * M; at(q, (t) => { I.pad(t, tr, M * B, org ? .04 : .06, L, 1500); if (org) I.organ(t, tr.map((x) => x - 12), M * B * .9, .025, L); I.bass(t, bs, B * 1.1, .3, L); }); if (M === 3) for (const k of [1, 2]) at(q + k, (t) => tr.forEach((m) => I.pluck(t, m, .05, .22, L))); else { for (const k of [.5, 1.5, 2.5, 3.5]) at(q + k, (t) => tr.forEach((m) => I.pluck(t, m, .05, .18, L))); at(q + 2, (t) => I.bass(t, bs + 7, B * .9, .26, L)); }
+      for (let k = 0; k < M; k++) at(q + k, (t) => { if (k === 0) I.kick(t, si ? .42 : .25, drumBus); else if (M === 4 && k % 2) I.snare(t, .1, drumBus); else I.hat(t, .045, drumBus); }); if (i === 7) at(q + M, (t) => I.crash(t, .08, drumBus)); }); });
+  const e = bars * M, fin = ch[S.form.endsWith("A") ? S.A.c.split(" ")[0] : "C"], T3 = [fin[1][0] + 12, fin[1][1] + 12, fin[1][2] + 12, fin[1][0] + 24];
+  at(e, (t) => { I.pad(t, fin[1].concat(T3), M * B * 2, .05, L, 2200); if (org) I.organ(t, fin[1].concat(T3), M * B * 2, .045, R); I.bass(t, fin[0], M * B * 2, .3, L); I.crash(t, .14, drumBus); }); for (let k = 0; k < M * 2 * 4; k++) at(e + k / 4, (t) => I.kick(t, .1 + k * .012, drumBus)); T3.forEach((m, i) => at(e + i * .5, (t) => I.bell(t, m, .09, 1.5, R)));
+  at(e + M * 2, (t) => { I.kick(t, .9, drumBus); I.crash(t, .3, drumBus); fin[1].concat(T3).forEach((m) => I.pluck(t, m, .12, 1, drumBus, .6)); });
+}
+function target(h, t) { const k = keys[h]; let i = 1; while (i < k.length - 2 && k[i + 1].t <= t) i++; const a = k[i - 1], b = k[i], c = k[i + 1] || b, d = k[i + 2] || c, u = clamp((t - b.t) / Math.max(.01, c.t - b.t), 0, 1); // 单调一点的样条，拐点正好在拍上
+  const f = (p) => { const m1 = (c[p] - a[p]) / Math.max(.05, c.t - a.t) * (c.t - b.t) * .8, m2 = (d[p] - b[p]) / Math.max(.05, d.t - b.t) * (c.t - b.t) * .8, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * b[p] + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * c[p] + (u3 - u2) * m2; }; return { x: f("x"), y: f("y") }; }
+
+// ---------- 摄像头 ----------
+const video = $("video"); let lm = null, stream = null, lastV = -1, rig = null, seenT = -9, loadId = 0;
+async function camera() {
+  const id = ++loadId; Beat.init(); $("startScreen").hidden = $("endScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "开灯中"; const back = (m) => { stopCam(); $("loadScreen").hidden = true; home(); $("msg").textContent = m; };
+  try { const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); if (id !== loadId) return s.getTracks().forEach((x) => x.stop()); stream = s; video.srcObject = s; await video.play(); } catch { return id === loadId && back("摄像头没打开。在浏览器里允许一下再点，或者用手指玩。"); }
+  if (!lm) { $("loadText").textContent = "乐队入座"; try { const base = new URL("../mp/", location.href).href, v = await import(base + "vision_bundle.mjs"), fs = await v.FilesetResolver.forVisionTasks(base.replace(/\/$/, "")), buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer()); const o = (d) => ({ baseOptions: { modelAssetBuffer: buf, delegate: d }, runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: .4, minPosePresenceConfidence: .4, minTrackingConfidence: .4 }); try { lm = await v.PoseLandmarker.createFromOptions(fs, o("GPU")); } catch { lm = await v.PoseLandmarker.createFromOptions(fs, o("CPU")); } } catch (e) { console.error(e); return id === loadId && back("身体识别没加载成功，刷新再试，或者用手指玩。"); } }
+  if (id !== loadId) return; $("loadScreen").hidden = true; mode = "cam"; begin();
+}
+function stopCam() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function track() {
+  if (!lm || !stream || video.readyState < 2 || video.currentTime === lastV) return; lastV = video.currentTime; let r; try { r = lm.detectForVideo(video, performance.now()); } catch { return; } const p = r.landmarks && r.landmarks[0]; if (p) ingest(p);
+}
+function ingest(p) { const { W, H } = Kit, vw = video.videoWidth || 4, vh = video.videoHeight || 3, s = Math.max(W / vw, H / vh), map = (q) => ({ x: (W - vw * s) / 2 + (1 - q.x) * vw * s, y: (H - vh * s) / 2 + q.y * vh * s }), v = (i) => p[i].visibility ?? 1; if (v(11) < .4 || v(12) < .4) return; seenT = Kit.T;
+  const a = map(p[11]), b = map(p[12]), n = { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, sw: Math.max(50, Math.hypot(a.x - b.x, a.y - b.y)) }; rig = rig ? { cx: lerp(rig.cx, n.cx, .06), cy: lerp(rig.cy, n.cy, .06), sw: lerp(rig.sw, n.sw, .04) } : n;
+  [[15, 19], [16, 20]].forEach(([w, k], h) => { if (v(w) < .25) { hands[h].miss = (hands[h].miss || 0) + 1; if (hands[h].miss > 6) hands[h].ok = false; return; } const q = map(p[w]), z = map(p[k]), x = lerp(q.x, z.x, .6), y = lerp(q.y, z.y, .6), o = hands[h]; o.miss = 0; if (o.ok) { o.x = lerp(o.x, x, .7); o.y = lerp(o.y, y, .7); } else { o.x = x; o.y = y; } o.ok = true; }); }
+function space() { const { W, H } = Kit; if (mode === "cam" && rig) return { cx: clamp(rig.cx, W * .3, W * .7), cy: clamp(rig.cy, H * .28, H * .6), ux: Math.min(rig.sw * 1.65, W * .46), uy: Math.min(rig.sw * 1.15, H * .3) }; return { cx: W / 2, cy: H * .46, ux: Math.min(W * .43, 430), uy: H * .27 }; }
+const scr = (h, p) => { const s = space(); return [s.cx + (h ? 1 : -1) * p.x * s.ux, s.cy + p.y * s.uy]; };
+
+function begin() {
+  Beat.init(); on = [1, 1]; combo = score = 0; rose = []; st = { on: 0, n: 0, star: 0, all: 0, mv: 0, perf: 0 }; lastSay = ""; Kit.clear(); $("startScreen").hidden = $("endScreen").hidden = true; $("hud").hidden = false; Kit.hud(0, SONGS[song].n); hands.forEach((h) => { h.tr = []; if (mode === "touch") h.ok = false; });
+  if (mode === "cam") { phase = "wait"; waitT = 0; rig = null; } else go();
+}
+function go() { Beat.start(.3); build(); phase = "play"; }
+function score1(k, h, d, R) { k.r = d < R * .55 ? "perf" : d < R ? "good" : "miss"; st.all++; const [x, y] = scr(h, k); if (k.r === "miss") { combo = 0; return; } st.star++; combo++; score += (k.r === "perf" ? 150 : 100) + Math.min(100, combo * 2); if (k.r === "perf") st.perf++; Kit.burst(x, y, [COL[h], "#fff3c9"], k.r === "perf" ? 14 : 7, 180, 200, 3.5); if (combo % 24 === 0) { Kit.word(Kit.W / 2, Kit.H * .2, `${combo} 连`, "#f2c14e", 44); } }
+function finish() { phase = "end"; $("hud").hidden = true; stopCam(); const r = Beat.best("cond-" + song, score), o = Math.round(st.on / Math.max(1, st.n) * 100); for (let i = 0; i < 26; i++) rose.push({ x: Math.random() * Kit.W, y: -40 - Math.random() * 500, r: Math.random() * 6, v: 260 + Math.random() * 200, f: Kit.H * (.8 + Math.random() * .16), c: pick(["#e5343f", "#ff9fb2", "#fff0f0"]) });
+  for (let i = 0; i < 40; i++) I.clap(Beat.t + .2 + Math.random() * 2.2, .05 + Math.random() * .08, Beat.sfx);
+  $("endTitle").textContent = o > 85 ? "全场起立" : o > 60 ? "掌声很长" : "谢幕"; $("endScore").textContent = score; $("endBest").textContent = r.isNew && r.old ? `新纪录，上次 ${r.old}` : r.isNew ? "第一个纪录" : `最好 ${r.best}`; $("sOn").textContent = o + "%"; $("sStar").textContent = `${st.star}/${st.all}`; $("sMove").textContent = mode === "cam" ? Math.round(st.mv) + " 米" : st.perf; $("sMoveL").textContent = mode === "cam" ? "手臂走了约" : "正正好";
+  $("endSay").textContent = o > 85 ? "克里：（鞠躬鞠到眼镜掉下来）跟着你，一个音都不想错过。" : o > 60 ? "克里：中间我打了个盹，就一个。真的。" : "克里：（揉眼睛）结束了？我睡得挺香的。再来一首，这次别停手。"; setTimeout(() => { $("endScreen").hidden = false; }, 1500); }
+
+// ---------- 画面 ----------
+const ORCH = [{ o: { pal: "grey" }, h: 0, k: "cello" }, { o: { pal: "mocha", glasses: true }, h: 0, k: "violin" }, { o: { ...Pup.KELI }, h: 1, k: "flute" }, { o: { pal: "milk" }, h: 1, k: "bell" }];
+function inst(g, k, x, y, s, a) { g.save(); g.translate(x, y); g.lineCap = "round"; if (k === "violin" || k === "cello") { const z = k === "cello" ? 1.35 : .9; g.rotate(k === "cello" ? -.12 : -.5); g.fillStyle = "#b5552b"; g.beginPath(); g.ellipse(0, 0, s * .42 * z, s * .5 * z, 0, 0, 7); g.ellipse(0, -s * .6 * z, s * .32 * z, s * .36 * z, 0, 0, 7); g.fill(); g.strokeStyle = "#3a1c12"; g.lineWidth = s * .14; g.beginPath(); g.moveTo(0, -s * .8 * z); g.lineTo(0, -s * 1.7 * z); g.stroke(); g.strokeStyle = "#f6e3c0"; g.lineWidth = s * .07; g.beginPath(); g.moveTo(-s * 1.1 + a * s * .6, -s * .25); g.lineTo(s * 1.1 + a * s * .6, -s * .4); g.stroke(); } else if (k === "flute") { g.strokeStyle = "#f2d58a"; g.lineWidth = s * .2; g.beginPath(); g.moveTo(-s * .1, 0); g.lineTo(s * 1.5, s * .12); g.stroke(); } else { g.fillStyle = "#f2c14e"; for (const q of [-1, 1]) { g.save(); g.translate(q * s * .75, 0); g.rotate(a * .6 * q); g.beginPath(); g.moveTo(-s * .12, -s * .4); g.quadraticCurveTo(-s * .18, s * .1, -s * .36, s * .25); g.lineTo(s * .36, s * .25); g.quadraticCurveTo(s * .18, s * .1, s * .12, -s * .4); g.fill(); g.restore(); } } g.restore(); }
+function draw(dt, T) {
+  const { g, W, H } = Kit; let t = phase === "play" ? Beat.now() : 0; if (phase !== "idle" && phase !== "end" && mode === "cam") track();
+  const cam = mode === "cam" && stream && video.readyState >= 2 && phase !== "idle";
+  if (cam) { const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh); g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(video, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s); g.restore(); g.fillStyle = "rgba(48,8,24,.5)"; g.fillRect(0, 0, W, H); }
+  else { const q = g.createRadialGradient(W / 2, H * .4, 20, W / 2, H * .4, Math.max(W, H) * .75); q.addColorStop(0, "#8c2440"); q.addColorStop(1, "#3a0b1d"); g.fillStyle = q; g.fillRect(0, 0, W, H); }
+  curtain(g, W, H, cam); const bt = phase === "play" ? t / B : T * 1.6, pu = Math.pow(1 - ((bt % 1) + 1) % 1, 3);
+  // 乐队
+  const s = Math.min(W / 11.5, H * .05, 48), by = phase === "idle" && H > W ? H * .37 : H - s * .35; ORCH.forEach((p, i) => { const x = W * (phase === "idle" && W > 820 ? .7 : .5) + (i - 1.5) * Math.min(W / 4.1, phase === "idle" ? 130 : 230), lv = phase === "play" ? on[p.h] : 1, aw = lv > .38, glow = g.createRadialGradient(x, by - s * 2, 4, x, by - s * 2, s * 4); glow.addColorStop(0, `rgba(255,220,140,${.5 * lv})`); glow.addColorStop(1, "rgba(255,220,140,0)"); g.fillStyle = glow; g.fillRect(x - s * 4, by - s * 6, s * 8, s * 7); Pup.front(g, x, by, s, { ...p.o, t: T, squash: aw ? pu * .05 : .06, mood: aw ? (phase === "end" ? "happy" : lv > .9 && i % 2 ? "happy" : "calm") : "sleep", tilt: aw ? Math.sin(bt * 1.57 + i) * .1 : .22, nod: aw ? 0 : 1, pawL: phase === "end" ? Math.abs(Math.sin(T * 12 + i)) : 0, pawR: phase === "end" ? Math.abs(Math.cos(T * 12 + i)) : 0 }); if (phase !== "end") inst(g, p.k, x + (p.k === "flute" ? s * .1 : 0), by - s * (p.k === "flute" ? 1.75 : .95), s, aw ? Math.sin(bt * 3.14) : 0); if (!aw) { g.fillStyle = "#fff"; g.font = `${s * .8}px KuaiLe, sans-serif`; g.textAlign = "center"; g.fillText("呼", x + s * .9 + Math.sin(T * 2) * 4, by - s * 3.2 - (T * 14) % 14); } });
+  if (phase === "wait") { const ok = rig && Kit.T - seenT < .5; waitT = ok ? waitT + dt : Math.max(0, waitT - dt); note(g, W, H, ok ? "看到你了，抬手准备" : "让我看到你的头和肩膀"); if (test || waitT > 1.1) go(); }
+  if (phase === "play") {
+    const sp = space(), R = Math.max(46, (sp.ux + sp.uy) / 2 * .3) * (mode === "touch" ? 1.05 : 1.2), lag = mode === "cam" ? .17 : .05;
+    for (let h = 0; h < 2; h++) {
+      const hd = hands[h], K = keys[h]; // 光带
+      g.lineCap = g.lineJoin = "round"; const span = 2.6 * B * (song === "opera" ? 1.5 : 1), N = 34; const pt = []; for (let i = 0; i <= N; i++) pt.push(scr(h, target(h, t + span * i / N))); for (let i = N; i > 0; i--) { const k = 1 - i / N; g.strokeStyle = RIB[h][Math.round(k * 20)]; g.lineWidth = 6 + k * 16; g.beginPath(); g.moveTo(...pt[i]); g.lineTo(...pt[i - 1]); g.stroke(); }
+      for (const k of K) { if (!k.star || k.r || k.t < t - .3 || k.t > t + span) continue; const [x, y] = scr(h, k), q = 1 - (k.t - t) / span; star(g, x, y, 8 + q * 9, T * 2, "#fff3c9"); }
+      const [tx, ty] = scr(h, target(h, t)); g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.arc(tx, ty, R * .42 + pu * 5, 0, 7); g.stroke(); g.globalAlpha = .25; g.fillStyle = COL[h]; g.fill(); g.globalAlpha = 1;
+      let d = 1e9; if (hd.ok) for (let q = 0; q <= 5; q++) { const [x, y] = scr(h, target(h, t - lag * q / 2.5)); d = Math.min(d, Math.hypot(x - hd.x, y - hd.y)); }
+      const good = d < R; on[h] = clamp(on[h] + (good ? dt * 3.2 : -dt * (t < S.intro * M * B ? 0 : .85)), 0, 1); if (bus[h]) bus[h].gain.setTargetAtTime(.06 + .94 * on[h] * on[h], Beat.t, .08); if (t > S.intro * M * B) { st.n++; st.on += on[h] > .38; }
+      for (const k of K) if (k.star && !k.r) { const due = t - k.t; if (due < 0) break; const [x, y] = scr(h, k), dd = hd.ok ? Math.hypot(x - hd.x, y - hd.y) : 1e9; k.d = Math.min(k.d ?? 1e9, dd, d * .9); if (k.d < R * .5 || due > lag + .1) score1(k, h, k.d, R); }
+      if (hd.ok) { hd.tr.push([hd.x, hd.y]); if (hd.tr.length > 1) { const a = hd.tr[hd.tr.length - 2]; const mv = Math.hypot(hd.x - a[0], hd.y - a[1]); if (mode === "cam" && rig && mv > 1.5) st.mv += mv / rig.sw * .36; } if (hd.tr.length > 12) hd.tr.shift(); hd.tr.forEach((p, i) => { g.globalAlpha = i / 24; g.fillStyle = "#fff"; g.beginPath(); g.arc(p[0], p[1], 3 + i * .7, 0, 7); g.fill(); }); g.globalAlpha = 1; g.save(); g.translate(hd.x, hd.y); g.rotate(h ? -.5 : -2.6); g.strokeStyle = "#fffaf0"; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.lineTo(46, 0); g.stroke(); g.fillStyle = good ? "#f2c14e" : "#caa6ae"; g.beginPath(); g.arc(0, 0, 13, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke(); g.restore(); } else if (mode === "cam") { g.fillStyle = "#fff"; g.font = "20px KuaiLe, sans-serif"; g.textAlign = "center"; g.fillText("手呢", tx, ty + 6); }
+    }
+    if (mode === "cam" && Kit.T - seenT > 2.5) note(g, W, H, "我看不到你了"); else if (t < S.intro * M * B) { const left = Math.ceil((S.intro * M * B - t) / B); note(g, W, H, left <= M ? String(left) : mode === "touch" ? "两根手指放到圈里" : "手放到圈里"); } else if (t > endT - B && t < endT + M * B * 1.7) note(g, W, H, "举高，定住"); else if (t > endT + M * B * 1.7) note(g, W, H, "收！");
+    else if (on[0] < .38 && on[1] < .38) note(g, W, H, "全睡着了，快挥手"); Kit.hud(score, combo > 5 ? combo + " 连" : S.n); if (t > endT + M * B * 2 + .9) finish();
+  }
+  for (const r of rose) { r.y = Math.min(r.f, r.y + r.v * dt); if (r.y < r.f) r.r += dt * 3; g.save(); g.translate(r.x, r.y); g.rotate(r.r); g.strokeStyle = "#3f7d4a"; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 34); g.stroke(); g.fillStyle = r.c; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(Math.cos(i * 1.256) * 6, Math.sin(i * 1.256) * 6, 7, 0, 7); g.fill(); } g.fillStyle = "rgba(80,0,20,.35)"; g.beginPath(); g.arc(0, 0, 4, 0, 7); g.fill(); g.restore(); }
+  Kit.fx(dt);
+}
+function note(g, W, H, s) { g.font = `${s.length < 3 ? 84 : 34}px KuaiLe, "Noto Sans SC", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 10; g.lineJoin = "round"; g.strokeStyle = "rgba(48,8,24,.85)"; const y = H * .2; g.strokeText(s, W / 2, y); g.fillStyle = "#fff3c9"; g.fillText(s, W / 2, y); }
+function star(g, x, y, r, a, c) { g.save(); g.translate(x, y); g.rotate(a * .3); g.fillStyle = c; g.beginPath(); for (let i = 0; i < 8; i++) { const q = i * .7854, z = i % 2 ? r * .42 : r * 1.25; g.lineTo(Math.cos(q) * z, Math.sin(q) * z); } g.fill(); g.restore(); }
+function curtain(g, W, H, cam) { const w = cam ? Math.min(W * .07, 60) : Math.min(W * .16, 190); for (const q of [0, 1]) { g.save(); if (q) { g.translate(W, 0); g.scale(-1, 1); } const n = 4; for (let i = 0; i < n; i++) { const x = w * i / n, gr = g.createLinearGradient(x, 0, x + w / n, 0); gr.addColorStop(0, "#5e0f22"); gr.addColorStop(.5, "#c22a44"); gr.addColorStop(1, "#6d1228"); g.fillStyle = gr; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + w / n + 1, 0); g.quadraticCurveTo(x + w / n * .6, H * .5, x + w / n * .72, H); g.lineTo(x * .72, H); g.quadraticCurveTo(x * .6, H * .5, x, 0); g.fill(); } g.restore(); }
+  const sw = Math.max(5, Math.round(W / 120)), h = Math.min(H * .085, 70); for (let i = 0; i < sw; i++) { const x = W * i / sw, d = W / sw, gr = g.createLinearGradient(0, 0, 0, h * 1.5); gr.addColorStop(0, "#7a142b"); gr.addColorStop(1, "#c93049"); g.fillStyle = gr; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + d, 0); g.lineTo(x + d, h * .5); g.quadraticCurveTo(x + d / 2, h * 1.75, x, h * .5); g.fill(); g.strokeStyle = "#f2c14e"; g.lineWidth = 4; g.beginPath(); g.moveTo(x, h * .5); g.quadraticCurveTo(x + d / 2, h * 1.75, x + d, h * .5); g.stroke(); } }
+Kit.init({ draw, active: () => phase === "play" || phase === "wait", quit: home });
+function home() { phase = "idle"; rose = []; stopCam(); Beat.stop(); $("hud").hidden = $("endScreen").hidden = true; $("startScreen").hidden = false; }
+// 手指：按左右半边认，两根手指各管一只手；鼠标一只手时自动管近的那只
+const fing = new Map(); const setF = (e) => { const h = fing.get(e.pointerId); if (h == null) return; hands[h].x = e.clientX; hands[h].y = e.clientY - (e.pointerType === "touch" ? 34 : 0); hands[h].ok = true; };
+$("cv").addEventListener("pointerdown", (e) => { if (mode !== "touch" || phase !== "play") return; e.preventDefault(); const used = [...fing.values()]; let h = e.clientX > Kit.W / 2 ? 1 : 0; if (used.includes(h)) h = 1 - h; if (used.includes(h)) return; fing.set(e.pointerId, h); $("cv").setPointerCapture(e.pointerId); setF(e); });
+$("cv").addEventListener("pointermove", setF); const up = (e) => { const h = fing.get(e.pointerId); if (h == null) return; fing.delete(e.pointerId); hands[h].ok = false; hands[h].tr = []; }; $("cv").addEventListener("pointerup", up); $("cv").addEventListener("pointercancel", up);
+const seg = () => document.querySelectorAll("#songSeg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.s === song)); seg(); $("songSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { song = b.dataset.s; Beat.store.set("cond-song", song); seg(); } };
+$("startBtn").onclick = camera; $("touchBtn").onclick = () => { mode = "touch"; begin(); }; $("againBtn").onclick = () => { rose = []; mode === "cam" ? camera() : begin(); }; $("homeBtn").onclick = home; $("loadCancel").onclick = () => { loadId++; $("loadScreen").hidden = true; home(); };
+window.__game = { get phase() { return phase; }, get st() { return { ...st, score, on }; }, hands, target, scr, get keys() { return keys; }, ingest };
+}
+</script>
+</body>
+</html>

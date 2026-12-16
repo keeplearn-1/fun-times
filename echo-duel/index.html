@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'">
+<title>你一句我一句</title>
+<link rel="stylesheet" href="../lib/ui.css">
+<style>:root { --bg:#13595f; --accent:#ffc94a; --panel:rgba(8,46,52,.9); }</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>你一句我一句</h1>
+    <p>克里敲一句，你原样敲回去。<br>每三句换你出题，难倒他就赢。</p>
+    <div class="seg" id="modeSeg"><button data-m="see" aria-pressed="true">看得见谱</button><button data-m="ear" aria-pressed="false">只靠耳朵 ×1.5</button></div>
+    <div class="tempo"><span>快慢</span><input type="range" id="bpm" min="80" max="150" step="2" aria-label="快慢"><b id="bpmOut"></b></div>
+    <div class="row"><button class="btn" id="startBtn">来斗拍子</button></div>
+    <div class="row"><button class="btn ghost" data-cal>总是差一点？校准手感</button></div>
+    <p class="dim">电脑上按 F 和 J</p>
+  </div>
+</div>
+<div class="screen mid" id="endScreen" hidden>
+  <div class="panel">
+    <h2 id="endTitle"></h2>
+    <div class="score" id="endScore"></div>
+    <p class="dim" id="endBest"></p>
+    <div class="stats"><span><b id="sPerf"></b>正正好</span><span><b id="sAcc"></b>接住率</span><span><b id="sStump"></b>难倒克里</span></div>
+    <p class="say" id="endSay"></p>
+    <div class="row"><button class="btn" id="againBtn">再来一局</button></div>
+    <div class="row"><button class="btn ghost" id="homeBtn">调快慢</button></div>
+  </div>
+</div>
+<script src="../lib/beat.js"></script><script src="../lib/pup.js"></script><script src="../lib/kit.js"></script>
+<script>
+{
+const { $, pick, clamp, lerp } = Kit, I = Beat.I;
+const LOW = "#ff7350", HIGH = "#ffe9bd", WIN = 0.15, PERF = 0.06;
+// [拍子, 0=咚 1=哒]
+const PATS = [
+  [[[0,0],[1,0],[2,1]], [[0,0],[1,1],[2,0],[3,1]], [[0,1],[2,0],[3,0]], [[0,0],[2,0],[3,1]]],
+  [[[0,0],[1,1],[1.5,1],[2,0]], [[0,0],[.5,0],[1,1],[3,1]], [[0,1],[1,0],[2,1],[2.5,1],[3,0]], [[0,0],[1,0],[2,1],[2.5,0],[3,1]]],
+  [[[0,0],[.5,1],[1.5,0],[2,1],[3,0]], [[0,0],[1.5,1],[2,0],[2.5,1],[3,1]], [[.5,1],[1,0],[1.5,1],[2,0],[3,1]], [[0,0],[.5,0],[1,1],[1.5,0],[2.5,1],[3,0]], [[0,1],[.75,0],[1.5,1],[2,0],[3,0]]],
+  [[[0,0],[.5,1],[1,0],[1.5,1],[2,0],[2.5,0],[3,1]], [[0,0],[.75,1],[1.5,0],[2.25,1],[3,0]], [[0,1],[.25,1],[.5,0],[1.5,1],[2,0],[2.5,1],[3,0]], [[0,0],[1,1],[1.25,1],[1.5,0],[2.5,1],[2.75,1],[3,0]]],
+];
+const TALK = {
+  perfect: ["一个不差。", "复印机啊你。", "……再来！", "耳朵真好。", "行，我认真了。"], good: ["差一点点。", "接住了。", "可以嘛。"], bad: ["我敲的不是这个吧？", "哈哈哈哈。", "慢慢来，我等你。"],
+  stump: ["等等等等！", "你这是欺负狗！", "爪子打结了！", "这算哪门子拍子！"], easy: ["就这？", "这个我闭眼都会。", "再难一点嘛。"], ok: ["学会了。", "看，一模一样。", "嘿嘿。"], ask: ["来，难倒我。", "放马过来。", "你说了算。"],
+};
+const PROG = [[33,[57,60,64,67]],[29,[53,57,60,64]],[36,[55,60,64,67]],[31,[55,59,62,65]]];
+let mode = Beat.store.get("echo-mode", "see"), phase = "idle", bars = [], B = .5, beatsTotal = 0, rope = 0, score = 0, st, say = "", sayT = 0;
+const keli = { pawL: 0, pawR: 0, mood: "calm", mouth: 0, sq: 0 }, you = { pawL: 0, pawR: 0, mood: "calm", sq: 0 }, padF = [0, 0];
+const bpm = Kit.tempo("bpm", "echo-bpm", 108);
+
+function plan() {
+  bars = [{ k: "count" }]; let last = null;
+  for (let s = 0; s < 4; s++) {
+    for (let i = 0; i < 3; i++) { const pool = PATS[Math.min(3, s + (i === 2 ? 1 : 0))]; let p; do p = pick(pool); while (p === last); last = p; bars.push({ k: "keli", pat: p }, { k: "you", pat: p.map((n) => ({ b: n[0], p: n[1], r: null })), extra: 0 }); }
+    bars.push({ k: "ask", pat: [] }, { k: "think" }, { k: "reply", pat: [] });
+  }
+  bars.push({ k: "out" }); bars.forEach((b, i) => (b.t = i * 4 * B));
+}
+// 声音：两只狗的鼓音色一样，你的亮一点
+function hitSound(t, p, mine, v = 1) { const c = PROG[Math.max(0, Math.floor(Beat.now() / (16 * B))) % 4]; if (p === 0) { I.kick(t, .28 * v, Beat.sfx); I.marimba(t, c[0] + (mine ? 24 : 12), .5 * v, Beat.sfx); } else { I.rim(t, .16 * v, Beat.sfx); I.marimba(t, c[1][mine ? 3 : 2] + (mine ? 12 : 0), .42 * v, Beat.sfx); } }
+function groove(bar, i) {
+  const c = PROG[Math.floor(i / 4) % 4], q = (b, f) => Beat.at(bar.t + b * B, f), hot = i > bars.length * .5;
+  if (bar.k === "count") { for (let b = 0; b < 4; b++) q(b, (t) => I.rim(t, b ? .35 : .55)); q(3.5, (t) => I.snare(t, .2)); return; }
+  if (bar.k === "out") { q(0, (t) => { I.crash(t); I.kick(t); I.pad(t, c[1], B * 4, .06); I.bass(t, c[0], B * 2); }); return; }
+  for (const b of [0, 2.5]) q(b, (t) => I.kick(t, .62)); for (const b of [1, 3]) q(b, (t) => I.snare(t, .2));
+  for (let b = 0; b < 4; b += .5) q(b, (t) => I.hat(t, b % 1 ? .09 : .05)); if (hot) for (let b = .25; b < 4; b += .5) q(b, (t) => I.shaker(t, .035));
+  for (const [b, o, d] of [[0, 0, .5], [1.5, 0, .25], [2, 12, .25], [3, 7, .4]]) q(b, (t) => I.bass(t, c[0] + o, d * B * 1.7, .26));
+  for (const b of hot ? [.5, 1.5, 2.5, 3.5] : [1.5, 3.5]) q(b, (t) => c[1].slice(0, 3).forEach((m) => I.ep(t, m, .22, .05)));
+  if (bar.k === "think") { for (const [b, v] of [[2, .2], [2.5, .2], [3, .25], [3.25, .25], [3.5, .3], [3.75, .35]]) q(b, (t) => I.snare(t, v)); }
+}
+function keliPlays(bar) { for (const n of bar.pat) { const b = n.b ?? n[0], p = n.p ?? n[1]; Beat.at(bar.t + b * B, (t) => hitSound(t, p, false, .9)); } }
+
+function begin() {
+  Beat.init(); B = 60 / bpm(); plan(); rope = 0; score = 0; st = { perf: 0, hit: 0, all: 0, stump: 0 }; say = "听好了"; sayT = 2; Kit.clear();
+  Object.assign(keli, { mood: "calm" }); Object.assign(you, { mood: "calm" });
+  Beat.start(.4); bars.forEach((b, i) => { groove(b, i); if (b.k === "keli") keliPlays(b); });
+  phase = "play"; $("startScreen").hidden = $("endScreen").hidden = true; $("hud").hidden = false; Kit.hud(0, "分"); lastBar = -1;
+}
+let lastBar = -1;
+const speak = (s, d = 1.5) => { say = s; sayT = d; };
+function closeBar(b) {
+  if (b.k === "you") {
+    let got = 0; for (const n of b.pat) { if (!n.r) n.r = "miss"; got += n.r === "perf" ? 1 : n.r === "good" ? .9 : n.r === "swap" ? .5 : 0; }
+    st.all += b.pat.length; const a = clamp((got - b.extra * .35) / b.pat.length, 0, 1), all = b.pat.every((n) => n.r === "perf" || n.r === "good") && !b.extra;
+    if (all) { rope += 13; score += 300; speak(pick(TALK.perfect)); keli.mood = "wow"; you.mood = "happy"; I.bell(Beat.t, 84, .1, .5, Beat.sfx); Kit.word(Kit.W / 2, lay.you.y, "全中！", "#ffc94a", 46); }
+    else if (a > .55) { rope += 3; speak(pick(TALK.good)); keli.mood = "calm"; you.mood = "calm"; }
+    else { rope -= 11; speak(pick(TALK.bad)); keli.mood = "happy"; you.mood = "sad"; }
+    rope = clamp(rope, -100, 100);
+  }
+}
+function compose(b, i) { // 她出的题定下来，克里决定敲不敲得出
+  const seen = new Set(), raw = b.pat.filter((n) => { const k = n.b; if (seen.has(k)) return false; seen.add(k); return true; }).sort((x, y) => x.b - y.b); b.pat = raw;
+  const r = bars[i + 2]; let hard = 0; raw.forEach((n, j) => { hard += .8 + (n.b % .5 ? 1.5 : n.b % 1 ? .6 : 0) + (j && raw[j - 1].p !== n.p ? .3 : 0); });
+  const fail = raw.length > 2 && Math.random() < clamp((hard - 4.5) / 8, .04, .8); r.fail = fail; r.easy = raw.length < 3;
+  r.pat = raw.map((n) => ({ ...n })); if (fail) { const k = Math.floor(raw.length * .5); r.pat = r.pat.slice(0, k + 1).concat(r.pat.slice(k + 1).map((n) => ({ b: Math.min(3.9, n.b + .12 + Math.random() * .2), p: 1 - n.p, bad: 1 }))); }
+  keliPlays(r); if (fail) Beat.at(r.t + 3.4 * B, (t) => I.voice(t, 700, 260, .3, .2));
+}
+function closeReply(b) { if (b.fail) { rope += 18; score += 800; st.stump++; speak(pick(TALK.stump), 2); keli.mood = "sad"; you.mood = "happy"; Kit.word(Kit.W / 2, lay.keli.y, "难倒了！+800", "#ffc94a", 42); Kit.burst(Kit.W / 2, lay.dogY, ["#ffc94a", "#ff7350", "#fff"], 30, 340); } else { rope -= b.easy ? 8 : 4; speak(b.easy ? pick(TALK.easy) : pick(TALK.ok)); keli.mood = b.easy ? "smug" : "happy"; } rope = clamp(rope, -100, 100); }
+
+function tap(p, ev) {
+  if (phase !== "play" || Kit.paused) return;
+  const t = Beat.tapTime(ev); hitSound(Beat.t, p, true); padF[p] = 1; Beat.buzz(8); you[p ? "pawR" : "pawL"] = 1;
+  const px = Kit.W * (p ? .75 : .25);
+  let bar = bars.find((b) => (b.k === "you" || b.k === "ask") && t > b.t - WIN && t < b.t + 4 * B + (b.k === "you" ? .06 : 0)); if (!bar) return;
+  const rb = (t - bar.t) / B;
+  if (bar.k === "ask") { const q = Math.round(rb * 4) / 4; if (q >= 0 && q <= 3.75 && !bar.done) { bar.pat.push({ b: q, p, at: Kit.T }); Kit.burst(px, lay.padY, p ? HIGH : LOW, 6); } return; }
+  let bestN = null, bd = WIN; for (const n of bar.pat) { if (n.r) continue; const d = Math.abs(t - (bar.t + n.b * B)); if (d < bd - (n.p === p ? .03 : 0)) { bd = d; bestN = n; } }
+  if (!bestN) { bar.extra++; return; }
+  const e = t - (bar.t + bestN.b * B); bestN.at = Kit.T;
+  if (bestN.p !== p) { bestN.r = "swap"; st.hit += .5; score += 30; Kit.word(px, lay.padY - 70, "敲反了", "#ffd7c9", 26); return; }
+  Beat.learn(e); const pf = Math.abs(e) <= PERF; bestN.r = pf ? "perf" : "good"; st.hit++; if (pf) st.perf++; score += Math.round((pf ? 100 : 60) * (mode === "ear" ? 1.5 : 1));
+  Kit.word(px, lay.padY - 70, pf ? "正正好" : e < 0 ? "早一点点" : "晚一点点", pf ? "#ffc94a" : "#fff", pf ? 32 : 24); Kit.burst(px, lay.padY, [p ? HIGH : LOW, "#fff"], pf ? 16 : 8);
+}
+
+// ---------- 画面 ----------
+const lay = { keli: {}, you: {}, padY: 0, dogY: 0 };
+function layout() { const { W, H } = Kit, wide = W > H * 1.05; lay.wide = wide; lay.s = Math.min(wide ? H * .085 : W * .13, H * .072); const cw = Math.min(W - 28, 560); lay.bw = cw; lay.bx = (W - cw) / 2; lay.dogY = H * (wide ? .44 : .43); lay.keli.y = H * (wide ? .52 : .505); lay.you.y = lay.keli.y + Math.min(86, H * .115); lay.padY = H * (wide ? .86 : .84); lay.padR = Math.min(W * .22, H * .135, 150); }
+Kit.onsize = layout;
+function strip(y, label, pat, t0, t, ghost, mine, live) {
+  const g = Kit.g, { bx, bw } = lay, h = Math.min(64, Kit.H * .085), x0 = bx + 52, w = bw - 74, X = (b) => x0 + (b + .25) / 4.25 * w;
+  g.globalAlpha = live ? 1 : .42; g.fillStyle = mine ? "#0b3a40" : "#0e474e"; g.beginPath(); g.roundRect(bx, y - h / 2, bw, h, h / 2); g.fill();
+  g.fillStyle = "rgba(255,255,255,.13)"; for (let b = 0; b < 4; b++) g.fillRect(X(b) - 1, y - h * .3, 2, h * .6);
+  g.fillStyle = "#fff6e6"; g.font = "19px KuaiLe, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(label, bx + 29, y + 1);
+  const rb = (t - t0) / B; if (live && rb > -.3 && rb < 4.1) { g.fillStyle = "#ffc94a"; g.beginPath(); g.roundRect(X(rb) - 2, y - h * .5, 4, h, 2); g.fill(); }
+  for (const n of pat) { const b = n.b ?? n[0], p = n.p ?? n[1], x = X(b), r = h * (p ? .2 : .27), hit = n.r && n.r !== "miss", on = ghost === "fill" || hit || (ghost === "time" && rb >= b - .02); if (!on && ghost === "time") continue; if (!on && ghost === "hide" && !n.r) continue;
+    const age = ghost === "time" ? (rb - b) * B : n.at ? Kit.T - n.at : 9, z = 1 + Math.max(0, .5 - age * 3); g.beginPath(); if (p) { g.save(); g.translate(x, y); g.rotate(.785); g.rect(-r * z, -r * z, r * 2 * z, r * 2 * z); g.restore(); } else g.arc(x, y, r * z, 0, 7);
+    const c = n.bad ? "#8aa" : p ? HIGH : LOW; if (on) { g.fillStyle = n.r === "swap" ? "#b48a7c" : c; g.fill(); if (n.r === "perf") { g.lineWidth = 3; g.strokeStyle = "#ffc94a"; g.stroke(); } } else { g.lineWidth = 2.5; g.strokeStyle = c; g.globalAlpha = n.r === "miss" ? .25 : .75; g.stroke(); g.globalAlpha = live ? 1 : .42; } }
+  g.globalAlpha = 1;
+}
+function drum(x, y, r, col, f, label, rim) { const g = Kit.g; g.save(); g.translate(x, y + f * 5); g.fillStyle = "rgba(0,0,0,.22)"; g.beginPath(); g.ellipse(0, r * .62, r * 1.06, r * .4, 0, 0, 7); g.fill(); g.fillStyle = rim; g.beginPath(); g.moveTo(-r, 0); g.lineTo(-r * .86, r * .55); g.quadraticCurveTo(0, r * .98, r * .86, r * .55); g.lineTo(r, 0); g.fill(); g.strokeStyle = "rgba(255,246,230,.75)"; g.lineWidth = Math.max(2, r * .035); g.beginPath(); for (let i = -3; i <= 3; i++) { const a = i / 3.4; g.moveTo(r * a, r * .36 * Math.sqrt(1 - a * a)); g.lineTo(r * (a + .13) * .88, r * .36 * Math.sqrt(1 - a * a) + r * .45); g.lineTo(r * Math.min(.96, a + .28), r * .36 * Math.sqrt(Math.max(0, 1 - Math.min(.96, a + .28) ** 2))); } g.stroke(); g.fillStyle = "#fff6e6"; g.beginPath(); g.ellipse(0, 0, r, r * .42, 0, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.ellipse(0, 0, r * .88, r * .35, 0, 0, 7); g.fill(); if (f > 0) { g.globalAlpha = f * .7; g.fillStyle = "#fff"; g.beginPath(); g.ellipse(0, 0, r * .88 * (1.1 - f * .3), r * .35 * (1.1 - f * .3), 0, 0, 7); g.fill(); g.globalAlpha = 1; } if (label) { g.fillStyle = "#16353a"; g.font = `${r * .42}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(label, 0, 0); } g.restore(); }
+function draw(dt, T) {
+  const { g, W, H } = Kit, t = phase === "play" ? Beat.now() : T, pulse = Math.pow(1 - (((t / B) % 1) + 1) % 1, 3);
+  g.fillStyle = "#17666b"; g.fillRect(0, 0, W, H);
+  // 幕布和小灯
+  g.fillStyle = "#125257"; for (let i = 0; i < 9; i++) if (i % 2) g.fillRect(W * i / 9, 0, W / 9, H * .46);
+  g.fillStyle = "#0d4349"; g.beginPath(); g.ellipse(W / 2, H * .46, W * .9, H * .06, 0, 0, 7); g.fill(); g.fillRect(0, H * .46, W, H);
+  g.strokeStyle = "#0b3a40"; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 40; i++) { const x = W * i / 40, y = H * .085 + Math.sin(i / 40 * 9.42) ** 2 * H * .03; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+  for (let i = 1; i < 12; i++) { const x = W * i / 12, y = H * .085 + Math.sin(i / 12 * 9.42) ** 2 * H * .03 + 8, on = (i + Math.floor(t / B)) % 2 === 0; g.fillStyle = on ? "#ffd873" : "#c78d3c"; if (on) { g.globalAlpha = .2 + pulse * .2; g.beginPath(); g.arc(x, y, 17, 0, 7); g.fill(); g.globalAlpha = 1; } g.beginPath(); g.ellipse(x, y, 5, 7, 0, 0, 7); g.fill(); }
+  const s = lay.s; for (const d of [keli, you]) { d.pawL = Math.max(0, d.pawL - dt * 6); d.pawR = Math.max(0, d.pawR - dt * 6); } padF[0] = Math.max(0, padF[0] - dt * 6); padF[1] = Math.max(0, padF[1] - dt * 6); sayT -= dt;
+
+  let cur = null, i = -1;
+  if (phase === "play") {
+    i = Math.floor((t + .0001) / (4 * B)); cur = bars[clamp(i, 0, bars.length - 1)];
+    // 收尾判定略晚于小节线，留给晚一点的手
+    const j = Math.floor((t - .08) / (4 * B)); while (lastBar < j - 1 && lastBar < bars.length - 1) { lastBar++; const b = bars[lastBar]; if (!b) break; closeBar(b); if (b.k === "ask" && !b.done) { b.done = true; compose(b, lastBar); } if (b.k === "reply") closeReply(b); }
+    if (cur.k === "keli" || cur.k === "reply") { const rb = (t - cur.t) / B; for (const n of cur.pat) { const b = n.b ?? n[0], p = n.p ?? n[1]; if (rb >= b && rb - b < .12) keli[p ? "pawR" : "pawL"] = 1; } }
+    const nx = bars[i + 1], left = 4 - (t - cur.t) / B; if (nx && nx.k === "ask" && left < 1.6 && say !== "换你出题！") speak("换你出题！", 1.6);
+    if (cur.k === "ask" && sayT <= 0) speak(pick(TALK.ask), 3); if (cur.k === "think" && sayT <= 0) speak("嗯……", 1.2);
+    if (cur.k === "keli" && i > 1 && sayT < -1) { keli.mood = "calm"; you.mood = "calm"; }
+    Kit.hud(score, mode === "ear" ? "只靠耳朵 ×1.5" : "分"); if (t > (bars.length - 1) * 4 * B + 2.2) return finish();
+  }
+  const spot = cur && (cur.k === "you" || cur.k === "ask") ? 1 : 0; lay.k = lerp(lay.k || 0, spot, dt * 8);
+  // 克里和他的鼓
+  const bob = pulse * .045, kx = W / 2 - (lay.wide ? 0 : 0); g.globalAlpha = .16 * (1 - lay.k); g.fillStyle = "#ffe9bd"; g.beginPath(); g.moveTo(kx - 20, 0); g.lineTo(kx + 20, 0); g.lineTo(kx + s * 3.4, lay.dogY + s * .4); g.lineTo(kx - s * 3.4, lay.dogY + s * .4); g.fill(); g.globalAlpha = 1;
+  Pup.front(g, kx, lay.dogY - s * .25, s, { ...Pup.KELI, t: T, squash: bob, mood: keli.mood, pawL: .55 - keli.pawL * .55, pawR: .55 - keli.pawR * .55, mouth: say && sayT > 0 ? .25 + .25 * Math.abs(Math.sin(T * 14)) : 0, look: [0, lay.k * .6], blink: T % 3.7 < .12 });
+  drum(kx - s * 1.15, lay.dogY - s * .2, s * .78, LOW, keli.pawL, "", "#a23a26"); drum(kx + s * 1.15, lay.dogY - s * .2, s * .78, HIGH, keli.pawR, "", "#a23a26");
+  if (say && sayT > 0 && phase === "play") { g.font = "22px KuaiLe, sans-serif"; const w = g.measureText(say).width + 34, x = clamp(kx + s * 1.3, w / 2 + 10, W - w / 2 - 10), y = lay.dogY - s * 3.75; g.fillStyle = "#fff6e6"; g.beginPath(); g.roundRect(x - w / 2, y - 21, w, 42, 21); g.fill(); g.beginPath(); g.moveTo(x - 20, y + 16); g.lineTo(x - 34, y + 36); g.lineTo(x - 2, y + 18); g.fill(); g.fillStyle = "#16353a"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(say, x, y + 1); }
+  if (phase !== "play" && phase !== "end") return;
+  // 拔河绳
+  const ry = lay.you.y + Math.min(62, H * .08), rw = Math.min(W * .62, 420), rx = W / 2, f = rope / 100; lay.f = lerp(lay.f || 0, f, dt * 6);
+  g.lineCap = "round"; g.lineWidth = 9; g.strokeStyle = "#b9803f"; g.beginPath(); g.moveTo(rx - rw / 2, ry); g.lineTo(rx + rw / 2, ry); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = "#8a5a26"; for (let k = 0; k < 30; k++) { const x = rx - rw / 2 + rw * k / 30 + ((lay.f * 60) % (rw / 30)); g.beginPath(); g.moveTo(x, ry - 4); g.lineTo(x + 6, ry + 4); g.stroke(); }
+  Pup.front(g, rx - rw / 2 - 12, ry + 25, 13, { ...Pup.KELI, noPaws: 1, t: T }); Pup.front(g, rx + rw / 2 + 12, ry + 25, 13, { ...Pup.YOU, noPaws: 1, t: T, mood: you.mood });
+  const fx = rx + lay.f * rw * .44; g.fillStyle = "#ff5a45"; g.beginPath(); g.moveTo(fx, ry - 3); g.lineTo(fx + 11, ry + 25); g.lineTo(fx, ry + 18); g.lineTo(fx - 11, ry + 25); g.fill(); g.fillStyle = "#fff"; g.fillRect(rx - 1, ry - 9, 2, 18);
+  // 两条谱子
+  if (phase === "play" && cur) {
+    const pv = bars[i - 1], K2 = cur.k === "keli" || cur.k === "reply" ? cur : cur.k === "you" ? pv : null, Y2 = cur.k === "you" || cur.k === "ask" ? cur : cur.k === "think" ? pv : cur.k === "reply" ? bars[i - 2] : cur.k === "keli" && pv && pv.k === "you" ? pv : null;
+    strip(lay.keli.y, "克里", K2 && !(mode === "ear" && K2.k === "keli") ? K2.pat : [], K2 ? K2.t : 0, t, K2 === cur ? "time" : "fill", false, K2 === cur);
+    strip(lay.you.y, "你", Y2 ? Y2.pat : [], Y2 ? Y2.t : 0, t, Y2 && Y2.k === "ask" ? "fill" : mode === "ear" ? "hide" : "ghost", true, Y2 === cur);
+    if (cur.k === "count") { const n = 4 - Math.floor((t - cur.t) / B); if (n >= 1 && n <= 4 && t >= 0) { g.font = `${90 + pulse * 24}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 12; g.strokeStyle = "#0d4349"; g.strokeText(n, W / 2, lay.you.y - 10); g.fillStyle = "#ffc94a"; g.fillText(n, W / 2, lay.you.y - 10); } }
+  }
+  // 你的两面鼓
+  const R = lay.padR; drum(W * .25, lay.padY, R, LOW, padF[0], "咚", "#a23a26"); drum(W * .75, lay.padY, R, HIGH, padF[1], "哒", "#a23a26"); const off = (1 - Math.max(lay.k, padF[0], padF[1])) * .42; if (off > .02) { g.globalAlpha = off; g.fillStyle = "#0d4349"; g.fillRect(0, lay.padY - R * .45, W, H); g.globalAlpha = 1; }
+  Pup.front(g, W / 2, lay.padY + R * .62, Math.min(R * .3, W * .065), { ...Pup.YOU, t: T, squash: bob, mood: you.mood, pawL: you.pawL, pawR: you.pawR, blink: T % 4.3 < .12 });
+  Kit.fx(dt);
+}
+function finish() {
+  phase = "end"; $("hud").hidden = true; const win = rope > 4, tie = Math.abs(rope) <= 4; if (win) score += 1500; const r = Beat.best("echo-" + mode, score), acc = Math.round(st.hit / Math.max(1, st.all) * 100);
+  $("endTitle").textContent = win ? "你赢了" : tie ? "平手" : "克里赢了"; $("endScore").textContent = score; $("endBest").textContent = r.isNew && r.old ? `新纪录，上次 ${r.old}` : r.isNew ? "第一个纪录" : `最好 ${r.best}`;
+  $("sPerf").textContent = st.perf; $("sAcc").textContent = acc + "%"; $("sStump").textContent = st.stump;
+  $("endSay").textContent = win ? (st.stump ? `克里：（揉爪子）你出的那题${st.stump > 1 ? "，还有那几题" : ""}，我要回去练。` : "克里：（把绳子递过来）输得心服口服。") : tie ? "克里：平手不算数，再来。" : acc > 75 ? "克里：其实你都接住了，是我出题赖皮。" : "克里：（得意摇尾巴）调慢一点？我让让你。";
+  keli.mood = win ? "sad" : "happy"; you.mood = win ? "happy" : "sad"; setTimeout(() => { Beat.stop(); $("endScreen").hidden = false; }, 500);
+}
+Kit.init({ draw, active: () => phase === "play", quit: home });
+layout();
+function home() { phase = "idle"; keli.mood = "calm"; $("hud").hidden = $("endScreen").hidden = true; $("startScreen").hidden = false; }
+$("startBtn").onclick = $("againBtn").onclick = begin; $("homeBtn").onclick = home;
+const seg = () => document.querySelectorAll("#modeSeg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.m === mode)); seg();
+$("modeSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { mode = b.dataset.m; Beat.store.set("echo-mode", mode); seg(); } };
+$("cv").addEventListener("pointerdown", (e) => { if (phase === "play" && e.clientY > Kit.H * .3) { e.preventDefault(); tap(e.clientX > Kit.W / 2 ? 1 : 0, e); } });
+addEventListener("keydown", (e) => { if (e.repeat) return; if (e.code === "KeyF" || e.code === "ArrowLeft") tap(0, e); if (e.code === "KeyJ" || e.code === "ArrowRight") tap(1, e); });
+window.__game = { get phase() { return phase; }, get bars() { return bars; }, get B() { return B; }, get st() { return { ...st, score, rope }; }, tap, begin };
+}
+</script>
+</body>
+</html>
