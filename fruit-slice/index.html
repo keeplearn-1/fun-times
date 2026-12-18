@@ -82,6 +82,7 @@
       <span><i class="dot" style="background:#ffd86b"></i>克里金桃 +5</span>
       <span><i class="dot" style="background:#333;border:2px solid #ff7a59"></i>炸弹 别碰</span>
     </div>
+    <p>手要挥快才切得开，慢慢划过不算。炸弹只有快刀正中才会炸，轻轻擦过没事。</p>
     <p>一刀切开好几个有连切奖励，中途还有一阵水果雨。一局 60 秒。</p>
     <p id="startMsg" class="record"></p>
     <button class="btn" id="startBtn">打开摄像头开始</button>
@@ -304,7 +305,8 @@
     bomb:   { skin: "#2c2a33", dark: "#111", flesh: "#555", rim: "#777", juice: "#ff7a59", size: 1 },
   };
   const NORMAL = ["melon", "orange", "apple", "kiwi", "lemon", "peach"];
-  const CUT_SPEED = 1.15; // shoulder-widths per second: a calm but real swing is enough
+  const CUT_SPEED = 1.5;  // shoulder-widths per second: a real swing cuts, a slow drift doesn't
+  const BOMB_SPEED = 2.6; // a bomb only goes off on a fast, committed swipe right through it
 
   // ---------- game ----------
   const ROUND = 60;
@@ -451,7 +453,9 @@
       if (!fast || !h.sweep) { if (live) h.sweep = false; continue; }
       for (const f of fruits) {
         if (f.cut) continue;
-        const reach = f.r * 1.15 + 10;
+        const isBomb = f.kind === "bomb";
+        if (isBomb && h.speed < BOMB_SPEED) continue; // a light brush past a bomb is fine
+        const reach = isBomb ? f.r * 0.7 : f.r * 1.1 + 8;
         if (segDist(f.x, f.y, h.px, h.py, h.x, h.y) < reach) cutFruit(f, h);
       }
       h.sweep = false;
