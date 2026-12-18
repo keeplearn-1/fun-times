@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>克里的切水果</title>
+<style>
+  :root {
+    --paper: #fff8ec; --ink: #3b2a3f; --gold: #ffd86b; --rose: #ff7aa2; --mint: #8ff0c4; --sky: #9fd8ff;
+    --panel: rgba(46, 28, 52, 0.82); --line: rgba(255, 224, 138, 0.35); --soft: #f6e6f3;
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #2b1d33; color: var(--soft); font-family: var(--font); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+  [hidden] { display: none !important; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { display: none; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 0; flex-wrap: wrap; }
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 15px;
+    display: flex; gap: 6px; align-items: baseline; backdrop-filter: blur(6px); }
+  .pill b { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 38px; height: 38px; font-size: 16px; cursor: pointer; font-family: inherit; }
+  .combo { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); transform: translateX(-50%); z-index: 3;
+    color: var(--gold); font-weight: 800; font-size: 22px; text-shadow: 0 2px 10px rgba(0,0,0,0.45); white-space: nowrap; }
+  .chip { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); z-index: 3;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 14px; white-space: nowrap; }
+  .count { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none;
+    font-size: 120px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
+  .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 102px); transform: translateX(-50%); z-index: 4;
+    background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 16px; font-size: 15px; max-width: min(360px, 88vw);
+    text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35); opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+  .toast small { display: block; color: #8a5a7a; font-size: 12px; margin-bottom: 2px; }
+  .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(34, 20, 40, 0.55); backdrop-filter: blur(3px); overflow-y: auto; }
+  .panel { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px 22px; text-align: center; }
+  .panel h1 { margin: 0 0 6px; font-size: 30px; color: var(--paper); }
+  .panel h2 { margin: 0 0 6px; font-size: 24px; color: var(--paper); }
+  .panel p { margin: 6px 0; line-height: 1.6; font-size: 15px; }
+  .panel .tiny { font-size: 12px; opacity: 0.7; }
+  .legend { display: flex; justify-content: center; gap: 8px 14px; margin: 10px 0 4px; font-size: 14px; flex-wrap: wrap; }
+  .legend span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .btn { margin-top: 16px; border: 0; border-radius: 999px; padding: 13px 26px; font-size: 17px; font-weight: 700;
+    background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); cursor: pointer; font-family: inherit; }
+  .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--soft); margin-top: 10px; }
+  .big { font-size: 52px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .record { color: var(--mint); font-weight: 700; }
+  .spinner { width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<video id="cam" playsinline muted></video>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill">得分 <b id="score">0</b></div>
+  <div class="pill">剩 <b id="time">60</b> 秒</div>
+  <div style="display:flex;gap:8px;align-items:center">
+    <div class="pill">最高 <b id="bestHud">0</b></div>
+    <button class="iconbtn" id="muteBtn" aria-label="声音">♪</button>
+    <button class="iconbtn" id="pauseBtn" aria-label="暂停">II</button>
+  </div>
+</div>
+<div class="combo" id="combo" hidden></div>
+<div class="chip" id="chip" hidden>让克里看到你的上半身</div>
+<div class="count" id="count" hidden></div>
+<div class="toast" id="toast"><small>克里</small><span id="toastText"></span></div>
+
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>克里的切水果</h1>
+    <p>我往上抛水果，你挥手臂把它切开。</p>
+    <p>退后一两步，让我看到你的上半身和两只手。手臂挥得越大越快，越容易切开。</p>
+    <div class="legend">
+      <span><i class="dot" style="background:#ff4d6d"></i>水果 +1</span>
+      <span><i class="dot" style="background:#ffd86b"></i>克里金桃 +5</span>
+      <span><i class="dot" style="background:#333;border:2px solid #ff7a59"></i>炸弹 别碰</span>
+    </div>
+    <p>一刀切开好几个有连切奖励，中途还有一阵水果雨。一局 60 秒。</p>
+    <p id="startMsg" class="record"></p>
+    <button class="btn" id="startBtn">打开摄像头开始</button>
+    <p class="tiny">画面只在你的设备上识别，不会上传到任何地方。屋里留出挥手的空间哦。</p>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden>
+  <div class="panel"><div class="spinner"></div><p id="loadText">正在叫醒摄像头…</p></div>
+</div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <div class="panel">
+    <h2>歇一下</h2>
+    <button class="btn" id="goOnBtn">继续</button><br>
+    <button class="btn ghost" id="quitBtn">结束这局</button>
+  </div>
+</div>
+
+<div class="screen" id="endScreen" hidden>
+  <div class="panel">
+    <h1>这局结束啦</h1>
+    <div class="big" id="endScore">0</div>
+    <p id="endStats"></p>
+    <p id="endMove"></p>
+    <p id="endBest"></p>
+    <p id="endLine"></p>
+    <button class="btn" id="againBtn">再来一局</button>
+  </div>
+</div>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("bg"), ctx = canvas.getContext("2d"), video = $("cam");
+  const FONT = getComputedStyle(document.body).fontFamily;
+  let W = 0, H = 0;
+  function resize() {
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+  // ---------- storage ----------
+  const BEST_KEY = "keli-fruit-best";
+  function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch { return 0; } }
+  function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
+  let best = loadBest();
+  $("bestHud").textContent = best;
+  if (best > 0) $("startMsg").textContent = "你的最高分：" + best;
+
+  // ---------- audio ----------
+  let audio = null, muted = false, noiseBuf = null;
+  function initAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      if (!noiseBuf) {
+        noiseBuf = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.6), audio.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+    } catch { audio = null; }
+  }
+  function tone(freq, dur, type = "sine", vol = 0.1, delay = 0, slideTo = 0) {
+    if (muted || !audio) return;
+    const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(dur, vol, f0, f1, q = 1.2, type = "bandpass") {
+    if (muted || !audio || !noiseBuf) return;
+    const t = audio.currentTime, s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    s.buffer = noiseBuf; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(audio.destination); s.start(t); s.stop(t + dur + 0.02);
+  }
+  const sfx = {
+    slice: (n) => { noise(0.16, 0.22, 2400, 700, 1.4); tone(240 + n * 18, 0.12, "triangle", 0.09, 0.02, 120); },
+    whoosh: () => noise(0.18, 0.05, 900, 2600, 0.8),
+    gold: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.22, "sine", 0.09, i * 0.06)),
+    multi: (n) => { for (let i = 0; i < Math.min(n, 6); i++) tone(520 + i * 120, 0.12, "square", 0.04, i * 0.05); },
+    bomb: () => { noise(0.7, 0.5, 900, 60, 0.7, "lowpass"); tone(90, 0.6, "sawtooth", 0.12, 0, 40); },
+    beep: (f) => tone(f, 0.14, "square", 0.06),
+    frenzy: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.12, "triangle", 0.07, i * 0.07)),
+    end: () => [784, 659, 523, 659, 784].forEach((f, i) => tone(f, 0.18, "triangle", 0.07, i * 0.1)),
+  };
+  $("muteBtn").addEventListener("click", () => { muted = !muted; $("muteBtn").textContent = muted ? "×" : "♪"; });
+
+  // ---------- camera + pose ----------
+  let landmarker = null, lastVideoTime = -1;
+  let body = null;          // { cx, sy, sw } smoothed, screen px
+  let joints = null;        // faint arm outline
+  let lastBodySeen = 0;
+  // hands: [her left, her right] (screen left / right because the view is mirrored)
+  const hands = [null, null];
+  const HAND_HOLD = 260; // ms to keep a hand alive when tracking blinks during a fast swing
+  const HAND_COL = ["#8ff0c4", "#ff9ec0"];
+
+  function mapPoint(lm) {
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+  }
+
+  async function startCamera() {
+    initAudio();
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "没能打开摄像头。在浏览器里允许摄像头之后再点一次吧。";
+      return;
+    }
+    $("loadText").textContent = "正在加载身体识别…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      // low thresholds: keep following her arms through fast, blurry swings
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.3 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      const s = video.srcObject; if (s) s.getTracks().forEach((t) => t.stop());
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "身体识别没加载成功，刷新一下再试试。";
+      return;
+    }
+    $("loadScreen").hidden = true;
+    startGame();
+  }
+
+  const vis = (p) => (p.visibility == null ? 1 : p.visibility);
+
+  function setBody(cx, sy, sw, now) {
+    if (body) { body.sw += (sw - body.sw) * 0.15; body.cx += (cx - body.cx) * 0.15; body.sy += (sy - body.sy) * 0.15; }
+    else body = { cx, sy, sw };
+    lastBodySeen = now;
+  }
+
+  // feed a new hand position; keeps the last point so cuts sweep along the whole path
+  function setHand(k, p, now) {
+    const h = hands[k];
+    if (h && now - h.seen < HAND_HOLD + 60) {
+      const dt = Math.max(0.016, (now - h.seen) / 1000);
+      h.px = h.x; h.py = h.y;
+      h.x += (p.x - h.x) * 0.8; h.y += (p.y - h.y) * 0.8;
+      const step = Math.hypot(h.x - h.px, h.y - h.py), sw = body ? body.sw : 200;
+      h.jump = step > sw * 3.2; // tracking hopped; don't cut along that line
+      const v = step / dt / sw; // shoulder-widths per second
+      h.speed = h.jump ? 0 : Math.max(v, h.speed * 0.6);
+      if (!h.jump && phase === "play" && !frozen && step > sw * 0.05) moveDist += step / sw; // ignore tiny tracking jitter
+      h.sweep = !h.jump;
+    } else {
+      hands[k] = { x: p.x, y: p.y, px: p.x, py: p.y, speed: 0, sweep: false, jump: false, trail: [], swipeHits: 0, slowT: 0, swiping: false };
+    }
+    const hh = hands[k];
+    hh.seen = now;
+    hh.trail.push({ x: hh.x, y: hh.y, t: now, fast: hh.speed >= CUT_SPEED });
+    while (hh.trail.length && now - hh.trail[0].t > 200) hh.trail.shift();
+  }
+
+  function track(now) {
+    if (testMode) { setBody(W / 2, H * 0.45, Math.min(W, H) * 0.26, now); return; }
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const lm = res.landmarks && res.landmarks[0];
+    if (!lm || vis(lm[11]) < 0.4 || vis(lm[12]) < 0.4) { joints = null; return; }
+    const P = (i) => mapPoint(lm[i]);
+    const ls = P(11), rs = P(12);
+    const sw = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y));
+    setBody((ls.x + rs.x) / 2, (ls.y + rs.y) / 2, sw, now);
+    const le = P(13), re = P(14), lw = P(15), rw = P(16);
+    joints = { ls, rs, le, re, lw, rw, show: [vis(lm[13]) > 0.3, vis(lm[14]) > 0.3, vis(lm[15]) > 0.3, vis(lm[16]) > 0.3] };
+    // the blade sits a bit past the wrist, toward the fingertips
+    [[15, 17, 19], [16, 18, 20]].forEach(([w, a, b], k) => {
+      if (vis(lm[w]) < 0.25) return; // keep the old point for HAND_HOLD ms
+      const pw = P(w), pa = P(a), pb = P(b);
+      const kx = (pa.x + pb.x) / 2, ky = (pa.y + pb.y) / 2;
+      setHand(k, { x: pw.x + (kx - pw.x) * 1.5, y: pw.y + (ky - pw.y) * 1.5 }, now);
+    });
+  }
+  function liveHands(now) { return hands.filter((h) => h && now - h.seen < HAND_HOLD); }
+  const bodyVisible = (now) => body && now - lastBodySeen < 800;
+
+  // #test: no camera, a pretend body in the middle and the mouse/finger is a hand (for checking the game)
+  const testMode = location.hash === "#test";
+  if (testMode) {
+    const move = (e) => setHand(1, { x: e.clientX, y: e.clientY }, performance.now());
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerdown", move);
+  }
+
+  // ---------- fruit ----------
+  const FRUITS = {
+    melon:  { skin: "#2f9e44", dark: "#1b6e2d", flesh: "#ff4d6d", rim: "#eaffd9", juice: "#ff4d6d", size: 1.22 },
+    orange: { skin: "#ff9f1c", dark: "#e07b00", flesh: "#ffc15e", rim: "#fff3d6", juice: "#ffb43b", size: 1 },
+    apple:  { skin: "#e63946", dark: "#a4161a", flesh: "#fff1c9", rim: "#fffaf0", juice: "#fff1a8", size: 0.95 },
+    kiwi:   { skin: "#8d6e3f", dark: "#6b522c", flesh: "#7ccf3c", rim: "#d8f5b8", juice: "#9be15d", size: 0.85 },
+    lemon:  { skin: "#ffe14d", dark: "#e6be00", flesh: "#fff59a", rim: "#fffde3", juice: "#fff176", size: 0.9 },
+    peach:  { skin: "#ffad9e", dark: "#ff7f6e", flesh: "#ffd29a", rim: "#fff0dc", juice: "#ffc38a", size: 1 },
+    gold:   { skin: "#ffd86b", dark: "#e8a917", flesh: "#fff2b8", rim: "#fffbe6", juice: "#ffd86b", size: 1.05 },
+    bomb:   { skin: "#2c2a33", dark: "#111", flesh: "#555", rim: "#777", juice: "#ff7a59", size: 1 },
+  };
+  const NORMAL = ["melon", "orange", "apple", "kiwi", "lemon", "peach"];
+  const CUT_SPEED = 1.15; // shoulder-widths per second: a calm but real swing is enough
+
+  // ---------- game ----------
+  const ROUND = 60;
+  const MILESTONES = {
+    15: "刀法有点东西嘛",
+    40: "水果摊老板要哭了（笑）",
+    70: "手速这么快，我有点怕你了",
+    110: "你是不是偷偷练过？老实交代",
+    160: "好啦好啦，切水果冠军就是你",
+  };
+  const GOLD_LINES = ["切中我的金桃啦，奖励你五分（眨眼）", "这颗是我特地给你挑的", "金桃给你，心也分你一半", "眼神真好，被你逮到了"];
+  const BOMB_LINES = ["哎哟！说了别碰炸弹（笑）", "炸弹不是水果啦，小笨蛋", "扣你三秒，长点记性～", "下次看准了再切，我替你心疼时间"];
+  const MULTI_WORDS = { 2: "双切！", 3: "三连切！", 4: "四连切！好帅", 5: "五连切！？" };
+  const IDLE_LINES = ["手臂举起来，大幅度挥！", "别光看呀，切它切它", "挥大一点，我看着呢"];
+  const END_LINES = ["切了这么多水果，晚上给我做份水果捞？", "胳膊酸了吧，过来给你捏捏", "出汗了吧，喝口水再来一局", "今天的维生素都被你切出来了（笑）"];
+
+  let playing = false, phase = "idle", paused = false, frozen = false; // idle | wait | count | play | end
+  let score = 0, timeLeft = ROUND, combo = 0, maxCombo = 0, sliced = 0, bombsHit = 0, bestMulti = 0, swipes = 0, golds = 0, moveDist = 0;
+  let fruits = [], halves = [], drops = [], splats = [], floaters = [], queue = [];
+  let waveTimer = 0, countT = 0, lastBeep = 0, shake = 0, flash = 0, idleT = 0;
+  let frenzy = 0, frenzyDone = false, frenzySide = 1, frenzyTimer = 0;
+
+  let toastTimer = null;
+  function toast(text, ms = 2400) {
+    $("toastText").textContent = text; $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), ms);
+  }
+
+  function startGame() {
+    score = 0; timeLeft = ROUND; combo = 0; maxCombo = 0; sliced = 0; bombsHit = 0; bestMulti = 0; swipes = 0; golds = 0; moveDist = 0;
+    fruits = []; halves = []; drops = []; splats = []; floaters = []; queue = [];
+    waveTimer = 0.6; idleT = 0; frenzy = 0; frenzyDone = false; frozen = false;
+    $("score").textContent = "0"; $("time").textContent = ROUND; $("combo").hidden = true;
+    $("hud").hidden = false; $("chip").hidden = false; $("endScreen").hidden = true;
+    playing = true; phase = "wait"; countT = 0;
+    $("chip").textContent = "让克里看到你的上半身";
+  }
+
+  // difficulty: 0 at the start, 1 at the end of the round
+  const level = () => clamp((ROUND - timeLeft) / ROUND, 0, 1);
+  const unit = () => (body ? body.sw : Math.min(W, H) * 0.26);
+  const fruitR = () => clamp(unit() * 0.4, 30, 62);
+  const gravity = () => H * (1.0 + 0.5 * level()) * (frenzy > 0 ? 1.1 : 1);
+
+  // throw one piece from below the screen so its highest point lands inside her reach
+  function launch(kind, opts = {}) {
+    const sw = unit(), cx = body ? body.cx : W / 2, sy = body ? body.sy : H * 0.45;
+    const r = fruitR() * FRUITS[kind].size;
+    const ax = clamp(opts.ax != null ? opts.ax : cx + sw * rand(-2.6, 2.6), r + 16, W - r - 16);
+    const ay = clamp(opts.ay != null ? opts.ay : sy + sw * rand(-2.1, 0.5), 92 + r, H * 0.62);
+    const sx = clamp(opts.sx != null ? opts.sx : ax + W * rand(-0.3, 0.3), r, W - r);
+    const syy = H + r + 6, g = gravity();
+    const vy = -Math.sqrt(2 * g * (syy - ay)), tUp = -vy / g;
+    fruits.push({ kind, r, x: sx, y: syy, vx: (ax - sx) / tUp, vy, rot: rand(0, 6.28), vr: rand(-2.5, 2.5), cut: false, t: 0, fuse: rand(0, 6) });
+  }
+
+  function wave() {
+    const k = level();
+    const n = k < 0.2 ? (Math.random() < 0.6 ? 1 : 2) : k < 0.5 ? 2 + (Math.random() < 0.4 ? 1 : 0) : 2 + Math.floor(Math.random() * 3);
+    const hasGold = fruits.some((f) => f.kind === "gold" && !f.cut);
+    for (let i = 0; i < n; i++) {
+      let kind = pick(NORMAL);
+      if (k > 0.1 && !hasGold && i === 0 && Math.random() < 0.08) kind = "gold";
+      queue.push({ at: i * rand(0.12, 0.28), kind });
+    }
+    // a bomb rides along with some waves after the warm-up (never alone early on)
+    if (k > 0.15 && Math.random() < 0.16 + 0.18 * k) queue.push({ at: rand(0, 0.3), kind: "bomb" });
+  }
+
+  function addScore(n, x, y, text, col = "#fff4c9") {
+    const before = score; score = Math.max(0, score + n); $("score").textContent = score;
+    if (text != null) floaters.push({ x, y, text, c: col, t: 0, size: 22 });
+    if (n > 0) for (const m of Object.keys(MILESTONES).map(Number)) if (before < m && score >= m) { toast(MILESTONES[m], 2600); return true; }
+    return false;
+  }
+  function showCombo() {
+    const c = $("combo");
+    if (combo >= 3) { c.hidden = false; c.textContent = "连切 ×" + combo; } else c.hidden = true;
+  }
+  function breakCombo() { combo = 0; showCombo(); }
+
+  function segDist(x, y, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    let u = L ? ((x - ax) * dx + (y - ay) * dy) / L : 0; u = clamp(u, 0, 1);
+    return Math.hypot(x - (ax + dx * u), y - (ay + dy * u));
+  }
+
+  function cutFruit(f, h) {
+    f.cut = true;
+    const ang = Math.atan2(h.y - h.py, h.x - h.px);
+    const F = FRUITS[f.kind];
+    if (f.kind === "bomb") { hitBomb(f); return; }
+    sliced++; combo++; maxCombo = Math.max(maxCombo, combo); showCombo();
+    h.swipeHits++;
+    const nx = -Math.sin(ang), ny = Math.cos(ang), push = unit() * 0.9;
+    for (const s of [-1, 1]) halves.push({ kind: f.kind, r: f.r, x: f.x + nx * s * 3, y: f.y + ny * s * 3, vx: f.vx * 0.5 + nx * s * push + Math.cos(ang) * 60, vy: Math.min(f.vy, 0) * 0.3 + ny * s * push - 80, ang, rot: 0, vr: s * rand(2, 4.5), s, t: 0 });
+    for (let i = 0; i < 18; i++) {
+      const a = ang + rand(-1.2, 1.2) + (Math.random() < 0.5 ? Math.PI : 0), v = rand(80, 360);
+      drops.push({ x: f.x, y: f.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: 0, l: rand(0.4, 0.8), c: Math.random() < 0.25 ? "#ffffff" : F.juice, s: rand(2, 5) });
+    }
+    splats.push({ x: f.x, y: f.y, r: f.r * rand(1.1, 1.5), c: F.juice, t: 0, seed: Math.random() * 100 });
+    if (splats.length > 14) splats.shift();
+    sfx.slice(combo);
+    const bonus = combo >= 12 ? 2 : combo >= 5 ? 1 : 0;
+    if (f.kind === "gold") {
+      golds++; sfx.gold();
+      if (!addScore(5 + bonus, f.x, f.y - f.r, "+" + (5 + bonus), "#ffd86b")) toast(pick(GOLD_LINES), 2000);
+    } else addScore(1 + bonus, f.x, f.y - f.r, "+" + (1 + bonus));
+  }
+
+  function hitBomb(f) {
+    bombsHit++; breakCombo(); sfx.bomb(); shake = 0.45; flash = 1;
+    timeLeft = Math.max(0.5, timeLeft - 3);
+    addScore(-5, f.x, f.y - f.r, "-5  -3秒", "#ff7a59");
+    for (let i = 0; i < 30; i++) {
+      const a = Math.random() * 6.283, v = rand(100, 480);
+      drops.push({ x: f.x, y: f.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, l: rand(0.4, 0.9), c: pick(["#ff7a59", "#ffd86b", "#8a8494", "#ffffff"]), s: rand(2, 6) });
+    }
+    toast(pick(BOMB_LINES), 2200);
+  }
+
+  // when a swing slows down, count how many pieces it took in one go
+  function endSwipe(h) {
+    if (h.swipeHits >= 2) {
+      const n = h.swipeHits, bonus = n >= 3 ? n : 1;
+      bestMulti = Math.max(bestMulti, n); sfx.multi(n);
+      addScore(bonus, h.x, h.y - 40, (MULTI_WORDS[Math.min(n, 5)] || n + "连切！") + " +" + bonus, "#8ff0c4");
+    }
+    h.swipeHits = 0;
+  }
+
+  function checkCuts(now, dt) {
+    for (const h of hands) {
+      if (!h) continue;
+      const live = now - h.seen < HAND_HOLD;
+      const fast = live && h.speed >= CUT_SPEED;
+      if (fast) {
+        if (!h.swiping) { h.swiping = true; swipes++; if (h.speed > CUT_SPEED * 1.8) sfx.whoosh(); }
+        h.slowT = 0; idleT = 0;
+      } else if (h.swiping) {
+        h.slowT += dt;
+        if (h.slowT > 0.16) { h.swiping = false; endSwipe(h); }
+      }
+      if (!fast || !h.sweep) { if (live) h.sweep = false; continue; }
+      for (const f of fruits) {
+        if (f.cut) continue;
+        const reach = f.r * 1.15 + 10;
+        if (segDist(f.x, f.y, h.px, h.py, h.x, h.y) < reach) cutFruit(f, h);
+      }
+      h.sweep = false;
+    }
+  }
+
+  function endGame() {
+    playing = false; phase = "end";
+    $("chip").hidden = true; $("combo").hidden = true; fruits = []; queue = [];
+    sfx.end();
+    const isRecord = score > best;
+    if (isRecord) { best = score; saveBest(best); $("bestHud").textContent = best; }
+    $("endScore").textContent = score;
+    $("endStats").textContent = `切开 ${sliced} 个，最多一刀 ${bestMulti || (sliced ? 1 : 0)} 个，最高连切 ${maxCombo}` + (golds ? `，金桃 ${golds} 颗` : "") + (bombsHit ? `，碰了 ${bombsHit} 次炸弹` : "");
+    const meters = Math.round(moveDist * 0.4);
+    $("endMove").textContent = `两只手挥了 ${swipes} 刀，一共挥了大约 ${meters} 米`;
+    $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : "最高分：" + best;
+    $("endLine").textContent = "克里：" + pick(END_LINES);
+    $("endScreen").hidden = false;
+  }
+
+  function move(dt) {
+    const g = gravity();
+    for (const f of fruits) {
+      f.t += dt; f.vy += g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
+      if (!f.cut && f.vy > 0 && f.y > H + f.r * 1.5) {
+        f.gone = true;
+        if (f.kind !== "bomb") breakCombo();
+      }
+    }
+    fruits = fruits.filter((f) => !f.cut && !f.gone);
+    for (const h of halves) { h.t += dt; h.vy += g * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.rot += h.vr * dt; }
+    halves = halves.filter((h) => h.y < H + h.r * 2 && h.t < 4);
+  }
+
+  function update(dt, now) {
+    if (!playing || paused) return;
+    const seen = bodyVisible(now);
+    const chip = $("chip");
+    if (phase === "wait") {
+      if (seen) { countT += dt; chip.textContent = "看到你啦，举起手准备…"; if (countT > 0.8) { phase = "count"; countT = 3.4; lastBeep = 4; } }
+      else { countT = 0; chip.textContent = "让克里看到你的上半身和双手"; }
+      return;
+    }
+    if (phase === "count") {
+      countT -= dt;
+      const n = Math.ceil(countT - 0.4);
+      const el = $("count");
+      if (n >= 1) { el.hidden = false; el.textContent = n; if (n < lastBeep) { sfx.beep(660); lastBeep = n; } }
+      else { el.hidden = false; el.textContent = "切！"; if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; toast("我抛水果，你来切。别碰炸弹哦", 2200); } }
+      if (countT <= 0) { el.hidden = true; phase = "play"; }
+      return;
+    }
+    if (phase !== "play") return;
+    frozen = !seen;
+    if (frozen) { chip.textContent = "我看不到你啦，往后退一点"; return; } // clock and fruit wait for her
+    chip.textContent = frenzy > 0 ? "水果雨！两只手一起挥！" : combo >= 5 ? "手感来了！" : "挥手臂切水果";
+
+    timeLeft -= dt;
+    $("time").textContent = Math.max(0, Math.ceil(timeLeft));
+    if (timeLeft <= 0) { endGame(); return; }
+
+    // fruit rain once, around the 20-second mark
+    if (!frenzyDone && timeLeft <= 20) { frenzyDone = true; frenzy = 6; frenzyTimer = 0; sfx.frenzy(); toast("水果雨来啦！两只手一起挥！", 2400); }
+    if (frenzy > 0) {
+      frenzy -= dt; frenzyTimer -= dt;
+      if (frenzyTimer <= 0) {
+        frenzyTimer = 0.24; frenzySide *= -1;
+        const sw = unit(), cx = body ? body.cx : W / 2;
+        launch(pick(NORMAL), { ax: cx + frenzySide * sw * rand(0.6, 2.6), sx: frenzySide < 0 ? rand(0, W * 0.3) : rand(W * 0.7, W) });
+      }
+    } else {
+      waveTimer -= dt;
+      if (waveTimer <= 0 && queue.length === 0) { wave(); waveTimer = 1.8 - 0.8 * level(); }
+    }
+    for (const q of queue) q.at -= dt;
+    for (const q of queue.filter((q) => q.at <= 0)) launch(q.kind);
+    queue = queue.filter((q) => q.at > 0);
+
+    move(dt);
+    checkCuts(now, dt);
+    idleT += dt;
+    if (idleT > 6) { idleT = 0; toast(pick(IDLE_LINES), 1800); }
+  }
+
+  // ---------- drawing ----------
+  function blob(x, y, r, seed) {
+    ctx.beginPath();
+    for (let i = 0; i <= 12; i++) {
+      const a = (i / 12) * Math.PI * 2, k = 0.75 + 0.25 * Math.sin(seed + i * 2.3) + 0.12 * Math.sin(seed * 3 + i * 5.1);
+      const px = x + Math.cos(a) * r * k, py = y + Math.sin(a) * r * k;
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  function heart(x, y, s) {
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.2);
+    ctx.bezierCurveTo(x, y - s * 0.5, x - s * 0.5, y - s * 0.5, x - s * 0.5, y - s * 0.2);
+    ctx.bezierCurveTo(x - s * 0.5, y + s * 0.1, x, y + s * 0.3, x, y + s * 0.5);
+    ctx.bezierCurveTo(x, y + s * 0.3, x + s * 0.5, y + s * 0.1, x + s * 0.5, y - s * 0.2);
+    ctx.bezierCurveTo(x + s * 0.5, y - s * 0.5, x, y - s * 0.5, x, y - s * 0.2); ctx.fill();
+  }
+
+  // whole piece, drawn around (0,0)
+  function drawSkin(kind, r, t) {
+    const F = FRUITS[kind];
+    const ry = kind === "lemon" ? r * 0.8 : r;
+    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.1, 0, 0, r * 1.05);
+    g.addColorStop(0, kind === "bomb" ? "#5b5866" : "#ffffff"); g.addColorStop(0.18, F.skin); g.addColorStop(1, F.dark);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2); ctx.fill();
+    if (kind === "melon") {
+      ctx.strokeStyle = F.dark; ctx.lineWidth = r * 0.13; ctx.lineCap = "round";
+      for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(i) * r * 0.24 + r * 0.06, r * 0.96, 0, -1.3, 1.3); ctx.stroke(); if (i) { ctx.beginPath(); ctx.ellipse(0, 0, Math.abs(i) * r * 0.24 + r * 0.06, r * 0.96, 0, Math.PI - 1.3, Math.PI + 1.3); ctx.stroke(); } }
+    } else if (kind === "apple" || kind === "peach") {
+      ctx.strokeStyle = "#6b3f2a"; ctx.lineWidth = r * 0.08; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.8); ctx.quadraticCurveTo(r * 0.05, -r * 1.05, r * 0.15, -r * 1.15); ctx.stroke();
+      ctx.fillStyle = "#4caf50"; ctx.beginPath(); ctx.ellipse(r * 0.35, -r * 0.98, r * 0.28, r * 0.12, -0.5, 0, Math.PI * 2); ctx.fill();
+      if (kind === "peach") { ctx.strokeStyle = "rgba(200,70,60,0.35)"; ctx.lineWidth = r * 0.06; ctx.beginPath(); ctx.arc(-r * 0.15, 0, r * 0.85, -1, 1); ctx.stroke(); }
+    } else if (kind === "orange") {
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      for (let i = 0; i < 10; i++) { ctx.beginPath(); ctx.arc(Math.cos(i * 2.1) * r * 0.55, Math.sin(i * 1.7) * r * 0.55, r * 0.05, 0, 7); ctx.fill(); }
+      ctx.fillStyle = "#4caf50"; ctx.beginPath(); ctx.arc(0, -r * 0.92, r * 0.1, 0, 7); ctx.fill();
+    } else if (kind === "kiwi") {
+      ctx.fillStyle = "rgba(60,40,20,0.35)";
+      for (let i = 0; i < 18; i++) { ctx.beginPath(); ctx.arc(Math.cos(i * 2.4) * r * 0.7 * ((i % 3) / 3 + 0.3), Math.sin(i * 2.4) * r * 0.7 * ((i % 3) / 3 + 0.3), r * 0.035, 0, 7); ctx.fill(); }
+    } else if (kind === "lemon") {
+      ctx.fillStyle = F.skin; ctx.beginPath(); ctx.ellipse(r * 0.98, 0, r * 0.14, r * 0.1, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(-r * 0.98, 0, r * 0.14, r * 0.1, 0, 0, 7); ctx.fill();
+    } else if (kind === "gold") {
+      ctx.fillStyle = "rgba(255,140,170,0.9)"; heart(0, r * 0.05, r * 0.95);
+      ctx.fillStyle = "#6b3f2a"; ctx.font = `800 ${Math.round(r * 0.36)}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("克里", 0, r * 0.04);
+    } else if (kind === "bomb") {
+      ctx.fillStyle = "#3d3a46"; ctx.fillRect(-r * 0.25, -r * 1.12, r * 0.5, r * 0.3);
+      ctx.strokeStyle = "#c9a26b"; ctx.lineWidth = r * 0.08; ctx.beginPath(); ctx.moveTo(0, -r * 1.1); ctx.quadraticCurveTo(r * 0.3, -r * 1.45, r * 0.5, -r * 1.3); ctx.stroke();
+      const sp = 0.6 + 0.4 * Math.sin(t * 30);
+      ctx.fillStyle = `rgba(255,216,107,${sp})`; ctx.beginPath(); ctx.arc(r * 0.52, -r * 1.32, r * 0.16 * (0.7 + sp * 0.5), 0, 7); ctx.fill();
+      ctx.fillStyle = "#ff7a59"; ctx.font = `800 ${Math.round(r * 0.75)}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("✕", 0, r * 0.05);
+    }
+    if (kind !== "bomb") { ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 0.42, r * 0.22, r * 0.12, -0.7, 0, Math.PI * 2); ctx.fill(); }
+  }
+
+  // the cut face, drawn around (0,0)
+  function drawFlesh(kind, r) {
+    const F = FRUITS[kind];
+    ctx.fillStyle = F.rim; ctx.beginPath(); ctx.arc(0, 0, r * 0.9, 0, 7); ctx.fill();
+    ctx.fillStyle = F.flesh; ctx.beginPath(); ctx.arc(0, 0, r * (kind === "melon" ? 0.78 : 0.82), 0, 7); ctx.fill();
+    if (kind === "melon") { ctx.fillStyle = "#2b1d1d"; for (let i = 0; i < 9; i++) { const a = i * 0.7, d = r * (0.35 + (i % 2) * 0.2); ctx.beginPath(); ctx.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * 0.04, r * 0.07, a, 0, 7); ctx.fill(); } }
+    else if (kind === "orange" || kind === "lemon") { ctx.strokeStyle = F.rim; ctx.lineWidth = r * 0.05; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * r * 0.8, Math.sin(a) * r * 0.8); ctx.stroke(); } }
+    else if (kind === "kiwi") { ctx.fillStyle = "#f4f9d8"; ctx.beginPath(); ctx.arc(0, 0, r * 0.25, 0, 7); ctx.fill(); ctx.fillStyle = "#1d1d14"; for (let i = 0; i < 14; i++) { const a = i * 0.45; ctx.beginPath(); ctx.arc(Math.cos(a) * r * 0.36, Math.sin(a) * r * 0.36, r * 0.035, 0, 7); ctx.fill(); } }
+    else if (kind === "apple") { ctx.fillStyle = "#6b3f2a"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.15, 0, r * 0.05, r * 0.09, 0, 0, 7); ctx.fill(); } }
+    else if (kind === "peach") { ctx.fillStyle = "#a0522d"; ctx.beginPath(); ctx.ellipse(0, 0, r * 0.28, r * 0.36, 0, 0, 7); ctx.fill(); }
+    else if (kind === "gold") { ctx.fillStyle = "rgba(255,140,170,0.9)"; heart(0, r * 0.05, r * 0.6); }
+  }
+
+  function drawFruit(f, t) {
+    ctx.save(); ctx.translate(f.x, f.y);
+    if (f.kind === "bomb") { const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, f.r * 1.8); glow.addColorStop(0, "rgba(255,90,60,0.35)"); glow.addColorStop(1, "rgba(255,90,60,0)"); ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, f.r * 1.8, 0, 7); ctx.fill(); }
+    if (f.kind === "gold") { const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, f.r * 1.9); glow.addColorStop(0, "rgba(255,216,107,0.5)"); glow.addColorStop(1, "rgba(255,216,107,0)"); ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, f.r * 1.9, 0, 7); ctx.fill(); }
+    ctx.rotate(f.kind === "gold" || f.kind === "bomb" ? Math.sin(f.t * 3) * 0.25 : f.rot);
+    drawSkin(f.kind, f.r, t);
+    ctx.restore();
+  }
+
+  function drawHalf(h) {
+    ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.ang + h.rot);
+    ctx.beginPath(); ctx.rect(-h.r * 1.6, h.s > 0 ? 0 : -h.r * 1.6, h.r * 3.2, h.r * 1.6); ctx.clip();
+    ctx.globalAlpha = clamp(1.6 - h.t * 0.6, 0, 1);
+    drawSkin(h.kind, h.r, 0);
+    drawFlesh(h.kind, h.r);
+    ctx.restore();
+  }
+
+  function drawTrail(h, k, now) {
+    const pts = h.trail.filter((p) => now - p.t < 200);
+    if (pts.length < 2) {
+      ctx.fillStyle = HAND_COL[k]; ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(h.x, h.y, 8, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      return;
+    }
+    const sharp = h.speed >= CUT_SPEED;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], u = i / (pts.length - 1);
+      if (Math.hypot(b.x - a.x, b.y - a.y) > unit() * 3.2) continue;
+      ctx.strokeStyle = sharp ? "#ffffff" : HAND_COL[k];
+      ctx.globalAlpha = (sharp ? 0.9 : 0.35) * u;
+      ctx.lineWidth = (sharp ? 14 : 7) * u + 1;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      if (sharp) { ctx.strokeStyle = HAND_COL[k]; ctx.globalAlpha = 0.5 * u; ctx.lineWidth = (sharp ? 26 : 10) * u + 2; ctx.stroke(); }
+    }
+    ctx.globalAlpha = 0.85; ctx.fillStyle = sharp ? "#ffffff" : HAND_COL[k];
+    ctx.beginPath(); ctx.arc(h.x, h.y, sharp ? 9 : 7, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  }
+
+  const stars = Array.from({ length: 40 }, () => ({ x: Math.random(), y: Math.random() * 0.6, s: Math.random() * 1.5 + 0.4, p: Math.random() * 6 }));
+
+  function draw(t, dt) {
+    ctx.save();
+    if (shake > 0) { shake -= dt; const m = 10 * (shake / 0.45); ctx.translate(rand(-m, m), rand(-m, m)); }
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2b1d33"); g.addColorStop(0.55, "#5a3352"); g.addColorStop(1, "#a85d5a");
+    ctx.fillStyle = g; ctx.fillRect(-12, -12, W + 24, H + 24);
+    if (video.readyState >= 2 && video.srcObject) {
+      const vw = video.videoWidth, vh = video.videoHeight;
+      const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+      ctx.save(); ctx.globalAlpha = 0.36; ctx.translate(W, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+      ctx.fillStyle = "rgba(60, 30, 60, 0.3)"; ctx.fillRect(0, 0, W, H);
+    }
+    for (const s of stars) {
+      ctx.globalAlpha = 0.25 + 0.3 * Math.sin(t * 0.0015 + s.p);
+      ctx.fillStyle = "#fff4c9"; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // juice stains fade away
+    splats = splats.filter((p) => (p.t += dt) < 1.6);
+    for (const p of splats) { ctx.globalAlpha = 0.45 * (1 - p.t / 1.6); ctx.fillStyle = p.c; blob(p.x, p.y, p.r, p.seed); }
+    ctx.globalAlpha = 1;
+
+    const seen = t - lastBodySeen < 800;
+    if (seen && joints) {
+      ctx.strokeStyle = "rgba(255, 240, 250, 0.28)"; ctx.lineWidth = 6; ctx.lineCap = "round";
+      const seg = (a, b, ok = true) => { if (!ok) return; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+      seg(joints.ls, joints.rs);
+      seg(joints.ls, joints.le, joints.show[0]); seg(joints.le, joints.lw, joints.show[0] && joints.show[2]);
+      seg(joints.rs, joints.re, joints.show[1]); seg(joints.re, joints.rw, joints.show[1] && joints.show[3]);
+    }
+
+    for (const h of halves) drawHalf(h);
+    for (const f of fruits) drawFruit(f, t / 1000);
+
+    drops = drops.filter((p) => (p.t += dt) < p.l);
+    for (const p of drops) {
+      p.vy += 700 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = 1 - p.t / p.l; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    hands.forEach((h, k) => { if (h && t - h.seen < HAND_HOLD) drawTrail(h, k, t); });
+
+    floaters = floaters.filter((p) => (p.t += dt) < 0.9);
+    for (const p of floaters) {
+      ctx.globalAlpha = 1 - p.t / 0.9; ctx.fillStyle = p.c;
+      ctx.font = `800 ${p.size}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineWidth = 5; ctx.strokeStyle = "rgba(30,14,30,0.6)"; ctx.strokeText(p.text, p.x, p.y - p.t * 50);
+      ctx.fillText(p.text, p.x, p.y - p.t * 50);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    if (flash > 0) { flash = Math.max(0, flash - dt * 2.5); ctx.fillStyle = `rgba(255,120,90,${flash * 0.55})`; ctx.fillRect(0, 0, W, H); }
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    track(now);
+    if (!paused) update(dt, now);
+    draw(now, paused || frozen ? 0 : dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function setPause(on) {
+    if (on && (!playing || phase === "end")) return;
+    paused = on; $("pauseScreen").hidden = !on; last = performance.now();
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) setPause(true); });
+  $("pauseBtn").addEventListener("click", () => setPause(true));
+  $("goOnBtn").addEventListener("click", () => setPause(false));
+  $("quitBtn").addEventListener("click", () => { setPause(false); if (phase === "play") endGame(); else { playing = false; phase = "idle"; $("hud").hidden = true; $("chip").hidden = true; $("count").hidden = true; $("startScreen").hidden = false; } });
+  $("startBtn").addEventListener("click", () => { if (testMode) { initAudio(); $("startScreen").hidden = true; startGame(); } else startCamera(); });
+  $("againBtn").addEventListener("click", () => { initAudio(); startGame(); });
+</script>
+</body>
+</html>
