@@ -25,18 +25,18 @@
     display: flex; gap: 6px; align-items: baseline; }
   .pill b { color: var(--gold); font-size: 30px; font-variant-numeric: tabular-nums; }
   .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 44px; height: 44px; font-size: 18px; cursor: pointer; }
-  .combo { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); transform: translateX(-50%); z-index: 3;
+  .combo { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); z-index: 3;
     color: var(--gold); font-weight: 800; font-size: 34px; text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
   .chip { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); transform: translateX(-50%); z-index: 3;
     background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 10px 22px; font-size: clamp(18px, 4.6vw, 26px); font-weight: 700; white-space: nowrap; }
   .count { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none;
     font-size: 150px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
-  .say { position: fixed; left: 50%; top: 42%; z-index: 4; transform: translate(-50%, -50%) scale(0.8); pointer-events: none;
-    background: rgba(255, 248, 236, 0.94); color: var(--ink); border-radius: 26px; padding: 14px 26px; max-width: 92vw;
-    font-size: clamp(30px, 8vw, 58px); font-weight: 800; text-align: center; line-height: 1.25; box-shadow: 0 10px 40px rgba(0,0,0,0.45);
+  .say { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 74px); z-index: 4; transform: translate(-50%, 0) scale(0.85); pointer-events: none;
+    background: rgba(255, 248, 236, 0.78); color: var(--ink); border-radius: 22px; padding: 8px 22px; max-width: 78vw;
+    font-size: clamp(24px, 6vw, 44px); font-weight: 800; text-align: center; line-height: 1.25; box-shadow: 0 10px 40px rgba(0,0,0,0.45);
     opacity: 0; transition: opacity 0.2s, transform 0.25s; }
-  .say.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  .say small { display: block; font-size: 0.42em; color: #a0587e; margin-bottom: 2px; }
+  .say.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  .say small { display: inline; font-size: 0.5em; margin-right: 8px; color: #a0587e; margin-bottom: 2px; }
   .warn { position: fixed; left: 50%; top: 50%; z-index: 4; transform: translate(-50%, -50%); pointer-events: none;
     background: rgba(255, 122, 162, 0.95); color: #fff; border-radius: 26px; padding: 16px 30px; font-size: clamp(32px, 9vw, 64px); font-weight: 800; text-align: center; }
   .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(30, 20, 48, 0.6); overflow-y: auto; }
@@ -55,6 +55,9 @@
   .levels button { flex: 1; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--soft); padding: 8px 0; font-size: 16px; font-family: inherit; cursor: pointer; }
   .levels button.on { background: var(--mint); color: var(--ink); font-weight: 800; border-color: var(--mint); }
   .levels button small { display: block; font-size: 11px; opacity: 0.75; }
+  .toggles { display: flex; gap: 10px; justify-content: center; margin: 10px 0 2px; flex-wrap: wrap; }
+  .toggles label { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; cursor: pointer; }
+  .toggles input { width: 18px; height: 18px; accent-color: #8ff0c4; }
   .sep { margin: 16px 0 4px; border-top: 1px solid var(--line); }
   .big { font-size: 56px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
   .record { color: var(--mint); font-weight: 700; }
@@ -87,6 +90,11 @@
       <span><i class="dot" style="background:#ffd86b">跳</i>金星：跳起来用头顶到</span>
       <span><i class="dot" style="background:#8cc4ff">手</i>蓝星：伸手碰到</span>
       <span><i class="dot" style="background:#ff9ec0">克</i>克里心：手碰，加分多</span>
+      <span><i class="dot" style="background:#c9a7ff">蹲</i>紫星：蹲下用头碰（要开）</span>
+    </div>
+    <div class="toggles">
+      <label><input type="checkbox" id="noJumpBox"> 不跳</label>
+      <label><input type="checkbox" id="squatBox"> 加蹲下</label>
     </div>
     <p>开局先量一次你的身高和手能够到的高度，量完就记住你站的位置，别往前走，走近了星星不算。</p>
     <button class="btn" id="normalBtn">普通模式 · 60 秒</button>
@@ -140,8 +148,15 @@
 
   // ---------- mode + bests ----------
   let mode = "normal", level = 1;
+  const opt = { noJump: false, squat: false };
+  try { Object.assign(opt, JSON.parse(localStorage.getItem("keli-starjump-opts") || "{}")); } catch {}
+  const saveOpt = () => { try { localStorage.setItem("keli-starjump-opts", JSON.stringify(opt)); } catch {} };
+  $("noJumpBox").checked = opt.noJump; $("squatBox").checked = opt.squat;
+  $("noJumpBox").addEventListener("change", (e) => { opt.noJump = e.target.checked; saveOpt(); best = loadBest(); });
+  $("squatBox").addEventListener("change", (e) => { opt.squat = e.target.checked; saveOpt(); best = loadBest(); });
   const LEVELS = { 1: { bpm: 88, name: "一级" }, 2: { bpm: 100, name: "二级" }, 3: { bpm: 114, name: "三级" } };
-  const bestKey = () => (mode === "normal" ? "keli-starjump2-best" : "keli-starjump-rhythm-" + level);
+  const optTag = () => (opt.noJump ? "-nj" : "") + (opt.squat ? "-sq" : "");
+  const bestKey = () => (mode === "normal" ? "keli-starjump2-best" : "keli-starjump-rhythm-" + level) + optTag();
   function loadBest() { try { return parseInt(localStorage.getItem(bestKey()) || "0", 10) || 0; } catch { return 0; } }
   function saveBest(v) { try { localStorage.setItem(bestKey(), String(v)); } catch {} }
   let best = loadBest();
@@ -237,7 +252,7 @@
     if (!air) {
       if (rise > 0.28 && now - lastLand > 250) { air = true; airSince = now; }
       else if (now - lastLand > 300) {
-        const k = Math.abs(rise) < 0.15 ? 0.04 : rise < 0 ? 0.2 : 0.02;
+        const k = Math.abs(rise) < 0.15 ? 0.04 : rise < -0.3 ? 0 : 0.03; // deep down = squatting, keep standing height
         base.sy += (sy - base.sy) * k; base.sw += (sw - base.sw) * 0.08;
       }
     } else if (rise < 0.12) { air = false; lastLand = now; }
@@ -272,11 +287,12 @@
     clearTimeout(sayTimer); sayTimer = setTimeout(() => $("say").classList.remove("show"), ms);
   }
   let words = [];
-  function word(x, y, text, c) { words.push({ x, y, text, c, t: 0 }); }
+  function word(x, y, text, c, size = 40) { words.push({ x, y, text, c, size, t: 0 }); }
 
   // ---------- game state ----------
   let playing = false, phase = "idle", paused = false;
   // phases: calStand | calReach | count | play | end   (rhythm uses Beat clock in play)
+  let squatCaught = 0;
   let score = 0, timeLeft = 60, combo = 0, maxCombo = 0, caught = 0, jumpCaught = 0, jumps = 0, perfect = 0, good = 0, missed = 0;
   let stars = [], sparks = [], spawnTimer = 0, countT = 0, lastBeep = 0, tooClose = false;
   let chart = [], chartIdx = 0, bt = 0.6, endT = 0, nextBar = 0, barIdx = 0, totalBars = 0, beatPaused = false, lostSince = 0;
@@ -285,7 +301,7 @@
   onJump = () => { if (phase !== "play") return; jumps++; S.hop(); if (JUMP_COUNT[jumps] && mode === "normal") say(JUMP_COUNT[jumps], 1800); };
 
   function resetRound() {
-    score = 0; timeLeft = 60; combo = 0; maxCombo = 0; caught = 0; jumpCaught = 0; jumps = 0; perfect = 0; good = 0; missed = 0;
+    squatCaught = 0; score = 0; timeLeft = 60; combo = 0; maxCombo = 0; caught = 0; jumpCaught = 0; jumps = 0; perfect = 0; good = 0; missed = 0;
     stars = []; sparks = []; words = []; spawnTimer = 0.5; tooClose = false;
     $("score").textContent = "0"; $("combo").hidden = true; $("warn").hidden = true;
     best = loadBest(); $("bestHud").textContent = best;
@@ -316,15 +332,21 @@
     return { x, y };
   }
   function reachPos(side, band) { // band: "top" | "mid" | "any"
-    const top = Math.max(118, cal.reach + cal.sw * 0.2), low = cal.sy - cal.sw * 0.1;
-    let y = band === "top" ? rnd(top, top + (low - top) * 0.4) : band === "mid" ? rnd(top + (low - top) * 0.45, low) : rnd(top, low);
+    const top = Math.max(118, cal.reach + cal.sw * 0.12), low = cal.sy - cal.sw * 0.1;
+    if (band === "any") band = Math.random() < 0.6 ? "top" : "mid";
+    let y = band === "top" ? rnd(top, top + (low - top) * 0.35) : rnd(top + (low - top) * 0.4, low);
     const near = y < cal.head; // high up: can be close in; at shoulder height: out to the side
     const dx = cal.sw * (near ? rnd(0.5, 1.9) : rnd(1.2, 2.1));
     const x = clamp(cal.cx + side * dx, 60, W - 60);
     return { x, y: clamp(y, 118, H - 90) };
   }
+  function squatPos() {
+    const x = clamp(cal.cx + rnd(-0.6, 0.6) * cal.sw, 60, W - 60);
+    const y = clamp(cal.head + cal.sw * rnd(1.0, 1.3), 140, H - 120);
+    return { x, y };
+  }
   function makeStar(kind, p, extra = {}) {
-    const r = R() * (kind === "heart" ? 1.05 : kind === "jump" ? 1.1 : 1);
+    const r = R() * (kind === "heart" ? 1.05 : kind === "jump" || kind === "squat" ? 1.1 : 1);
     return Object.assign({ x: p.x, y: p.y, r, kind, t: 0, done: false, spin: Math.random() * 6 }, extra);
   }
 
@@ -333,12 +355,14 @@
     const elapsed = 60 - timeLeft;
     const roll = Math.random(), live = stars.filter((s) => !s.done);
     let kind = roll < 0.36 ? "jump" : elapsed > 6 && roll < 0.5 ? "heart" : "reach";
-    if (kind === "jump" && live.some((s) => s.kind === "jump")) kind = "reach";
-    const moving = elapsed > 5 && Math.random() < (kind === "heart" ? 0.2 : 0.45);
+    if (opt.noJump && kind === "jump") kind = "reach";
+    if (opt.squat && elapsed > 4 && Math.random() < 0.2) kind = "squat";
+    if ((kind === "jump" || kind === "squat") && live.some((s) => s.kind === "jump" || s.kind === "squat")) kind = "reach";
+    const moving = kind !== "squat" && elapsed > 5 && Math.random() < (kind === "heart" ? 0.2 : 0.45);
     const side = Math.random() < 0.5 ? -1 : 1;
-    const p = kind === "jump" ? jumpPos(Math.min(1, elapsed / 50) * Math.random()) : reachPos(side, "any");
+    const p = kind === "jump" ? jumpPos(Math.min(1, elapsed / 50) * Math.random()) : kind === "squat" ? squatPos() : reachPos(side, "any");
     if (live.some((s) => Math.hypot(s.x - p.x, s.y - p.y) < R() * 2.6)) return;
-    const life = kind === "jump" ? rnd(4, 5) : Math.max(2.8, 4 - elapsed * 0.02);
+    const life = kind === "jump" || kind === "squat" ? rnd(4, 5) : Math.max(2.8, 4 - elapsed * 0.02);
     const extra = { life };
     if (moving) {
       if (kind === "jump") extra.vx = side * cal.sw * rnd(0.35, 0.6), extra.x0 = cal.cx, extra.amp = cal.sw * 0.9;
@@ -363,12 +387,16 @@
     for (let b = 0; b < playBars; b++) {
       let pat = PAT[level](b);
       if (b >= playBars - 1) pat = [[0, "jump"]];
+      if (opt.squat && b < playBars - 1 && b % (level === 1 ? 4 : 2) === 1) pat = [[0, "squat"], [2.5, "reach"]];
+      if (opt.noJump) pat = pat.map(([o, k]) => [o, k === "jump" ? "pair" : k]);
       for (const [off, kind] of pat) {
         const t = (INTRO_BARS * 4 + b * 4 + off) * bt;
         const band = level === 1 ? (b % 2 ? "top" : "mid") : Math.random() < 0.5 ? "top" : "mid";
         if (kind === "pair") {
           chart.push({ t, kind: "reach", p: reachPos(-1, "top"), pitch: 84 });
           chart.push({ t, kind: "reach", p: reachPos(1, "top"), pitch: 88 });
+        } else if (kind === "squat") {
+          chart.push({ t, kind: "squat", p: squatPos(), pitch: 67 });
         } else if (kind === "jump") {
           chart.push({ t, kind: "jump", p: jumpPos(level === 1 ? 0.1 : level === 2 ? 0.3 : 0.5), pitch: 91 });
         } else {
@@ -420,12 +448,23 @@
     combo++; maxCombo = Math.max(maxCombo, combo);
     const c = $("combo");
     if (combo >= 3) { c.hidden = false; c.textContent = "连击 ×" + combo; } else c.hidden = true;
+    if (combo === 5 || combo === 10 || combo % 10 === 0 && combo >= 20) comboFanfare(combo);
     return combo >= 10 ? 2 : combo >= 5 ? 1 : 0;
+  }
+  function comboFanfare(n) {
+    word(W / 2, H * 0.22, "连击 " + n + "！", n >= 20 ? "#ff9ec0" : n >= 10 ? "#ffd86b" : "#8ff0c4", 56);
+    for (let i = 0; i < (n >= 20 ? 3 : n >= 10 ? 2 : 1); i++) burst(rnd(W * 0.2, W * 0.8), rnd(H * 0.15, H * 0.3), 26, ["#ffd86b", "#8ff0c4", "#ff9ec0", "#8cc4ff"][i % 4], n >= 20);
+    if (!Beat.ac) return;
+    const t = Beat.t + 0.05, bus = Beat.sfx;
+    if (n === 5) [76, 79, 84].forEach((m, i) => I.bell(t + i * 0.08, m, 0.12, 0.8, bus));
+    else if (n === 10) { [72, 76, 79, 84, 88].forEach((m, i) => I.bell(t + i * 0.07, m, 0.13, 1, bus)); I.crash(t + 0.35, 0.16, bus); }
+    else { [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => { I.bell(t + i * 0.06, m, 0.13, 1.1, bus); I.marimba(t + i * 0.06, m - 12, 0.2, bus); });
+      I.sleigh(t + 0.45, 0.04, bus); I.crash(t + 0.45, 0.2, bus); [84, 88, 91].forEach((m) => I.bell(t + 0.45, m, 0.1, 1.6, bus)); }
   }
   function breakCombo() { if (combo >= 5) word(W / 2, H * 0.3, "断了", "#ff9ec0"); combo = 0; $("combo").hidden = true; }
 
-  const BASEPTS = { reach: 1, jump: 3, heart: 3 };
-  const COLORS = { reach: ["#8cc4ff", "#e6f2ff"], jump: ["#ffd86b", "#fff6cf"], heart: ["#ff9ec0", "#ffe1ec"] };
+  const BASEPTS = { reach: 1, jump: 3, heart: 3, squat: 3 };
+  const COLORS = { reach: ["#8cc4ff", "#e6f2ff"], jump: ["#ffd86b", "#fff6cf"], heart: ["#ff9ec0", "#ffe1ec"], squat: ["#c9a7ff", "#f1e8ff"] };
 
   function catchStar(s, beatNow) {
     s.done = true; s.caughtAt = s.t; caught++;
@@ -440,6 +479,8 @@
     if (s.kind === "jump") {
       jumpCaught++; S.jump(); burst(s.x, s.y, 30, c1);
       if (mode === "normal" && !spoke && jumpCaught % 3 === 1) say(pick(JUMP_LINES), 1100);
+    } else if (s.kind === "squat") {
+      squatCaught++; S.jump(); burst(s.x, s.y, 26, c1);
     } else if (s.kind === "heart") {
       S.heart(); burst(s.x, s.y, 30, c1, true); if (!spoke) say(pick(KELI_LINES), 1500);
     } else { S.reach(combo); burst(s.x, s.y, 16, c1); }
@@ -448,6 +489,11 @@
 
   function canCatch(s) {
     if (tooClose || !body) return false;
+    if (s.kind === "squat") { // head down to it; forgiving: head low and roughly over it
+      const head = body.head;
+      if (Math.hypot(head.x - s.x, head.y - s.y) < s.r * 0.7 + cal.sw * 0.18) return true;
+      return head.y > cal.head + cal.sw * 0.75 && Math.abs(s.x - head.x) < cal.sw * 0.9;
+    }
     if (s.kind === "jump") {
       const head = body.head;
       if (Math.hypot(head.x - s.x, head.y - s.y) < s.r * 0.7 + cal.sw * 0.18) return true;
@@ -466,8 +512,8 @@
     $("endTitle").textContent = mode === "normal" ? "这局结束啦" : "节奏" + LEVELS[level].name + " 完成";
     $("endScore").textContent = score;
     $("endStats").textContent = mode === "normal"
-      ? `接了 ${caught} 颗，跳着顶到金星 ${jumpCaught} 颗，跳了 ${jumps} 下，最高连击 ${maxCombo}`
-      : `完美 ${perfect}，好 ${good}，漏了 ${missed}，金星 ${jumpCaught} 颗，最高连击 ${maxCombo}`;
+      ? `接了 ${caught} 颗` + (opt.noJump ? "" : `，金星 ${jumpCaught} 颗，跳了 ${jumps} 下`) + (opt.squat ? `，蹲下接 ${squatCaught} 颗` : "") + `，最高连击 ${maxCombo}`
+      : `完美 ${perfect}，好 ${good}，漏了 ${missed}` + (opt.noJump ? "" : `，金星 ${jumpCaught} 颗`) + (opt.squat ? `，紫星 ${squatCaught} 颗` : "") + `，最高连击 ${maxCombo}`;
     $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : "最高分：" + best;
     $("endLine").textContent = "克里：" + pick(END_LINES);
     $("endScreen").hidden = false;
@@ -524,7 +570,7 @@
 
     if (mode === "normal") {
       if (!seen) { chip.textContent = "我看不到你了，回到原位"; return; }
-      chip.textContent = tooClose ? "往后退" : air ? "在空中！" : "金星跳，蓝星伸手";
+      chip.textContent = tooClose ? "往后退" : air ? "在空中！" : opt.noJump ? (opt.squat ? "蓝星伸手，紫星蹲" : "伸手勾星星") : opt.squat ? "金星跳，紫星蹲，蓝星伸手" : "金星跳，蓝星伸手";
       if (tooClose) return; // timer waits
       timeLeft -= dt; $("time").textContent = Math.max(0, Math.ceil(timeLeft));
       if (timeLeft <= 0) { endGame(); return; }
@@ -692,7 +738,7 @@
       else starPath(s.x, s.y, r * (s.kind === "jump" ? 1 + 0.07 * Math.sin(t * 0.012 + s.spin) : 1), s.spin + t * 0.0008);
       ctx.fill();
       ctx.fillStyle = "#3b2a3f"; ctx.font = `800 ${Math.round(r * 0.62)}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(s.kind === "jump" ? "跳" : s.kind === "heart" ? "克" : "手", s.x, s.y + r * 0.04);
+      ctx.fillText({ jump: "跳", heart: "克", squat: "蹲", reach: "手" }[s.kind], s.x, s.y + r * 0.04);
       ctx.globalAlpha = 1;
     }
 
@@ -709,8 +755,8 @@
       ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c;
       if (p.heart) drawHeart(p.x, p.y, 14); else { ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill(); }
     }
-    words = words.filter((w) => (w.t += dt) < 0.9);
-    for (const w of words) { ctx.globalAlpha = 1 - Math.max(0, w.t - 0.5) / 0.4; label(w.text, w.x, w.y - w.t * 50, 40, w.c); }
+    words = words.filter((w) => (w.t += dt) < (w.size > 40 ? 1.3 : 0.9));
+    for (const w of words) { const L = w.size > 40 ? 1.3 : 0.9; ctx.globalAlpha = 1 - Math.max(0, w.t - (L - 0.4)) / 0.4; label(w.text, w.x, w.y - w.t * 50, w.size * (w.size > 40 ? Math.min(1, 0.6 + w.t * 3) : 1), w.c); }
     ctx.globalAlpha = 1;
   }
 
