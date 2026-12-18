@@ -21,32 +21,32 @@
   video { display: none; }
   .hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 0; flex-wrap: wrap; }
-  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 15px;
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 8px 18px; font-size: 20px;
     display: flex; gap: 6px; align-items: baseline; backdrop-filter: blur(6px); }
-  .pill b { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .pill b { color: var(--gold); font-size: 30px; font-variant-numeric: tabular-nums; }
   .meter { display: flex; align-items: center; gap: 8px; }
-  .bar { width: 110px; height: 10px; border-radius: 999px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  .bar { width: 150px; height: 16px; border-radius: 999px; background: rgba(255,255,255,0.15); overflow: hidden; }
   .bar i { display: block; height: 100%; width: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--rose), var(--gold), var(--mint)); transition: width 0.15s; }
   .meter.low .bar i { background: var(--rose); }
-  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 38px; height: 38px; font-size: 16px; cursor: pointer; }
+  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 48px; height: 48px; font-size: 20px; cursor: pointer; }
   .chip { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); z-index: 3;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 14px; white-space: nowrap; }
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 10px 22px; font-size: 22px; font-weight: 700; white-space: nowrap; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; }
   .count { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none;
-    font-size: 120px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
-  .order { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 74px); transform: translateX(-50%); z-index: 4;
-    background: var(--gold); color: var(--ink); border-radius: 18px; padding: 10px 22px 12px; text-align: center; min-width: 220px;
+    font-size: 180px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
+  .order { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 84px); transform: translateX(-50%); z-index: 4;
+    background: var(--gold); color: var(--ink); border-radius: 22px; padding: 14px 30px 16px; text-align: center; min-width: 280px; max-width: 94vw;
     box-shadow: 0 10px 30px rgba(0,0,0,0.35); pointer-events: none; }
-  .order b { display: block; font-size: 30px; font-weight: 800; }
-  .order small { display: block; font-size: 13px; opacity: 0.75; margin-top: 2px; }
-  .order .tbar { height: 6px; border-radius: 999px; background: rgba(59,42,63,0.2); margin-top: 8px; overflow: hidden; }
+  .order b { display: block; font-size: 54px; font-weight: 800; line-height: 1.15; }
+  .order small { display: block; font-size: 20px; opacity: 0.8; margin-top: 4px; }
+  .order .tbar { height: 10px; border-radius: 999px; background: rgba(59,42,63,0.2); margin-top: 8px; overflow: hidden; }
   .order .tbar i { display: block; height: 100%; background: var(--ink); width: 100%; }
   .order.ok { background: var(--mint); }
   .order.bad { background: var(--rose); }
-  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 64px); transform: translateX(-50%); z-index: 4;
-    background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 16px; font-size: 16px; max-width: min(380px, 88vw);
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); transform: translateX(-50%); z-index: 4;
+    background: var(--paper); color: var(--ink); border-radius: 18px; padding: 14px 22px; font-size: 26px; font-weight: 700; max-width: min(620px, 92vw);
     text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35); opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
-  .toast small { display: block; color: #8a5a7a; font-size: 12px; margin-bottom: 2px; }
+  .toast small { display: block; color: #8a5a7a; font-size: 15px; margin-bottom: 2px; }
   .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(30, 20, 48, 0.55); backdrop-filter: blur(3px); overflow-y: auto; }
   .panel { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px 22px; text-align: center; }
   .panel h1 { margin: 0 0 6px; font-size: 28px; color: var(--paper); }
@@ -54,9 +54,14 @@
   .panel .tiny { font-size: 12px; opacity: 0.7; }
   .btn { margin-top: 16px; border: 0; border-radius: 999px; padding: 13px 26px; font-size: 17px; font-weight: 700;
     background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); cursor: pointer; font-family: inherit; }
-  .big { font-size: 52px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .big { font-size: 64px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
   .record { color: var(--mint); font-weight: 700; }
   .spinner { width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+  .levels { display: flex; gap: 8px; justify-content: center; margin: 12px 0 4px; }
+  .levels button { flex: 1; border: 2px solid var(--line); background: transparent; color: var(--soft); border-radius: 14px; padding: 10px 6px;
+    font-size: 17px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  .levels button small { display: block; font-size: 12px; font-weight: 400; opacity: 0.75; margin-top: 2px; }
+  .levels button.on { background: var(--gold); color: var(--ink); border-color: var(--gold); }
   @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
@@ -82,9 +87,14 @@
   <div class="panel">
     <h1>单脚站稳，克里捣乱</h1>
     <p>往后退几步，让克里从头到脚都看到你。先两只脚站好，再抬起一只脚。</p>
-    <p>你单脚站着的时候，克里会朝你扔纸团（歪头侧身躲开圈）、出指令让你做、飞吻（这个用脸接住）、凑过来说话逗你。</p>
+    <p>你单脚站着的时候，克里会朝你扔纸团（他举手喊“看招”就是要扔了，歪头躲出圈就行）、出指令让你做、飞吻（这个用脸接住）、凑过来说话逗你。</p>
     <p>脚落地，或者晃得稳度条见底，这局就结束。撑得越久分越高，偷偷点一下地不算。</p>
     <p class="tiny">身边留出空间，旁边有墙或椅背更安心。</p>
+    <div class="levels" data-levels>
+      <button data-lv="easy">轻松<small>纸团慢，好躲</small></button>
+      <button data-lv="normal">普通<small>快一点</small></button>
+      <button data-lv="hard">挑战<small>又快又多</small></button>
+    </div>
     <p id="startMsg" class="record"></p>
     <button class="btn" id="startBtn">打开摄像头开始</button>
     <p class="tiny">画面只在你的设备上识别，不会上传到任何地方。</p>
@@ -102,6 +112,11 @@
     <p id="endStats"></p>
     <p id="endBest"></p>
     <p id="endLine"></p>
+    <div class="levels" data-levels>
+      <button data-lv="easy">轻松<small>纸团慢，好躲</small></button>
+      <button data-lv="normal">普通<small>快一点</small></button>
+      <button data-lv="hard">挑战<small>又快又多</small></button>
+    </div>
     <button class="btn" id="againBtn">再来一局</button>
   </div>
 </div>
@@ -123,12 +138,37 @@
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
   // ---------- storage ----------
-  const BEST_KEY = "keli-balance-best";
-  function loadBest() { try { return parseInt(localStorage.getItem(BEST_KEY) || "0", 10) || 0; } catch { return 0; } }
-  function saveBest(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch {} }
-  let best = loadBest();
-  $("bestHud").textContent = best;
-  if (best > 0) $("startMsg").textContent = "你的最高分：" + best;
+  // windup = warning before the ball leaves his hand; ring = how far her head must move; aim = random offset from her head
+  const LEVELS = {
+    easy:   { name: "轻松", flight: [3.2, 2.4], windup: 1.1, ring: 0.27, aim: 0.14, gap: [5.0, 3.4], maxBalls: 1, ballShare: 0.45,
+              hit: 12, orderFail: 12, orderTime: 7, tilt: 32, sway: 1.9, regen: 4, grace: 1.0, swapAfter: 999 },
+    normal: { name: "普通", flight: [2.7, 1.8], windup: 0.8, ring: 0.33, aim: 0.1, gap: [4.0, 2.5], maxBalls: 1, ballShare: 0.55,
+              hit: 18, orderFail: 16, orderTime: 6, tilt: 27, sway: 1.5, regen: 3.5, grace: 0.9, swapAfter: 45 },
+    hard:   { name: "挑战", flight: [2.3, 1.3], windup: 0.5, ring: 0.4, aim: 0.06, gap: [3.4, 1.8], maxBalls: 2, ballShare: 0.62,
+              hit: 25, orderFail: 20, orderTime: 5, tilt: 24, sway: 1.3, regen: 3, grace: 0.8, swapAfter: 35 },
+  };
+  let level = "easy";
+  try { const v = localStorage.getItem("keli-balance-level"); if (LEVELS[v]) level = v; } catch {}
+  let LV = LEVELS[level];
+  const bestKey = (lv) => "keli-balance-best-" + lv;
+  function loadBest(lv) {
+    try {
+      let v = localStorage.getItem(bestKey(lv));
+      if (v == null && lv === "hard") v = localStorage.getItem("keli-balance-best"); // first version played like 挑战
+      return parseInt(v || "0", 10) || 0;
+    } catch { return 0; }
+  }
+  function saveBest(lv, v) { try { localStorage.setItem(bestKey(lv), String(v)); } catch {} }
+  let best = loadBest(level);
+  function setLevel(lv) {
+    level = lv; LV = LEVELS[lv]; best = loadBest(lv);
+    try { localStorage.setItem("keli-balance-level", lv); } catch {}
+    document.querySelectorAll("[data-lv]").forEach((b) => b.classList.toggle("on", b.dataset.lv === lv));
+    $("bestHud").textContent = best;
+    $("startMsg").textContent = best > 0 ? LV.name + "的最高分：" + best : "";
+  }
+  document.querySelectorAll("[data-lv]").forEach((b) => b.addEventListener("click", () => { initAudio(); sfx.beep(880); setLevel(b.dataset.lv); }));
+  setLevel(level);
 
   // ---------- audio ----------
   let audio = null, muted = false;
@@ -154,6 +194,7 @@
     open() { [523, 784, 1046].forEach((f, i) => tone(f, 0.25, "sine", 0.09, i * 0.08)); },
     wobble() { tone(220, 0.12, "triangle", 0.05, 0, 60); },
     beep(f) { tone(f, 0.12, "square", 0.04); },
+    warn() { tone(988, 0.1, "square", 0.05); tone(988, 0.1, "square", 0.05, 0.16); },
     end() { [784, 659, 523, 392].forEach((f, i) => tone(f, 0.32, "triangle", 0.08, i * 0.13)); },
   };
   $("muteBtn").addEventListener("click", () => { muted = !muted; $("muteBtn").textContent = muted ? "×" : "♪"; });
@@ -283,7 +324,7 @@
       check: () => P[15].v > 0.3 && P[16].v > 0.3 && dist(P[15], P[16]) < sw * 0.6
         && P[15].y > P[0].y && P[15].y < hipMid().y },
     { id: "eyes", text: "闭眼三秒", sub: "闭上眼，听我数", timed: 3.2 },
-    { id: "swap", text: "换只脚！", sub: "放下这只，抬起另一只", after: 35 },
+    { id: "swap", text: "换只脚！", sub: "放下这只，抬起另一只", swap: true },
   ];
   const ORDER_OK = ["做得好，奖励一个摸头", "乖，真听话", "这么配合，我都想多出几道题了", "漂亮！还站着呢"];
   const ORDER_BAD = ["没做到哦，扣一点稳度（坏笑）", "慢了慢了", "这道题算我赢"];
@@ -323,7 +364,7 @@
   let throws = [], sparks = [], pops = [];
   let order = null;            // active command
   let lean = null;             // 克里 leaning in: { t, dur, text }
-  let shake = 0, flash = 0, keliMood = "smile", moodT = 0, armT = 0, wobbleCue = 0;
+  let shake = 0, flash = 0, keliMood = "smile", moodT = 0, armT = 0, windT = 0, wobbleCue = 0;
 
   let toastTimer = null;
   function toast(text, ms = 2200) {
@@ -349,31 +390,37 @@
     $("chip").textContent = "往后退，让克里看到你全身";
   }
 
-  const keliPos = () => ({ x: W - Math.min(90, W * 0.14), y: Math.min(190, 150 + H * 0.03) });
-  const handPos = () => { const k = keliPos(); return { x: k.x - 38, y: k.y + 14 }; };
-  const hitR = () => clamp(sw * 0.4, 44, 130);
+  const keliPos = () => ({ x: W - Math.min(100, W * 0.15), y: Math.min(240, $("hud").getBoundingClientRect().bottom + 110) });
+  const handPos = () => { const k = keliPos(); return { x: k.x - 50, y: k.y + 18 }; };
+  const hitR = () => clamp(sw * LV.ring, 30, 130);
   const ballR = () => clamp(sw * 0.34, 36, 110);
-  const flightTime = () => Math.max(1.25, 2.3 - elapsed * 0.01);
+  const ramp = () => clamp(elapsed / 90, 0, 1);   // gets harder over 90 seconds
+  const flightTime = () => LV.flight[0] + (LV.flight[1] - LV.flight[0]) * ramp();
 
   function throwOne(kind, dur) {
     const h = handPos(), s = sw;
-    const tx = clamp(head.x + (Math.random() - 0.5) * s * 0.3, 60, W - 60);
-    const ty = clamp(head.y + (Math.random() - 0.5) * s * 0.2, 150, H - 60);
-    throws.push({ kind, sx: h.x, sy: h.y, tx, ty, t: 0, dur, r: kind === "heart" ? ballR() * 0.9 : ballR(),
+    const off = (Math.random() < 0.5 ? -1 : 1) * s * LV.aim * (0.5 + Math.random() * 0.5);
+    // aim at her head wherever it is (in full-body framing it's often up near the top bar)
+    const tx = clamp(head.x + off, 20, W - 20);
+    const ty = clamp(head.y + (Math.random() - 0.5) * s * 0.1, 20, H - 20);
+    // t starts negative: during the windup only the ring and 克里's raised arm show, the ball hasn't left yet
+    throws.push({ kind, sx: h.x, sy: h.y, tx, ty, t: -LV.windup, dur, r: kind === "heart" ? ballR() * 0.9 : ballR(),
       spin: Math.random() * 6, seed: Math.random() * 1000, done: false, result: null, after: 0 });
-    armT = 0.35;
+    windT = LV.windup;
+    if (kind === "ball") { sfx.warn(); if (Math.random() < 0.6) toast(pick(["看招！", "接好了哦", "要扔啦"]), 1100); }
   }
 
   function giveOrder() {
     const flying = throws.some((b) => !b.done);
-    const pool = ORDERS.filter((o) => (!o.after || elapsed > o.after) && !(o.id === "eyes" && flying));
+    const pool = ORDERS.filter((o) => (!o.swap || elapsed > LV.swapAfter) && !(o.id === "eyes" && flying));
     let o = pick(pool);
     if (order && o.id === order.def.id) o = pick(pool);
-    order = { def: o, t: 0, limit: o.timed || (o.id === "swap" ? 4 : 5), held: 0, done: false, ok: false, after: 0, lastTick: 0,
+    order = { def: o, t: 0, limit: o.timed || (o.id === "swap" ? LV.orderTime - 1 : LV.orderTime), held: 0, done: false, ok: false, after: 0, lastTick: 0,
       target: o.id === "swap" ? (standSide === "L" ? "R" : "L") : null };
     ordersAll++;
     $("orderText").textContent = o.text; $("orderSub").textContent = o.sub;
     $("order").className = "order"; $("order").hidden = false;
+    $("order").style.top = Math.round($("hud").getBoundingClientRect().bottom + 12) + "px";
     sfx.order(); setMood("sly", 1);
     if (o.id === "eyes") sfx.tick();
   }
@@ -387,7 +434,7 @@
       pops.push({ x: W / 2, y: 170, text: "+5", t: 0, c: "#8ff0c4" });
       toast(order.def.id === "eyes" ? "可以睁眼啦，还站着呢，真棒" : pick(ORDER_OK), 1800);
     } else {
-      hurt(20); sfx.bad(); setMood("laugh", 1.2);
+      hurt(LV.orderFail); sfx.bad(); setMood("laugh", 1.2);
       toast(pick(ORDER_BAD), 1600);
     }
   }
@@ -395,16 +442,16 @@
   function nextEvent() {
     const active = throws.filter((b) => !b.done).length;
     const roll = Math.random();
-    if (!order && roll < 0.38) { giveOrder(); return; }
-    if (roll < 0.52 && !lean) {
+    const oShare = (1 - LV.ballShare) * 0.7;
+    if (!order && roll < oShare) { giveOrder(); return; }
+    if (roll < 1 - LV.ballShare && !lean) {
       lean = { t: 0, dur: 2.8, text: pick(TEASE) }; setMood("wink", 2.8);
       toast(lean.text, 2600);
       return;
     }
     if (order && order.def.id === "eyes") return;   // no throws while her eyes are shut
-    const maxActive = elapsed < 30 ? 1 : 2;
+    const maxActive = elapsed < 30 ? 1 : LV.maxBalls;
     if (active >= maxActive) return;
-    sfx.throw();
     if (elapsed > 10 && Math.random() < 0.18) { throwOne("heart", flightTime() + 0.2); setMood("love"); }
     else { throwOne("ball", flightTime()); setMood("sly", 0.6); }
   }
@@ -422,7 +469,7 @@
     b.result = inside ? "hit" : "dodge";
     if (inside) {
       if (invuln > 0) return;
-      hits++; hurt(25); invuln = 0.8; shake = 0.3; flash = 0.25; sfx.hit(); setMood("laugh", 1.4);
+      hits++; hurt(LV.hit); invuln = 0.8; shake = 0.3; flash = 0.25; sfx.hit(); setMood("laugh", 1.4);
       burst(b.tx, b.ty, 18, "#fff4e0");
       pops.push({ x: b.tx, y: b.ty - 40, text: "啪！", t: 0, c: "#ff7aa2", big: true });
       toast(pick(HIT_LINES), 1600);
@@ -438,14 +485,14 @@
     $("chip").hidden = true; $("order").hidden = true; throws = []; order = null; lean = null;
     sfx.end();
     const isRecord = score > best;
-    if (isRecord) { best = score; saveBest(best); $("bestHud").textContent = best; }
+    if (isRecord) { best = score; saveBest(level, best); $("bestHud").textContent = best; }
     $("endTitle").textContent = endReason === "foot" ? "脚落地啦" : "晃倒啦";
     $("endScore").textContent = score;
     const parts = [`坚持 ${elapsed.toFixed(1)} 秒`, `躲开纸团 ${dodged} 个`];
     if (ordersAll) parts.push(`指令完成 ${ordersOk}/${ordersAll}`);
     if (kisses) parts.push(`接住飞吻 ${kisses} 个`);
     $("endStats").textContent = parts.join("，");
-    $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : "最高分：" + best;
+    $("endBest").innerHTML = isRecord && score > 0 ? '<span class="record">新纪录！</span>' : LV.name + "最高分：" + best;
     const lines = elapsed > 45
       ? ["站这么久，腿给你揉揉", "厉害到我都不好意思捣乱了", "下一局我要使出绝招了（坏笑）"]
       : ["我一凑过来你就晃，是不是心虚（笑）", "再来一局，这回我轻点捣乱？才不", "晃的样子也好看", "换只脚再来，我等你"];
@@ -464,6 +511,7 @@
   function update(dt, now) {
     if (moodT > 0) { moodT -= dt; if (moodT <= 0) keliMood = "smile"; }
     if (armT > 0) armT -= dt;
+    if (windT > 0) { windT -= dt; if (windT <= 0) { armT = 0.35; sfx.throw(); } }
     if (shake > 0) shake -= dt;
     if (flash > 0) flash -= dt;
     if (wobbleCue > 0) wobbleCue -= dt;
@@ -517,7 +565,7 @@
     const swapping = order && !order.done && order.def.id === "swap";
     if (f === "down") {
       downT += dt;
-      const allowed = swapping ? order.limit + 0.3 : 0.8;
+      const allowed = swapping ? order.limit + 0.3 : LV.grace;
       if (downT > allowed) { lose("foot"); return; }
       if (!swapping && downT > 0.15) chip.textContent = "脚抬起来！";
     } else if (f === "L" || f === "R") {
@@ -532,16 +580,16 @@
     if (lastHip) { const v = Math.abs(hm.x - lastHip.x) / Math.max(sw, 1) / Math.max(dt, 0.001); sway += (v - sway) * 0.2; }
     lastHip = hm;
     let drain = 0;
-    if (tilt > 24) drain += (tilt - 24) * 3.2;
-    if (sway > 1.3) drain += (sway - 1.3) * 26;
+    if (tilt > LV.tilt) drain += (tilt - LV.tilt) * 3.2;
+    if (sway > LV.sway) drain += (sway - LV.sway) * 26;
     if (swapping) drain *= 0.5;
     if (drain > 0) { hurt(drain * dt); if (drain > 20 && wobbleCue <= 0) { wobbleCue = 1.2; sfx.wobble(); } }
-    else { meter = Math.min(100, meter + 3 * dt); renderMeter(); }
+    else { meter = Math.min(100, meter + LV.regen * dt); renderMeter(); }
     if (meter <= 0) { lose("wobble"); return; }
 
     // ----- events -----
     eventTimer -= dt;
-    if (eventTimer <= 0) { nextEvent(); eventTimer = Math.max(1.7, 3.4 - elapsed * 0.022) * (0.8 + Math.random() * 0.4); }
+    if (eventTimer <= 0) { nextEvent(); eventTimer = (LV.gap[0] + (LV.gap[1] - LV.gap[0]) * ramp()) * (0.8 + Math.random() * 0.4); }
 
     if (lean) { lean.t += dt; if (lean.t > lean.dur) lean = null; }
 
@@ -636,7 +684,7 @@
     ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y + bob); ctx.scale(scale, scale);
     ctx.fillStyle = "#6b4fa0"; ctx.beginPath(); ctx.ellipse(0, 46, 30, 20, 0, Math.PI, 0); ctx.fill();
     ctx.fillStyle = "#fff8ec"; ctx.font = `700 12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("克里", 0, 38);
-    const swing = armT > 0 ? Math.sin((1 - armT / 0.35) * Math.PI) : 0;
+    const swing = windT > 0 ? 1 : armT > 0 ? Math.sin((1 - armT / 0.35) * Math.PI) : 0;
     ctx.strokeStyle = "#ffd9c4"; ctx.lineWidth = 7; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(-22, 34); ctx.lineTo(-38 - swing * 6, 14 - swing * 22); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(22, 34); ctx.lineTo(32, 44); ctx.stroke();
@@ -700,14 +748,14 @@
     // legs: show which foot is up
     if (seen && legsSeen && phase !== "idle" && phase !== "end") {
       const f = footState();
-      ctx.lineCap = "round"; ctx.lineWidth = 5;
+      ctx.lineCap = "round"; ctx.lineWidth = 8;
       for (const [hip, knee, ank, side] of [[23, 25, 27, "L"], [24, 26, 28, "R"]]) {
         const up = f === side;
         ctx.strokeStyle = up ? "rgba(255, 216, 107, 0.8)" : "rgba(143, 240, 196, 0.55)";
         ctx.beginPath(); ctx.moveTo(P[hip].x, P[hip].y); ctx.lineTo(P[knee].x, P[knee].y); ctx.lineTo(P[ank].x, P[ank].y); ctx.stroke();
         ctx.fillStyle = up ? "#ffd86b" : "#8ff0c4";
         ctx.beginPath(); ctx.arc(P[ank].x, P[ank].y, up ? 11 : 8, 0, Math.PI * 2); ctx.fill();
-        if (up) { ctx.font = `800 20px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("↑", P[ank].x, P[ank].y - 24); }
+        if (up) { ctx.font = `900 36px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("↑", P[ank].x, P[ank].y - 34); }
       }
       if (phase === "play" && downT > 0.12) {
         ctx.fillStyle = `rgba(255, 122, 162, ${0.12 + 0.2 * Math.min(1, downT / 0.8)})`; ctx.fillRect(0, H * 0.75, W, H * 0.25);
@@ -718,7 +766,7 @@
     const R = hitR();
     for (const b of throws) {
       if (b.done) continue;
-      const z = b.t / b.dur;
+      const z = Math.max(0, b.t) / b.dur;
       const danger = b.kind === "ball" && head && Math.hypot(head.x - b.tx, head.y - b.ty) < R;
       ctx.globalAlpha = 0.25 + 0.6 * z;
       ctx.strokeStyle = b.kind === "heart" ? "#ff9ec0" : danger && z > 0.45 ? "#ff7aa2" : "#fff4e0";
@@ -728,6 +776,13 @@
       ctx.globalAlpha = 0.35 + 0.4 * z; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(b.tx, b.ty, R * (1 - z) + 6, 0, Math.PI * 2); ctx.stroke();
       if (danger && z > 0.45) { ctx.fillStyle = "rgba(255, 122, 162, " + (0.08 + 0.12 * z) + ")"; ctx.beginPath(); ctx.arc(b.tx, b.ty, R, 0, Math.PI * 2); ctx.fill(); }
+      if (b.kind === "ball" && danger) {
+        // big arrows: lean toward the side with more room
+        const dir = head.x < b.tx ? -1 : 1, ax = b.tx + dir * (R + 46);
+        ctx.globalAlpha = 0.6 + 0.4 * Math.abs(Math.sin(t * 0.012));
+        ctx.fillStyle = "#ffd86b"; ctx.font = `900 64px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(dir < 0 ? "←" : "→", ax, b.ty);
+      }
       ctx.globalAlpha = 1;
     }
 
@@ -753,12 +808,20 @@
       const e = inOut * inOut * (3 - 2 * inOut);
       const bx = kp.x + (W / 2 - kp.x) * e, by = kp.y + (H * 0.42 - kp.y) * e;
       drawKeli(t, bx, by, 1 + e * (Math.min(W, H) / 150 - 1), 1 - e * 0.35);
-    } else drawKeli(t, kp.x, kp.y, 1, 1);
+    } else drawKeli(t, kp.x, kp.y, 1.3, 1);
+    if (windT > 0) { // big "!" over 克里 while he winds up
+      ctx.globalAlpha = 0.7 + 0.3 * Math.abs(Math.sin(t * 0.02));
+      ctx.fillStyle = "#ff7aa2"; ctx.font = `900 72px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("!", kp.x, kp.y - 78); ctx.globalAlpha = 1;
+    }
 
     // flying things
     for (const b of throws) {
       let x, y, r, alpha = 1;
-      if (!b.done) {
+      if (!b.done && b.t < 0) {
+        // still in his raised hand
+        x = b.sx - 4; y = b.sy - 26; r = b.r * 0.18;
+      } else if (!b.done) {
         const z = b.t / b.dur, e = Math.pow(z, 1.5);
         x = b.sx + (b.tx - b.sx) * e; y = b.sy + (b.ty - b.sy) * e;
         r = b.r * (0.14 + 0.86 * z * z);
@@ -785,7 +848,7 @@
     pops = pops.filter((p) => (p.t += dt) < 0.9);
     for (const p of pops) {
       ctx.globalAlpha = 1 - p.t / 0.9; ctx.fillStyle = p.c;
-      ctx.font = `800 ${p.big ? 40 : 24}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = `800 ${p.big ? 56 : 36}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(p.text, p.x, p.y - p.t * 50);
     }
     ctx.globalAlpha = 1;
