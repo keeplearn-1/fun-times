@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>克里的高抬腿赛跑</title>
+<style>
+  :root {
+    --paper: #fff8ec; --ink: #3b2a3f; --gold: #ffd86b; --rose: #ff7aa2; --mint: #8ff0c4; --sky: #9fd8ff;
+    --panel: rgba(46, 28, 52, 0.82); --line: rgba(255, 224, 138, 0.35); --soft: #f6e6f3;
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #2b1d33; color: var(--soft); font-family: var(--font); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+  [hidden] { display: none !important; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { display: none; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 0; flex-wrap: wrap; }
+  .hud .grp { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 15px;
+    display: flex; gap: 6px; align-items: baseline; backdrop-filter: blur(6px); }
+  .pill b { color: var(--gold); font-size: 20px; font-variant-numeric: tabular-nums; }
+  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--soft); border-radius: 999px; width: 38px; height: 38px; font-size: 16px; cursor: pointer; font-family: inherit; }
+  .chip { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); transform: translateX(-50%); z-index: 3;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 16px; font-size: 14px; white-space: nowrap; }
+  .count { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none;
+    font-size: 120px; font-weight: 800; color: var(--gold); text-shadow: 0 6px 30px rgba(0,0,0,0.5); }
+  .toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 70px); transform: translateX(-50%); z-index: 4;
+    background: var(--paper); color: var(--ink); border-radius: 14px; padding: 10px 16px; font-size: 15px; max-width: min(360px, 88vw);
+    text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35); opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+  .toast small { display: block; color: #8a5a7a; font-size: 12px; margin-bottom: 2px; }
+  .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(34, 20, 40, 0.55); backdrop-filter: blur(3px); overflow-y: auto; }
+  .panel { width: min(420px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 24px 22px; text-align: center; }
+  .panel h1 { margin: 0 0 6px; font-size: 30px; color: var(--paper); }
+  .panel h2 { margin: 0 0 6px; font-size: 24px; color: var(--paper); }
+  .panel p { margin: 6px 0; line-height: 1.6; font-size: 15px; }
+  .panel .tiny { font-size: 12px; opacity: 0.7; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .mode { border: 1px solid var(--line); background: rgba(255, 216, 107, 0.08); color: var(--soft); border-radius: 16px; padding: 12px 8px;
+    font-family: inherit; cursor: pointer; text-align: center; }
+  .mode b { display: block; font-size: 18px; color: var(--paper); }
+  .mode span { display: block; font-size: 12px; opacity: 0.8; margin-top: 3px; }
+  .mode i { display: block; font-style: normal; font-size: 12px; color: var(--mint); margin-top: 4px; min-height: 15px; }
+  .mode:hover, .mode:focus-visible { background: rgba(255, 216, 107, 0.2); outline: none; }
+  .btn { margin-top: 16px; border: 0; border-radius: 999px; padding: 13px 26px; font-size: 17px; font-weight: 700;
+    background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); cursor: pointer; font-family: inherit; }
+  .btn.ghost { background: transparent; border: 1px solid var(--line); color: var(--soft); margin-top: 10px; }
+  .big { font-size: 46px; font-weight: 800; color: var(--gold); margin: 6px 0; font-variant-numeric: tabular-nums; }
+  .record { color: var(--mint); font-weight: 700; }
+  .spinner { width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 50%; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--gold); animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<video id="cam" playsinline muted></video>
+
+<div class="hud" id="hud" hidden>
+  <div class="grp">
+    <div class="pill" id="leftPill">已跑 <b id="dist">0</b> 米</div>
+    <div class="pill" id="timePill">用时 <b id="time">0.0</b></div>
+  </div>
+  <div class="grp">
+    <div class="pill">速度 <b id="speed">0.0</b></div>
+    <button class="iconbtn" id="muteBtn" aria-label="声音">♪</button>
+    <button class="iconbtn" id="pauseBtn" aria-label="暂停">II</button>
+  </div>
+</div>
+<div class="chip" id="chip" hidden>让克里看到你的膝盖</div>
+<div class="count" id="count" hidden></div>
+<div class="toast" id="toast"><small>克里</small><span id="toastText"></span></div>
+
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>克里的高抬腿赛跑</h1>
+    <p>原地高抬腿，腿抬得越高、换得越快，你的小人就跑得越快。和我比一场？</p>
+    <p>退后两三步，让我看到你的胯和膝盖。膝盖抬到右上角小窗里那条线，就算一次漂亮的高抬腿。</p>
+    <div class="modes">
+      <button class="mode" data-mode="200"><b>200 米</b><span>短跑，四五十秒</span><i id="pb200"></i></button>
+      <button class="mode" data-mode="400"><b>400 米</b><span>一圈，一分半左右</span><i id="pb400"></i></button>
+      <button class="mode" data-mode="800"><b>800 米</b><span>耐力赛，出汗专用</span><i id="pb800"></i></button>
+      <button class="mode" data-mode="clock"><b>60 秒冲刺</b><span>不比克里，比你自己能跑多远</span><i id="pbclock"></i></button>
+    </div>
+    <p id="startMsg" class="record"></p>
+    <p class="tiny">画面只在你的设备上识别，不会上传到任何地方。穿好鞋，地面别滑，身边留出空间。</p>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden>
+  <div class="panel"><div class="spinner"></div><p id="loadText">正在叫醒摄像头…</p></div>
+</div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <div class="panel">
+    <h2>歇一下</h2>
+    <p>喘口气，喝口水。</p>
+    <button class="btn" id="goOnBtn">继续</button><br>
+    <button class="btn ghost" id="quitBtn">结束这局</button>
+  </div>
+</div>
+
+<div class="screen" id="endScreen" hidden>
+  <div class="panel">
+    <h1 id="endTitle">到终点啦</h1>
+    <div class="big" id="endMain">0</div>
+    <p id="endVs"></p>
+    <p id="endStats"></p>
+    <p id="endBest"></p>
+    <p id="endLine"></p>
+    <button class="btn" id="againBtn">再来一局</button><br>
+    <button class="btn ghost" id="menuBtn">换个距离</button>
+  </div>
+</div>
+
+<script type="module">
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("bg"), ctx = canvas.getContext("2d"), video = $("cam");
+  const FONT = getComputedStyle(document.body).fontFamily;
+  let W = 0, H = 0;
+  function resize() {
+    const DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize); resize();
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const fmtTime = (s) => { const m = Math.floor(s / 60), r = s - m * 60; return m ? `${m} 分 ${r.toFixed(1)} 秒` : `${r.toFixed(1)} 秒`; };
+
+  // ---------- modes + storage ----------
+  const MODES = {
+    200: { id: "200", race: true, dist: 200, pace: 3.9, name: "200 米" },
+    400: { id: "400", race: true, dist: 400, pace: 3.7, name: "400 米" },
+    800: { id: "800", race: true, dist: 800, pace: 3.5, name: "800 米" },
+    clock: { id: "clock", race: false, secs: 60, name: "60 秒冲刺" },
+  };
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem("keli-knees-" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem("keli-knees-" + k, JSON.stringify(v)); } catch {} },
+  };
+  function showBests() {
+    for (const id of ["200", "400", "800"]) {
+      const b = store.get("best-" + id, 0), wins = store.get("wins-" + id, 0);
+      $("pb" + id).textContent = b ? `最好 ${fmtTime(b)}` + (wins ? ` · 赢克里 ${wins} 次` : "") : "";
+    }
+    const c = store.get("best-clock", 0);
+    $("pbclock").textContent = c ? `最远 ${Math.round(c)} 米` : "";
+  }
+  showBests();
+
+  // ---------- audio ----------
+  let audio = null, muted = false, noiseBuf = null;
+  function initAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      if (!noiseBuf) {
+        noiseBuf = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.6), audio.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+    } catch { audio = null; }
+  }
+  function tone(freq, dur, type = "sine", vol = 0.1, delay = 0, slideTo = 0) {
+    if (muted || !audio) return;
+    const t = audio.currentTime + delay, o = audio.createOscillator(), g = audio.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(dur, vol, f0, f1, q = 1.2, type = "bandpass") {
+    if (muted || !audio || !noiseBuf) return;
+    const t = audio.currentTime, s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+    s.buffer = noiseBuf; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(audio.destination); s.start(t); s.stop(t + dur + 0.02);
+  }
+  const sfx = {
+    step: (k) => { noise(0.06, 0.12, k ? 700 : 560, 200, 1.5); },
+    high: () => tone(880, 0.09, "triangle", 0.06, 0, 1320),
+    beep: (f) => tone(f, 0.16, "square", 0.06),
+    pass: () => [523, 784].forEach((f, i) => tone(f, 0.14, "triangle", 0.07, i * 0.08)),
+    passed: () => [440, 330].forEach((f, i) => tone(f, 0.16, "triangle", 0.06, i * 0.1)),
+    whoosh: () => noise(0.35, 0.08, 400, 2400, 0.8),
+    win: () => [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, 0.18, "triangle", 0.08, i * 0.09)),
+    lose: () => [659, 587, 523, 440].forEach((f, i) => tone(f, 0.22, "triangle", 0.07, i * 0.13)),
+    end: () => [784, 659, 523, 659, 784].forEach((f, i) => tone(f, 0.18, "triangle", 0.07, i * 0.1)),
+  };
+  $("muteBtn").addEventListener("click", () => { muted = !muted; $("muteBtn").textContent = muted ? "×" : "♪"; });
+
+  // ---------- camera + pose ----------
+  let landmarker = null, lastVideoTime = -1, stream = null;
+  let body = null;          // { cx, sy, sw, torso } smoothed, screen px
+  let lastBodySeen = 0, lastLegsSeen = 0;
+  let pose = null;          // latest mapped points for the preview
+  // legs: [her left, her right]. lift: 0 = standing, 1 = thigh level with the hip
+  const legs = [0, 1].map(() => ({ t: 0, upFor: 0, y: null, hy: null, lift: 0, base: 0.9, armed: true, peak: 0, counted: false, credited: 0, last: 0, shown: 0 }));
+  const bob = { y: null, ext: null, dir: 1, last: 0 };
+  const LIFT_ARM = 0.16, LIFT_STEP = 0.3, LIFT_HIGH = 0.65;
+
+  function mapPoint(lm) {
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+  }
+  const vis = (p) => (p.visibility == null ? 1 : p.visibility);
+
+  async function startCamera() {
+    initAudio();
+    if (landmarker && stream) { startGame(); return; }
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      stream = null;
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "没能打开摄像头。在浏览器里允许摄像头之后再点一次吧。";
+      return;
+    }
+    $("loadText").textContent = "正在加载身体识别…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      // low thresholds so the legs stay tracked through fast, blurry steps
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.3 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("startMsg").textContent = "身体识别没加载成功，刷新一下再试试。";
+      return;
+    }
+    $("loadScreen").hidden = true;
+    startGame();
+  }
+
+  function setBody(cx, sy, sw, torso, now) {
+    if (body) {
+      body.sw += (sw - body.sw) * 0.15; body.cx += (cx - body.cx) * 0.2; body.sy += (sy - body.sy) * 0.5;
+      body.torso += (torso - body.torso) * 0.08;
+    } else body = { cx, sy, sw, torso };
+    lastBodySeen = now;
+  }
+
+  // one leg's knee height this frame -> lift, and a step when it rises past the line
+  function feedLeg(k, kneeY, hipY, now) {
+    const L = legs[k], torso = Math.max(30, body.torso);
+    L.y = L.y == null ? kneeY : L.y + (kneeY - L.y) * 0.65;
+    L.hy = L.hy == null ? hipY : L.hy + (hipY - L.hy) * 0.5;
+    const r = (L.y - L.hy) / torso; // standing: roughly thigh / torso; knee at hip height: 0
+    const dt = L.t ? clamp((now - L.t) / 1000, 0, 0.2) : 0; L.t = now;
+    // standing baseline: jumps up quickly, sinks back slowly. While she waits to start, it simply follows her stance.
+    if (phase === "wait" || phase === "count") L.base += (r - L.base) * 0.12;
+    else if (r > L.base) L.base += (r - L.base) * 0.25;
+    else L.base += (r - L.base) * 0.0015;
+    // a knee that reads "up" for over a second is more likely a camera angle than a held knee: re-learn standing
+    L.upFor = L.lift > LIFT_ARM ? (L.upFor || 0) + dt : 0;
+    if (L.upFor > 1.2) L.base += (r - L.base) * 0.04;
+    L.base = clamp(L.base, 0.45, 1.4);
+    L.lift = clamp(1 - r / L.base, 0, 1.3);
+    stepLogic(k, L.lift, now);
+  }
+
+  function stepLogic(k, lift, now) {
+    const L = legs[k];
+    if (L.armed) {
+      L.peak = Math.max(L.peak, lift);
+      if (!L.counted && lift >= LIFT_STEP && now - L.last > 130) { L.counted = true; L.last = now; onStep(k, lift, now); L.credited = lift; }
+      if (L.counted && lift > L.credited) { creditHeight(L.credited, lift); L.credited = lift; }
+      if (L.counted && lift < LIFT_ARM) { finishStep(k, L.peak); L.armed = true; L.counted = false; L.peak = 0; }
+    }
+    if (!L.counted && lift < LIFT_ARM) L.peak = 0;
+  }
+
+  // shoulders only: count each up-down bounce as a step
+  function feedBob(y, now) {
+    const sw = body.sw, thr = sw * 0.055;
+    bob.y = bob.y == null ? y : bob.y + (y - bob.y) * 0.6;
+    if (bob.ext == null) { bob.ext = bob.y; return; }
+    if (bob.dir > 0) { // going down the screen
+      if (bob.y > bob.ext) bob.ext = bob.y;
+      else if (bob.ext - bob.y > thr) { bob.dir = -1; bob.ext = bob.y; }
+    } else {
+      if (bob.y < bob.ext) bob.ext = bob.y;
+      else if (bob.y - bob.ext > thr) {
+        bob.dir = 1; bob.ext = bob.y;
+        if (now - bob.last > 160) {
+          bob.last = now;
+          const k = stepsTotal % 2;
+          legs[k].shown = 0.7;
+          onStep(k, 0.5, now); creditHeight(0.3, 0.5); finishStep(k, 0.5);
+        }
+      }
+    }
+  }
+
+  function track(now) {
+    if (testMode) { setBody(W / 2, H * 0.4, Math.min(W, H) * 0.25, Math.min(W, H) * 0.32, now); lastLegsSeen = now; return; }
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const lm = res.landmarks && res.landmarks[0];
+    if (!lm || vis(lm[11]) < 0.4 || vis(lm[12]) < 0.4) { pose = null; return; }
+    const P = (i) => mapPoint(lm[i]);
+    const ls = P(11), rs = P(12), lh = P(23), rh = P(24), lk = P(25), rk = P(26), la = P(27), ra = P(28);
+    const sw = Math.max(40, Math.hypot(ls.x - rs.x, ls.y - rs.y));
+    const hipsOk = vis(lm[23]) > 0.3 && vis(lm[24]) > 0.3;
+    const hm = { x: (lh.x + rh.x) / 2, y: (lh.y + rh.y) / 2 }, sm = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
+    const torso = hipsOk ? Math.max(sw * 0.8, Math.hypot(hm.x - sm.x, hm.y - sm.y)) : (body ? body.torso : sw * 1.3);
+    setBody(sm.x, sm.y, sw, torso, now);
+    // a knee counts when the model is fairly sure of it and it isn't far below the picture
+    const kneeOk = (i) => vis(lm[i]) > 0.25 && lm[i].y < 1.08;
+    const legsOk = hipsOk && (kneeOk(25) || kneeOk(26));
+    pose = { ls, rs, lh, rh, lk, rk, la, ra, hipsOk, kOk: [kneeOk(25), kneeOk(26)], aOk: [vis(lm[27]) > 0.3, vis(lm[28]) > 0.3] };
+    if (legsOk) {
+      lastLegsSeen = now;
+      if (kneeOk(25)) feedLeg(0, lk.y, lh.y, now);
+      if (kneeOk(26)) feedLeg(1, rk.y, rh.y, now);
+      bob.ext = null; bob.y = null;
+    } else if (now - lastLegsSeen > 700) {
+      legs.forEach((L) => { L.lift *= 0.8; });
+      feedBob(sm.y, now);
+    }
+  }
+  const bodyVisible = (now) => body && now - lastBodySeen < 800;
+  const legsMode = (now) => now - lastLegsSeen < 700;
+
+  // #test: no camera. F / J (or ← / →, or tap) lift a knee
+  const testMode = location.hash === "#test";
+  if (testMode) {
+    const kick = (k) => {
+      if (!playing) return;
+      const h = rand(0.45, 1.0), now = performance.now();
+      legs[k].lift = h; legs[k].shown = h; onStep(k, h, now); creditHeight(LIFT_STEP, h); finishStep(k, h);
+    };
+    window.addEventListener("keydown", (e) => {
+      if (e.repeat) return;
+      if (e.key === "f" || e.key === "F" || e.key === "ArrowLeft") kick(0);
+      if (e.key === "j" || e.key === "J" || e.key === "ArrowRight") kick(1);
+    });
+    let tapK = 0;
+    canvas.addEventListener("pointerdown", () => { kick(tapK); tapK = 1 - tapK; });
+  }
+
+  // ---------- race ----------
+  const TAU = 0.9; // how long a step keeps pushing you (s)
+  const stride = (h) => 0.9 + 1.0 * clamp(h, 0, 1.1); // metres per step
+  const ROUND_LINES = {
+    start: ["预备…这次我可不让你哦（笑）", "准备好了吗？输了要请我喝奶茶", "膝盖抬高，跟上我"],
+    clock: ["六十秒，看你能跑多远。我在旁边给你加油", "冲吧，我帮你看着表"],
+    lead: ["诶？你什么时候超过我的", "跑这么快，是想甩掉我吗", "等等我嘛…", "好家伙，这腿是装了马达吧"],
+    trail: ["我先走一步咯（回头眨眼）", "追上来呀，我等你", "就这点速度？我都还没出汗（笑）"],
+    low: ["膝盖再抬高一点，抬到腰那么高", "抬高点，这样才算高抬腿", "腿再抬高些，跑得更快哦"],
+    high: ["腿抬得真高，好看", "这个高度，满分", "就是这样！再快一点", "漂亮，步子又高又快"],
+    stop: ["别停呀！我要追上来了", "停下来我可要过来牵着你跑了", "累啦？深呼吸，小步也要动起来"],
+    stopClock: ["别停，时间还在走哦", "动起来动起来，小步也算"],
+    sprint: ["我要加速咯（坏笑）", "看好了，这才叫冲刺", "不陪你慢慢跑了，走咯～"],
+    tie: ["等下…我鞋带松了", "（蹲下系鞋带）你别趁机跑太远哦"],
+    half: ["一半啦，呼吸跟上", "过半了，手臂也摆起来"],
+    final: ["最后一段！冲！", "终点就在前面，冲啊！", "最后几十米，全力！"],
+    win: ["输给你了…行吧，过来给你一个拥抱", "你赢啦，我心服口服（举手投降）", "跑这么快，以后我追你得多费劲（笑）"],
+    lose: ["我赢啦～再来一局给你报仇的机会", "差一点点哦，下次我让你…才怪（笑）", "别气别气，下局我少吃一碗饭再跑"],
+    clockEnd: ["跑了这么远，坐下来歇会，我给你递水", "腿酸不酸？过来给你揉揉", "出汗了吧，擦擦汗，喝口水"],
+  };
+
+  let mode = MODES[200];
+  let playing = false, phase = "idle", paused = false, frozen = false; // idle | wait | count | play | done | end
+  let elapsed = 0, timeLeft = 0, countT = 0, lastBeep = 0;
+  const me = { d: 0, v: 0, cam: 0, finish: 0 };
+  const keli = { d: 0, v: 0, finish: 0, state: "run", stateT: 0, sprints: 0, tied: false, phase: 0 };
+  let keliLevel = 0;
+  let stepsTotal = 0, highSteps = 0, streak = 0, bestStreak = 0, peakSum = 0, maxV = 0;
+  let leader = 0, lastLeadChange = 0, halfSaid = false, finalSaid = false, stopT = 0, lowT = 0, highT = 0, lineCD = 0, doneT = 0;
+  let floaters = [], dust = [];
+  let speedHist = [];
+
+  let toastTimer = null;
+  function toast(text, ms = 2400) {
+    $("toastText").textContent = text; $("toast").classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("show"), ms);
+  }
+  function say(key, ms = 2400) { if (lineCD > 0) return false; toast(pick(ROUND_LINES[key]), ms); lineCD = 3.2; return true; }
+  function chip(t) { if ($("chip").textContent !== t) $("chip").textContent = t; }
+
+  function startGame() {
+    $("startScreen").hidden = true; $("endScreen").hidden = true;
+    me.d = 0; me.v = 0; me.cam = 0; me.finish = 0;
+    keliLevel = mode.race ? store.get("level-" + mode.id, 0) : 0;
+    Object.assign(keli, { d: 0, v: 0, finish: 0, state: "run", stateT: 0, sprints: 0, tied: false, phase: 0 });
+    stepsTotal = 0; highSteps = 0; streak = 0; bestStreak = 0; peakSum = 0; maxV = 0;
+    leader = 0; lastLeadChange = 0; halfSaid = false; finalSaid = false; stopT = 0; lowT = 0; highT = 0; lineCD = 0; doneT = 0;
+    floaters = []; dust = []; speedHist = [];
+    elapsed = 0; timeLeft = mode.race ? 0 : mode.secs;
+    $("leftPill").innerHTML = mode.race ? `还剩 <b id="dist">${mode.dist}</b> 米` : `已跑 <b id="dist">0</b> 米`;
+    $("timePill").innerHTML = mode.race ? `用时 <b id="time">0.0</b>` : `剩 <b id="time">${mode.secs}</b> 秒`;
+    $("speed").textContent = "0.0";
+    $("hud").hidden = false; $("chip").hidden = false;
+    playing = true; phase = "wait"; countT = 0;
+    chip("让克里看到你的胯和膝盖");
+  }
+
+  function onStep(k, lift, now) {
+    if (phase !== "play" || frozen) return;
+    stepsTotal++;
+    me.v += stride(LIFT_STEP) / TAU;
+    sfx.step(k);
+    // kick up a little dust behind her runner
+    for (let i = 0; i < 3; i++) dust.push({ x: 0, y: 0, vx: rand(-90, -30), vy: rand(-50, -10), t: 0, l: rand(0.3, 0.6), s: rand(2, 4) });
+  }
+  function creditHeight(from, to) {
+    if (phase !== "play" || frozen) return;
+    me.v += (stride(to) - stride(from)) / TAU;
+  }
+  function finishStep(k, peak) {
+    if (phase !== "play" || frozen) return;
+    peakSum += peak;
+    if (peak >= LIFT_HIGH) {
+      highSteps++; streak++; bestStreak = Math.max(bestStreak, streak);
+      sfx.high();
+      if (streak % 10 === 0) floater(`连续高抬腿 ×${streak}`, "#8ff0c4", 26);
+      else if (peak >= 0.85) floater("高！", "#ffd86b", 22);
+    } else streak = 0;
+  }
+  function floater(text, c, size) {
+    floaters.push({ text, c, size, t: 0, x: W * 0.36 + rand(-20, 20), y: trackTop() + laneH() * 1.1 });
+  }
+
+  // 克里's pace: a base that grows when you beat him, a gentle pull toward you so it stays close, and a few antics
+  function keliTarget(dt) {
+    const base = mode.pace * (1 + 0.06 * keliLevel);
+    const gap = keli.d - me.d; // + means he is ahead
+    let f = 1 - clamp(gap / 120, -0.15, 0.15);
+    const prog = keli.d / mode.dist;
+    keli.stateT -= dt;
+    if (keli.state === "run" && phase === "play") {
+      if (!keli.tied && mode.dist >= 400 && prog > 0.2 && prog < 0.5 && gap > 4 && Math.random() < dt * 0.06) {
+        keli.state = "tie"; keli.stateT = 2.2; keli.tied = true; lineCD = 0; say("tie", 2200);
+      } else if (keli.sprints < Math.ceil(mode.dist / 200) && prog > 0.12 && prog < 0.85 && gap < 6 && Math.random() < dt * 0.05) {
+        keli.state = "sprint"; keli.stateT = 3; keli.sprints++; lineCD = 0; say("sprint", 2200); sfx.whoosh();
+      }
+    }
+    if (keli.state !== "run" && keli.stateT <= 0) keli.state = "run";
+    if (keli.state === "sprint") f += 0.35;
+    if (keli.state === "tie") f = 0;
+    if (prog > 0.85) f += 0.1;
+    return base * f;
+  }
+
+  function update(dt, now) {
+    if (!playing || paused) return;
+    const seen = bodyVisible(now);
+    if (phase === "wait") {
+      const legsNow = legsMode(now);
+      if (seen && legsNow) { countT += dt; chip("看到你的膝盖啦，站直准备…"); }
+      else if (seen) { countT += dt * 0.5; chip("再退后一点，让我看到膝盖（看不到也能玩）"); }
+      else { countT = 0; chip("让克里看到你的胯和膝盖"); }
+      if (countT > 1.4) { phase = "count"; countT = 3.4; lastBeep = 4; }
+      return;
+    }
+    if (phase === "count") {
+      countT -= dt;
+      const n = Math.ceil(countT - 0.4), el = $("count");
+      el.hidden = false;
+      if (n >= 1) { el.textContent = n; if (n < lastBeep) { sfx.beep(660); lastBeep = n; } }
+      else { el.textContent = "跑！"; if (lastBeep > 0) { sfx.beep(990); lastBeep = 0; toast(pick(ROUND_LINES[mode.race ? "start" : "clock"]), 2400); lineCD = 3; } }
+      if (countT <= 0) { el.hidden = true; phase = "play"; }
+      return;
+    }
+    if (phase === "done") { // she's over the line, let the runners glide to a stop
+      doneT -= dt; me.v *= Math.exp(-dt * 2.5); me.d += me.v * dt;
+      if (mode.race && !keli.finish) keli.v += (keliTarget(dt) - keli.v) * Math.min(1, dt * 2); else keli.v *= Math.exp(-dt * 2.5);
+      keli.d += keli.v * dt;
+      me.cam += (me.d - me.cam) * Math.min(1, dt * 6);
+      if (doneT <= 0) endGame();
+      return;
+    }
+    if (phase !== "play") return;
+    frozen = !seen;
+    if (frozen) { chip("我看不到你啦，往后退一点"); return; } // the race waits for her
+
+    lineCD -= dt;
+    elapsed += dt;
+    me.v *= Math.exp(-dt / TAU);
+    me.v = Math.min(me.v, 10);
+    me.d += me.v * dt;
+    me.cam += (me.d - me.cam) * Math.min(1, dt * 6);
+    maxV = Math.max(maxV, me.v);
+    speedHist.push(me.v); if (speedHist.length > 400) speedHist.shift();
+    $("speed").textContent = me.v.toFixed(1);
+
+    chip(legsMode(now) ? (streak >= 5 ? "腿抬得好高！保持！" : "原地高抬腿，越高越快") : "只看到上半身：按身体起伏算步，退后能更准");
+
+    if (mode.race) {
+      keli.v += (keliTarget(dt) - keli.v) * Math.min(1, dt * 1.5);
+      keli.d += keli.v * dt;
+      if (!keli.finish && keli.d >= mode.dist) { keli.finish = elapsed; if (me.d < mode.dist - 5) { lineCD = 0; toast("我到啦～你慢慢来，我在终点等你", 2400); lineCD = 3; } }
+      $("dist").textContent = Math.max(0, Math.ceil(mode.dist - me.d));
+      $("time").textContent = elapsed.toFixed(1);
+      // lead changes (with a little margin so it doesn't flicker)
+      const gap = me.d - keli.d;
+      const lead = gap > 1.5 ? 1 : gap < -1.5 ? -1 : leader;
+      if (lead !== leader && elapsed > 3) {
+        if (now - lastLeadChange > 2500) {
+          if (lead > 0) { sfx.pass(); lineCD = 0; say("lead", 2200); } else { sfx.passed(); lineCD = 0; say("trail", 2200); }
+        }
+        lastLeadChange = now;
+      }
+      leader = lead;
+      if (!halfSaid && me.d >= mode.dist / 2) { halfSaid = true; lineCD = 0; say("half", 2000); }
+      if (!finalSaid && mode.dist - me.d <= Math.min(60, mode.dist * 0.2)) { finalSaid = true; lineCD = 0; say("final", 2000); }
+      if (me.d >= mode.dist) {
+        me.finish = elapsed; me.d = mode.dist;
+        phase = "done"; doneT = 1.6;
+        const won = !keli.finish;
+        if (won) sfx.win(); else sfx.lose();
+        return;
+      }
+    } else {
+      // 克里 jogs along as a pacer just ahead of you, so you have someone to chase
+      const want = me.d + 3 + Math.sin(elapsed * 0.7) * 2;
+      keli.v = clamp((want - keli.d) * 1.5, 0, 9); keli.d += keli.v * dt;
+      timeLeft -= dt;
+      $("dist").textContent = Math.floor(me.d);
+      $("time").textContent = Math.max(0, Math.ceil(timeLeft));
+      if (!halfSaid && timeLeft <= 30) { halfSaid = true; lineCD = 0; toast("还剩 30 秒，加油！", 1800); lineCD = 2.5; }
+      if (!finalSaid && timeLeft <= 10) { finalSaid = true; lineCD = 0; toast("最后 10 秒！冲！", 1800); lineCD = 2.5; }
+      if (timeLeft <= 0) { phase = "done"; doneT = 1.2; sfx.end(); return; }
+    }
+
+    // coaching
+    if (me.v < 0.6 && stepsTotal > 4) { stopT += dt; if (stopT > 2.5) { stopT = -3; say(mode.race ? "stop" : "stopClock"); } }
+    else if (me.v >= 0.6) stopT = 0;
+    const recentLow = stepsTotal > 6 && legsMode(now) && streak === 0;
+    if (recentLow && me.v > 1) { lowT += dt; if (lowT > 7) { lowT = 0; say("low"); } } else lowT = 0;
+    if (streak >= 8) { highT += dt; if (highT > 9) { highT = 0; say("high", 2000); } } else highT = 0;
+  }
+
+  function endGame() {
+    playing = false; phase = "end";
+    $("chip").hidden = true; $("count").hidden = true;
+    const avgCad = elapsed > 1 ? Math.round(stepsTotal / elapsed * 60) : 0;
+    const highPct = stepsTotal ? Math.round(highSteps / stepsTotal * 100) : 0;
+    $("endStats").textContent = `抬腿 ${stepsTotal} 次，每分钟 ${avgCad} 步，高抬腿占 ${highPct}%` + (bestStreak >= 5 ? `，最多连续 ${bestStreak} 个高抬腿` : "") + `，最快 ${maxV.toFixed(1)} 米/秒`;
+    if (mode.race) {
+      const t = me.finish, won = !keli.finish;
+      const key = "best-" + mode.id, old = store.get(key, 0);
+      const isRecord = !old || t < old;
+      if (isRecord) store.set(key, t);
+      if (won) { store.set("wins-" + mode.id, store.get("wins-" + mode.id, 0) + 1); store.set("level-" + mode.id, keliLevel + 1); }
+      else store.set("level-" + mode.id, Math.max(-3, keliLevel - 1));
+      $("endTitle").textContent = won ? "你赢了克里！" : "克里先到啦";
+      $("endMain").textContent = fmtTime(t);
+      const keliT = keli.finish || (t + (mode.dist - keli.d) / Math.max(1, keli.v || mode.pace));
+      const diff = Math.abs(keliT - t);
+      $("endVs").textContent = won ? `领先克里大约 ${diff.toFixed(1)} 秒` + (keliLevel > 0 ? `（克里已经加练 ${keliLevel} 次）` : "") + "，下局他会更快哦"
+        : `克里 ${fmtTime(keli.finish)}到，比你快 ${diff.toFixed(1)} 秒`;
+      $("endBest").innerHTML = isRecord ? '<span class="record">' + mode.name + '新纪录！</span>' : `${mode.name}最好成绩：${fmtTime(old)}`;
+      $("endLine").textContent = "克里：" + pick(ROUND_LINES[won ? "win" : "lose"]);
+    } else {
+      const d = Math.floor(me.d), old = store.get("best-clock", 0), isRecord = d > old;
+      if (isRecord) store.set("best-clock", d);
+      $("endTitle").textContent = "时间到！";
+      $("endMain").textContent = d + " 米";
+      $("endVs").textContent = "60 秒里跑出来的距离";
+      $("endBest").innerHTML = isRecord && d > 0 ? '<span class="record">新纪录！</span>' : "最远：" + Math.round(old) + " 米";
+      $("endLine").textContent = "克里：" + pick(ROUND_LINES.clockEnd);
+    }
+    showBests();
+    $("endScreen").hidden = false;
+  }
+
+  // ---------- drawing ----------
+  const trackTop = () => H * 0.56;
+  const laneH = () => Math.min(H * 0.16, W * 0.2);
+  const PPM = () => clamp(W / 16, 28, 80); // pixels per metre
+  const runnerX = () => W * 0.34;
+  const worldX = (d) => runnerX() + (d - me.cam) * PPM();
+
+  const clouds = Array.from({ length: 6 }, () => ({ x: Math.random(), y: rand(0.06, 0.3), s: rand(0.6, 1.3) }));
+  const stars = Array.from({ length: 36 }, () => ({ x: Math.random(), y: Math.random() * 0.45, s: Math.random() * 1.4 + 0.4, p: Math.random() * 6 }));
+
+  function drawScene(t) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#2b1d33"); g.addColorStop(0.45, "#6a3b5c"); g.addColorStop(0.62, "#c8706a"); g.addColorStop(1, "#3a2340");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    for (const s of stars) {
+      ctx.globalAlpha = 0.2 + 0.3 * Math.sin(t * 0.0015 + s.p);
+      ctx.fillStyle = "#fff4c9"; ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // low sun
+    const sun = ctx.createRadialGradient(W * 0.72, H * 0.5, 4, W * 0.72, H * 0.5, H * 0.22);
+    sun.addColorStop(0, "rgba(255,226,150,0.95)"); sun.addColorStop(0.25, "rgba(255,190,120,0.5)"); sun.addColorStop(1, "rgba(255,160,120,0)");
+    ctx.fillStyle = sun; ctx.fillRect(0, 0, W, H);
+    // clouds drift with your speed
+    ctx.fillStyle = "rgba(255, 228, 236, 0.18)";
+    for (const c of clouds) {
+      const x = (((c.x * W * 1.4 - me.cam * 4 * c.s) % (W * 1.4)) + W * 1.4) % (W * 1.4) - W * 0.2, y = c.y * H, r = 26 * c.s;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.arc(x + r, y + 6, r * 0.8, 0, Math.PI * 2); ctx.arc(x - r, y + 8, r * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+    // far hills, near hills (parallax)
+    hills(H * 0.5, 0.12, "#4d2c4a", 0.08, 90);
+    hills(H * 0.545, 0.3, "#3d2440", 0.05, 60);
+    // trees and lamps beside the track
+    const top = trackTop();
+    const step = 8; // metres between trees
+    const tp = PPM() * 0.6, startM = Math.floor((me.cam - runnerX() / tp) / step) - 1;
+    for (let m = startM; m < startM + W / tp / step + 3; m++) {
+      const x = runnerX() + (m * step - me.cam) * PPM() * 0.6 + ((m * 37) % 11);
+      const s = 0.8 + ((m * 13) % 5) / 10;
+      ctx.fillStyle = "#2c1a31";
+      ctx.fillRect(x - 2, top - 26 * s, 4, 26 * s);
+      ctx.fillStyle = m % 3 === 0 ? "#5b3a5e" : "#4a2f50";
+      ctx.beginPath(); ctx.arc(x, top - 30 * s, 14 * s, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  function hills(base, par, col, amp, wl) {
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, H);
+    const off = me.cam * PPM() * par;
+    for (let x = 0; x <= W + 20; x += 20) {
+      const u = (x + off) / wl;
+      ctx.lineTo(x, base - H * amp * (0.5 + 0.3 * Math.sin(u * 0.5) + 0.2 * Math.sin(u * 1.3 + 1)));
+    }
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+  }
+
+  function drawTrack() {
+    const top = trackTop(), lh = laneH(), ppm = PPM();
+    // track surface
+    ctx.fillStyle = "#b5544f"; ctx.fillRect(0, top, W, lh * 2.2);
+    ctx.fillStyle = "#9c4641"; ctx.fillRect(0, top + lh * 2.2, W, H);
+    ctx.fillStyle = "#3a5a3c"; ctx.fillRect(0, top + lh * 2.2, W, 6);
+    ctx.strokeStyle = "rgba(255,255,255,0.75)"; ctx.lineWidth = 2;
+    for (const y of [top + 3, top + lh * 1.1, top + lh * 2.2 - 3]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+    // distance marks
+    {
+      const every = mode.race && mode.dist >= 400 ? 50 : 25;
+      const first = Math.floor((me.cam - runnerX() / ppm) / every) * every;
+      ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      for (let m = Math.max(every, first); m < me.cam + W / ppm + every; m += every) {
+        if (mode.race && m >= mode.dist) break;
+        const x = worldX(m);
+        ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, top + 3); ctx.lineTo(x, top + lh * 2.2 - 3); ctx.stroke();
+        ctx.fillStyle = "rgba(255,248,236,0.8)"; ctx.fillText(m + "m", x, top - 4);
+      }
+    }
+    // finish line
+    if (mode.race) {
+      const x = worldX(mode.dist);
+      if (x > -40 && x < W + 40) {
+        const sq = 8;
+        for (let y = top + 3, i = 0; y < top + lh * 2.2 - 3; y += sq, i++) {
+          ctx.fillStyle = i % 2 ? "#fff" : "#222"; ctx.fillRect(x - sq, y, sq, sq);
+          ctx.fillStyle = i % 2 ? "#222" : "#fff"; ctx.fillRect(x, y, sq, sq);
+        }
+        ctx.fillStyle = "#ffd86b"; ctx.font = `800 18px ${FONT}`; ctx.textBaseline = "bottom"; ctx.fillText("终点", x, top - 22);
+      }
+    } else {
+      const best = store.get("best-clock", 0);
+      if (best > 0) {
+        const x = worldX(best);
+        if (x > -40 && x < W + 40) {
+          ctx.strokeStyle = "#8ff0c4"; ctx.lineWidth = 3; ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.moveTo(x, top + 3); ctx.lineTo(x, top + lh * 2.2 - 3); ctx.stroke(); ctx.setLineDash([]);
+          ctx.fillStyle = "#8ff0c4"; ctx.font = `800 15px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillText("你的纪录", x, top - 22);
+        }
+      }
+    }
+  }
+
+  // a little runner facing right. lifts: [left, right] 0..1.3, arm swing follows the opposite leg
+  function drawRunner(x, groundY, size, lifts, col, label, t, bounce) {
+    const s = size;
+    const hipY = groundY - s * 0.5 - bounce, thigh = s * 0.26, shin = s * 0.26;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    // shadow
+    ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.beginPath(); ctx.ellipse(x, groundY, s * 0.22, s * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+    const leg = (k, front) => {
+      const l = clamp(lifts[k], 0, 1.3);
+      const a = l * Math.PI * 0.5; // thigh angle from straight down, forward
+      const kx = x + Math.sin(a) * thigh, ky = hipY + Math.cos(a) * thigh;
+      const b = a - l * Math.PI * 0.55; // shin hangs back down as the knee rises
+      const fx = kx + Math.sin(b) * shin, fy = ky + Math.cos(b) * shin;
+      ctx.strokeStyle = front ? "#3b2a3f" : "#5a4560"; ctx.lineWidth = s * 0.075;
+      ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy); ctx.stroke();
+      ctx.strokeStyle = front ? "#fff8ec" : "#e8dcd0"; ctx.lineWidth = s * 0.09;
+      ctx.beginPath(); ctx.moveTo(fx - s * 0.01, fy); ctx.lineTo(fx + s * 0.06, fy); ctx.stroke();
+    };
+    const shY = hipY - s * 0.3, lean = s * 0.03;
+    const arm = (k, front) => {
+      const sw = (clamp(lifts[1 - k], 0, 1.2) - clamp(lifts[k], 0, 1.2)) * 0.9; // opposite arm forward
+      const a = sw * Math.PI * 0.45;
+      const ex = x + lean + Math.sin(a) * s * 0.15, ey = shY + Math.cos(a) * s * 0.15;
+      const hx = ex + Math.sin(a + 1.4) * s * 0.13, hy = ey + Math.cos(a + 1.4) * s * 0.13;
+      ctx.strokeStyle = front ? "#f2c9a6" : "#d9ad8c"; ctx.lineWidth = s * 0.06;
+      ctx.beginPath(); ctx.moveTo(x + lean, shY); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+    };
+    arm(0, false); leg(0, false);
+    // body
+    ctx.strokeStyle = col; ctx.lineWidth = s * 0.15;
+    ctx.beginPath(); ctx.moveTo(x, hipY); ctx.lineTo(x + lean, shY); ctx.stroke();
+    leg(1, true); arm(1, true);
+    // head
+    const hx = x + lean * 1.6, hy = shY - s * 0.12;
+    ctx.fillStyle = "#f6d2b0"; ctx.beginPath(); ctx.arc(hx, hy, s * 0.095, 0, Math.PI * 2); ctx.fill();
+    return { hx, hy };
+  }
+
+  function drawHer(t, dt) {
+    const top = trackTop(), lh = laneH(), size = lh * 1.25;
+    const groundY = top + lh * 1.95, x = runnerX();
+    const lifts = legs.map((L) => {
+      if (testMode || !legsMode(t)) { L.shown = Math.max(0, L.shown - dt * 3); return L.shown; }
+      L.shown += (L.lift - L.shown) * Math.min(1, dt * 18); return L.shown;
+    });
+    const bounce = Math.max(lifts[0], lifts[1]) * size * 0.05;
+    const head = drawRunner(x, groundY, size, lifts, "#ff7aa2", "你", t, bounce);
+    // hair bun + ponytail swinging with speed
+    ctx.fillStyle = "#3b2232";
+    ctx.beginPath(); ctx.arc(head.hx, head.hy - size * 0.03, size * 0.1, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+    const sway = Math.sin(t * 0.02) * 0.2 * Math.min(1, me.v / 4);
+    ctx.beginPath(); ctx.ellipse(head.hx - size * 0.11, head.hy - size * 0.02, size * 0.05, size * 0.09, -0.9 + sway - me.v * 0.06, 0, Math.PI * 2); ctx.fill();
+    nameTag(head.hx, head.hy - size * 0.17, "你", "#ff7aa2");
+    // dust
+    dust = dust.filter((p) => (p.t += dt) < p.l);
+    for (const p of dust) {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      ctx.globalAlpha = 0.5 * (1 - p.t / p.l); ctx.fillStyle = "#f3c9a9";
+      ctx.beginPath(); ctx.arc(x - size * 0.1 + p.x, groundY - 2 + p.y, p.s, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawKeli(t, dt) {
+    const top = trackTop(), lh = laneH(), size = lh * 1.1;
+    const groundY = top + lh * 0.9;
+    const x = worldX(keli.d);
+    if (x < -size * 0.5 || x > W + size * 0.5) {
+      // off screen: a tag at the edge with the gap
+      const gap = Math.round(Math.abs(keli.d - me.d));
+      const ahead = keli.d > me.d, ex = ahead ? W - 70 : 70, ey = groundY - size * 0.6;
+      ctx.fillStyle = "rgba(46,28,52,0.85)"; roundRect(ex - 58, ey - 18, 116, 36, 18); ctx.fill();
+      ctx.strokeStyle = "rgba(255,224,138,0.5)"; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = "#ffd86b"; ctx.font = `700 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(ahead ? `克里在前 ${gap}米 ▶` : `◀ 克里落后 ${gap}米`, ex, ey);
+      return;
+    }
+    let lifts;
+    if (keli.state === "tie" && phase === "play") lifts = [0.9, 0.15]; // crouched to tie his lace
+    else {
+      keli.phase += dt * (keli.v * 1.1);
+      const ph = keli.phase * Math.PI;
+      lifts = [Math.max(0, Math.sin(ph)) * 0.9, Math.max(0, -Math.sin(ph)) * 0.9];
+      if (keli.v < 0.2) lifts = [0, 0];
+    }
+    const bounce = keli.state === "tie" ? -size * 0.15 : Math.max(lifts[0], lifts[1]) * size * 0.05;
+    const head = drawRunner(x, groundY, size, lifts, "#5b8def", "克里", t, bounce);
+    ctx.fillStyle = "#2a1e2e";
+    ctx.beginPath(); ctx.arc(head.hx, head.hy - size * 0.02, size * 0.1, Math.PI * 1.05, Math.PI * 2.05); ctx.fill();
+    // headband
+    ctx.strokeStyle = "#ffd86b"; ctx.lineWidth = size * 0.025;
+    ctx.beginPath(); ctx.arc(head.hx, head.hy, size * 0.095, Math.PI * 1.15, Math.PI * 1.95); ctx.stroke();
+    nameTag(head.hx, head.hy - size * 0.17, keli.state === "sprint" ? "克里 冲刺！" : keli.state === "tie" ? "克里 系鞋带" : "克里", "#ffd86b");
+  }
+
+  function nameTag(x, y, text, col) {
+    ctx.font = `800 14px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const w = ctx.measureText(text).width + 16;
+    ctx.fillStyle = "rgba(46,28,52,0.8)"; roundRect(x - w / 2, y - 11, w, 22, 11); ctx.fill();
+    ctx.fillStyle = col; ctx.fillText(text, x, y + 1);
+  }
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  // race progress bar under the HUD
+  function drawProgress() {
+    if (!mode.race || phase === "idle" || phase === "end") return;
+    const x0 = 16, x1 = W - 16, y = Math.min(H * 0.5, 74 + (W < 560 ? 44 : 0));
+    ctx.fillStyle = "rgba(46,28,52,0.7)"; roundRect(x0, y - 5, x1 - x0, 10, 5); ctx.fill();
+    const px = (d) => x0 + (x1 - x0) * clamp(d / mode.dist, 0, 1);
+    ctx.fillStyle = "#ffd86b"; ctx.beginPath(); ctx.arc(px(keli.d), y, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ff7aa2"; ctx.beginPath(); ctx.arc(px(me.d), y, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+  }
+
+  // camera preview with hips, knees and the target line
+  function drawPreview(t) {
+    if (!video.srcObject || video.readyState < 2) return;
+    const pw = clamp(W * 0.24, 130, 240), ph = pw * 0.75;
+    const px = W - pw - 14, py = Math.min(H * 0.5 - ph - 8, (W < 560 ? 118 : 74) + 18);
+    if (py < 40) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    ctx.save();
+    roundRect(px, py, pw, ph, 14); ctx.clip();
+    ctx.fillStyle = "#1e1424"; ctx.fillRect(px, py, pw, ph);
+    // show the same crop the game uses, scaled down
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    const k = Math.min(pw / W, ph / H), ox = px + (pw - W * k) / 2, oy = py + (ph - H * k) / 2;
+    ctx.globalAlpha = 0.85;
+    ctx.translate(ox, oy); ctx.scale(k, k);
+    ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); ctx.restore();
+    ctx.globalAlpha = 1;
+    if (pose && t - lastBodySeen < 400) {
+      const p = pose, lw = 3 / k;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(255,255,255,0.7)"; ctx.lineWidth = lw * 1.5;
+      const seg = (a, b) => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); };
+      seg(p.ls, p.rs);
+      if (p.hipsOk) { seg(p.ls, p.lh); seg(p.rs, p.rh); seg(p.lh, p.rh); }
+      [[p.lh, p.lk, p.la, 0], [p.rh, p.rk, p.ra, 1]].forEach(([h, kn, an, i]) => {
+        if (!p.hipsOk || !p.kOk[i]) return;
+        const hiNow = legs[i].lift >= LIFT_HIGH;
+        ctx.strokeStyle = hiNow ? "#8ff0c4" : i ? "#ff9ec0" : "#ffd86b"; ctx.lineWidth = lw * 2.2;
+        seg(h, kn); if (p.aOk[i]) seg(kn, an);
+        ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(kn.x, kn.y, lw * 4, 0, Math.PI * 2); ctx.fill();
+      });
+      // target line: where a knee counts as a high knee
+      if (p.hipsOk && legsMode(t)) {
+        const hipY = (p.lh.y + p.rh.y) / 2, base = (legs[0].base + legs[1].base) / 2 * body.torso;
+        const ty = hipY + base * (1 - LIFT_HIGH);
+        ctx.strokeStyle = "#8ff0c4"; ctx.lineWidth = lw * 1.2; ctx.setLineDash([lw * 4, lw * 3]);
+        ctx.beginPath(); ctx.moveTo(Math.min(p.lh.x, p.rh.x) - body.sw * 0.9, ty); ctx.lineTo(Math.max(p.lh.x, p.rh.x) + body.sw * 0.9, ty); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = "rgba(255,224,138,0.5)"; ctx.lineWidth = 1.5; roundRect(px, py, pw, ph, 14); ctx.stroke();
+    ctx.fillStyle = "rgba(255,248,236,0.85)"; ctx.font = `600 12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillText(legsMode(t) ? "膝盖抬过绿线 = 高抬腿" : "让我看到膝盖", px + pw / 2, py + ph + 4);
+    // two knee bars
+    const bx = px - 22, bh = ph * 0.9, by = py + (ph - bh) / 2;
+    legs.forEach((L, i) => {
+      const x = bx - (1 - i) * 14;
+      ctx.fillStyle = "rgba(46,28,52,0.8)"; roundRect(x, by, 9, bh, 4.5); ctx.fill();
+      const v = clamp(legsMode(t) && !testMode ? L.lift : L.shown, 0, 1.2) / 1.2;
+      ctx.fillStyle = v >= LIFT_HIGH / 1.2 ? "#8ff0c4" : i ? "#ff9ec0" : "#ffd86b";
+      roundRect(x, by + bh * (1 - v), 9, Math.max(9, bh * v), 4.5); ctx.fill();
+      ctx.fillStyle = "#8ff0c4"; ctx.fillRect(x - 2, by + bh * (1 - LIFT_HIGH / 1.2) - 1, 13, 2);
+    });
+  }
+
+  function draw(t, dt) {
+    drawScene(t);
+    drawTrack();
+    drawKeli(t, dt);
+    drawHer(t, dt);
+    floaters = floaters.filter((p) => (p.t += dt) < 1);
+    for (const p of floaters) {
+      ctx.globalAlpha = 1 - p.t; ctx.fillStyle = p.c;
+      ctx.font = `800 ${p.size}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineWidth = 5; ctx.strokeStyle = "rgba(30,14,30,0.6)"; ctx.strokeText(p.text, p.x, p.y - p.t * 60);
+      ctx.fillText(p.text, p.x, p.y - p.t * 60);
+    }
+    ctx.globalAlpha = 1;
+    // speed lines when you're flying
+    if (me.v > 4.5 && phase === "play") {
+      ctx.strokeStyle = `rgba(255,248,236,${clamp((me.v - 4.5) / 4, 0, 0.5)})`; ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        const y = trackTop() + laneH() * (0.3 + ((i * 37 + Math.floor(t / 60)) % 17) / 10);
+        const x = (W * 0.1 + ((i * 131 + t * 1.3) % (W * 0.3)));
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 30 - me.v * 6, y); ctx.stroke();
+      }
+    }
+    if (playing) { drawProgress(); drawPreview(t); }
+  }
+
+  let last = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    track(now);
+    if (!paused) update(dt, now);
+    draw(now, paused || frozen ? 0 : dt);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  function setPause(on) {
+    if (on && (!playing || phase === "end" || phase === "done")) return;
+    paused = on; $("pauseScreen").hidden = !on; last = performance.now();
+  }
+  function toMenu() {
+    playing = false; phase = "idle";
+    ["hud", "chip", "count", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true));
+    showBests(); $("startMsg").textContent = ""; $("startScreen").hidden = false;
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) setPause(true); });
+  $("pauseBtn").addEventListener("click", () => setPause(true));
+  $("goOnBtn").addEventListener("click", () => setPause(false));
+  $("quitBtn").addEventListener("click", () => { paused = false; $("pauseScreen").hidden = true; toMenu(); });
+  document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => {
+    mode = MODES[b.dataset.mode];
+    if (testMode) { initAudio(); startGame(); } else startCamera();
+  }));
+  $("againBtn").addEventListener("click", () => { initAudio(); startGame(); });
+  $("menuBtn").addEventListener("click", toMenu);
+</script>
+</body>
+</html>
