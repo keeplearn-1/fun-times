@@ -409,25 +409,41 @@
     }
     endT = (totalBars * 4) * bt;
   }
+  // schedule straight onto the audio clock (2.5 s ahead), so a busy camera frame can't make the music skip
+  function at(t, fn) {
+    const x = Beat.ctxTime(t), nowA = Beat.t;
+    if (x < nowA - 0.05) return;
+    try { fn(Math.max(x, nowA)); } catch (e) { console.error(e); }
+  }
+  const PENTA = [72, 74, 76, 79, 81, 84];
   function music() {
-    while (Beat.running && barIdx < totalBars && nextBar < Beat.now() + 2.5) {
+    while (Beat.running && Beat.ac && barIdx < totalBars && nextBar < Beat.now() + 2.5) {
       const t = nextBar, i = barIdx, c = CH[i % 4];
-      if (i < INTRO_BARS) {
-        for (let b = 0; b < 4; b++) Beat.at(t + b * bt, (x) => I.rim(x, b === 0 ? 0.4 : 0.25));
-        if (i === INTRO_BARS - 1) Beat.at(t, (x) => I.pad(x, CH[0][1], bt * 4, 0.025, null, 900));
-      } else if (i === totalBars - 1) {
-        Beat.at(t, (x) => { I.crash(x, 0.2); I.pad(x, CH[0][1], bt * 4, 0.05); I.bass(x, 36, bt * 3, 0.25); [72, 76, 79, 84].forEach((m, k) => I.bell(x + k * 0.1, m, 0.08, 1.5)); });
-      } else {
-        Beat.at(t, (x) => { I.pad(x, c[1], bt * 4, 0.04, null, 1300); if (i === INTRO_BARS) I.crash(x, 0.14); });
+      if (mode === "normal") { // soft background loop for the 60 s round
+        at(t, (x) => I.pad(x, c[1], bt * 4, 0.035, null, 1200));
         for (let b = 0; b < 4; b++) {
           const tb = t + b * bt;
-          Beat.at(tb, (x) => { if (b % 2 === 0) I.kick(x, 0.75); else { if (level >= 2) I.kick(x, 0.45); I.clap(x, 0.26); } });
-          Beat.at(tb, (x) => I.hat(x, 0.09)); Beat.at(tb + bt / 2, (x) => I.hat(x, level >= 3 ? 0.1 : 0.06));
-          if (b % 2 === 0) Beat.at(tb, (x) => I.bass(x, c[0], bt * 0.9, 0.22));
-          if (level >= 2 && b === 3) Beat.at(tb + bt / 2, (x) => I.bass(x, c[0] + 7, bt * 0.4, 0.16));
+          if (b % 2 === 0) { at(tb, (x) => { I.kick(x, 0.45); I.bass(x, c[0], bt * 0.9, 0.17); }); }
+          else at(tb, (x) => I.rim(x, 0.12));
+          at(tb + bt / 2, (x) => I.hat(x, 0.05));
+          if (Math.random() < 0.5) { const m = pick(PENTA); at(tb + (Math.random() < 0.5 ? 0 : bt / 2), (x) => I.bell(x, m, 0.035, 1.2)); }
+        }
+      } else if (i < INTRO_BARS) {
+        for (let b = 0; b < 4; b++) at(t + b * bt, (x) => I.rim(x, b === 0 ? 0.4 : 0.25));
+        if (i === INTRO_BARS - 1) at(t, (x) => I.pad(x, CH[0][1], bt * 4, 0.025, null, 900));
+      } else if (i === totalBars - 1) {
+        at(t, (x) => { I.crash(x, 0.2); I.pad(x, CH[0][1], bt * 4, 0.05); I.bass(x, 36, bt * 3, 0.25); [72, 76, 79, 84].forEach((m, k) => I.bell(x + k * 0.1, m, 0.08, 1.5)); });
+      } else {
+        at(t, (x) => { I.pad(x, c[1], bt * 4, 0.04, null, 1300); if (i === INTRO_BARS) I.crash(x, 0.14); });
+        for (let b = 0; b < 4; b++) {
+          const tb = t + b * bt;
+          at(tb, (x) => { if (b % 2 === 0) I.kick(x, 0.75); else { if (level >= 2) I.kick(x, 0.45); I.clap(x, 0.26); } });
+          at(tb, (x) => I.hat(x, 0.09)); at(tb + bt / 2, (x) => I.hat(x, level >= 3 ? 0.1 : 0.06));
+          if (b % 2 === 0) at(tb, (x) => I.bass(x, c[0], bt * 0.9, 0.22));
+          if (level >= 2 && b === 3) at(tb + bt / 2, (x) => I.bass(x, c[0] + 7, bt * 0.4, 0.16));
         }
         // a little bell on every star's beat so her ears know when
-        for (const n of chart) if (n.t >= t - 0.001 && n.t < t + 4 * bt - 0.001) Beat.at(n.t, (x) => I.bell(x, n.pitch, n.kind === "jump" ? 0.06 : 0.045, 0.6));
+        for (const n of chart) if (n.t >= t - 0.001 && n.t < t + 4 * bt - 0.001) at(n.t, (x) => I.bell(x, n.pitch, n.kind === "jump" ? 0.06 : 0.045, 0.6));
       }
       nextBar += 4 * bt; barIdx++;
     }
@@ -436,6 +452,7 @@
     buildChart(); chartIdx = 0; nextBar = 0; barIdx = 0; beatPaused = false;
     phase = "play"; Beat.start(0.2);
   }
+  function startLoop() { bt = 60 / 96; totalBars = Infinity; chart = []; nextBar = 0; barIdx = 0; Beat.init(); Beat.start(0.15); }
   const LEAD = () => Math.max(1.1, 2 * bt);
 
   // ---------- scoring ----------
@@ -556,7 +573,7 @@
       const n = Math.ceil(countT - 0.4), el = $("count");
       if (n >= 1) { el.hidden = false; el.textContent = n; if (n < lastBeep) { S.tick(false); lastBeep = n; } }
       else { el.hidden = false; el.textContent = "跳！"; if (lastBeep > 0) { S.tick(true); lastBeep = 0; } }
-      if (countT <= 0) { el.hidden = true; phase = "play"; }
+      if (countT <= 0) { el.hidden = true; phase = "play"; startLoop(); }
       return;
     }
     if (phase !== "play") return;
@@ -571,6 +588,7 @@
     if (mode === "normal") {
       if (!seen) { chip.textContent = "我看不到你了，回到原位"; return; }
       chip.textContent = tooClose ? "往后退" : air ? "在空中！" : opt.noJump ? (opt.squat ? "蓝星伸手，紫星蹲" : "伸手勾星星") : opt.squat ? "金星跳，紫星蹲，蓝星伸手" : "金星跳，蓝星伸手";
+      music();
       if (tooClose) return; // timer waits
       timeLeft -= dt; $("time").textContent = Math.max(0, Math.ceil(timeLeft));
       if (timeLeft <= 0) { endGame(); return; }
@@ -770,7 +788,7 @@
 
   document.addEventListener("visibilitychange", () => {
     paused = document.hidden; last = performance.now();
-    if (mode === "rhythm" && phase === "play") { if (document.hidden) Beat.pause(); else Beat.resume(); }
+    if (phase === "play") { if (document.hidden) Beat.pause(); else Beat.resume(); }
   });
   $("normalBtn").addEventListener("click", () => begin("normal"));
   $("rhythmBtn").addEventListener("click", () => begin("rhythm"));
