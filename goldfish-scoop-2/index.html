@@ -23,12 +23,12 @@ video { display:none; }
 #dexScreen .panel { width:min(720px,100%); max-height:92vh; overflow-y:auto; }
 .dexhead { font-size:18px; margin:14px 0 6px; text-align:left; }
 .dexgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
-.slot { background:rgba(255,255,255,.07); border-radius:14px; padding:6px 4px 8px; font-size:14px; line-height:1.3; }
+.slot { background:rgba(255,255,255,.07); border-radius:14px; padding:6px 4px 8px; font-size:16px; line-height:1.3; }
 .slot canvas { width:88px; height:62px; display:block; margin:0 auto 2px; }
 .slot.t1 { box-shadow:inset 0 0 0 2px #7fb6ff; }
 .slot.t2 { box-shadow:inset 0 0 0 2px #ffd36a; background:rgba(255,211,106,.12); }
 .slot .n { font-weight:700; }
-.slot .c { color:var(--dim); font-size:12.5px; }
+.slot .c { color:var(--dim); font-size:13.5px; }
 </style>
 </head>
 <body>
@@ -406,7 +406,7 @@ function drawNet(g, T) {
   g.globalAlpha = 1;
 }
 function revealCard(g, W, H, T) {
-  const r = reveals[0]; if (!r || r.t < 0) return; const sp = r.sp, cw = Math.min(W * 0.8, 460), ch = Math.min(H * 0.4, 300), cx = W / 2, cy = H * 0.27, open = r.t >= 0.42, k = open ? Math.min(1, (r.t - 0.42) / 0.25) : 0, out = r.t > 1.85 ? (r.t - 1.85) / 0.25 : 0;
+  const r = reveals[0]; if (!r || r.t < 0) return; const sp = r.sp, cw = Math.min(W * 0.8, 460), ch = Math.min(H * 0.36, 280), cx = W / 2, cy = Math.max(H * 0.12 + ch / 2, H * 0.3), open = r.t >= 0.42, k = open ? Math.min(1, (r.t - 0.42) / 0.25) : 0, out = r.t > 1.85 ? (r.t - 1.85) / 0.25 : 0;
   g.save(); g.globalAlpha = 1 - out; g.translate(cx, cy);
   if (!open) { const s = 0.6 + r.t * 0.9, wob = Math.sin(r.t * 40) * 0.12; g.rotate(wob); g.scale(s, s); g.fillStyle = "#c8323c"; rr(g, -50, -45, 100, 90, 16); g.fill(); g.strokeStyle = "#ffd27a"; g.lineWidth = 5; g.stroke(); g.fillStyle = "#ffd27a"; g.fillRect(-8, -45, 16, 90); g.font = "60px KuaiLe, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff4d6"; g.fillText("？", 0, 4); g.restore(); return; }
   const z = 0.7 + 0.3 * k; g.scale(z, z);
@@ -474,7 +474,7 @@ function showDex() {
     for (const sp of SP.filter((s) => s.t === t)) { const c = dex[sp.id] || 0; if (c) n++;
       const d = document.createElement("div"); d.className = "slot t" + Math.min(t, 2); const cv = document.createElement("canvas"); cv.width = 176; cv.height = 124; const g = cv.getContext("2d");
       if (c) creature(g, sp, 88, 62, 120, 1, 1, true); else { g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.ellipse(88, 62, [0, 34, 44, 58][sp.s], [0, 14, 18, 22][sp.s], 0, 0, 7); g.fill(); g.font = "40px KuaiLe, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.5)"; g.fillText("？", 88, 64); }
-      const nm = document.createElement("div"); nm.className = "n"; nm.textContent = c ? sp.n : "？？？"; const ct = document.createElement("div"); ct.className = "c"; ct.textContent = c ? `捞到 ${c} 次` : ["浅水", "中间", "深水"][sp.z] + "里有";
+      const nm = document.createElement("div"); nm.className = "n"; nm.textContent = c ? sp.n : "？？？"; const ct = document.createElement("div"); ct.className = "c"; ct.textContent = c ? `捞到 ${c} 次` : ["浅水", "中层", "深水"][sp.z] + "有";
       d.append(cv, nm, ct); grid.appendChild(d); }
   }
   $("dexCount").textContent = `${n} / ${SP.length}`;
@@ -495,7 +495,7 @@ $("lvSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { lv 
 $("startBtn").onclick = camera; $("touchBtn").onclick = () => { mode = "touch"; begin(); };
 $("againBtn").onclick = () => (mode === "cam" ? camera() : begin()); $("homeBtn").onclick = home; $("loadCancel").onclick = () => { loadId++; $("loadScreen").hidden = true; home(); };
 let dexFrom = "startScreen"; $("dexBtn").onclick = () => { dexFrom = "startScreen"; showDex(); }; $("dexBtn2").onclick = () => { dexFrom = "endScreen"; showDex(); }; $("dexClose").onclick = () => { hideAll(); $(dexFrom).hidden = false; if (dexFrom === "startScreen") shopUI(); };
-window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get cal() { return cal; }, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, setMode: (m) => (mode = m), get buy() { return buy; }, showDex };
+window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get cal() { return cal; }, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, creature, setMode: (m) => (mode = m), get buy() { return buy; }, showDex };
 }
 </script>
 </body>
