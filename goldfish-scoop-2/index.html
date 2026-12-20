@@ -149,9 +149,10 @@ function updFish(dt, T) {
     if (f.state === "drop") { f.vy += 900 * dt; f.y += f.vy * dt; if (f.y > WL + R) { f.state = "swim"; f.flee = 0.8; ripple(f.x, 1); } continue; }
     if (f.state !== "swim") continue;
     let v = f.v * sc; if (f.flee > 0) { f.flee -= dt; v *= 2.6; }
-    if (net.inW && !net.lost && f.flee <= 0 && f.sp.t !== 3 && net.sp > 1.35) { const d = Math.hypot(f.x - net.x, f.y - net.y); if (d < R * 2.2) { f.dir = f.x > net.x ? 1 : -1; f.flee = 0.7; once("flee", 10, 1); } }
+    if (!f.practice && net.inW && !net.lost && f.flee <= 0 && f.sp.t !== 3 && net.sp > 1.35) { const d = Math.hypot(f.x - net.x, f.y - net.y); if (d < R * 2.2) { f.dir = f.x > net.x ? 1 : -1; f.flee = 0.7; once("flee", 10, 1); } }
     f.turnT -= dt; if (f.turnT < 0) { f.turnT = 2 + Math.random() * 4; if (Math.random() < 0.45) f.dir *= -1; const [a, b] = zoneY(f.z); f.ty = lerp(a, b, Math.random()); }
     f.x += f.dir * v * dt; f.y = lerp(f.y, f.ty, 1 - Math.exp(-dt * 0.7));
+    if (f.practice) { if (f.x < Kit.W * 0.35 && f.dir < 0) f.dir = 1; if (f.x > Kit.W * 0.62 && f.dir > 0) f.dir = -1; }
     if (f.x < tub.l + R * 0.8 && f.dir < 0) f.dir = 1; if (f.x > tub.r - R * 0.8 && f.dir > 0) f.dir = -1;
   }
   fish = fish.filter((f) => f.state !== "fly");
@@ -295,7 +296,7 @@ function begin() {
   score = 0; left = ROUND; nextIron = 80; ironN = 0; fish = []; ripples = []; flyers = []; reveals = []; got = {}; fresh = []; count = 0; bucketN = 0; cool = {}; lowSaid = tenSaid = false; keliMood = 0; flash = 0;
   Object.assign(net, { inW: false, hp: 100, held: [], torn: 0, hist: [], sp: 0, hand: false, seenT: -9, tear: [], big: false, hands: null }); net.x = Kit.W / 2; net.y = Kit.H * 0.22;
   spawnT = 0; learn = wantLearn || !ST.get("scoop2-learned", false) ? { step: mode === "cam" ? 0 : 1, t: 0, got: false } : null; wantLearn = false;
-  if (learn) { const [a, b] = zoneY(0); fish.push({ sp: PRACTICE, practice: true, z: 0, x: Kit.W * 0.5, y: (a + b) / 2, ty: (a + b) / 2, dir: 1, v: 22, ph: 0, turnT: 99, state: "swim", flee: 0, tNet: 0, ox: 0, oy: 0 }); } else stock();
+  if (learn) { net.x = Kit.W * 0.25; net.y = WL - R * 1.5; const [a, b] = zoneY(0); fish.push({ sp: PRACTICE, practice: true, z: 0, x: Kit.W * 0.5, y: (a + b) / 2, ty: (a + b) / 2, dir: 1, v: 22, ph: 0, turnT: 99, state: "swim", flee: 0, tNet: 0, ox: 0, oy: 0 }); } else stock();
   Kit.clear(); $("hud").hidden = false;
   if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.05); } catch (e) {}
   mbus = Beat.bus(1); Beat.start(0.15); nextBar = 0; barIdx = 0;
@@ -424,9 +425,9 @@ function drawLearn(g, W, H, T) {
   const fs = clamp(W * 0.05, 24, 42); g.font = `${fs}px KuaiLe, "Noto Sans SC", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
   let ls = [txt]; if (g.measureText(txt).width > W * 0.86) { const m = Math.ceil(txt.length / 2); ls = [txt.slice(0, m), txt.slice(m)]; }
   ls.forEach((l, i) => { const y = H * 0.12 + i * fs * 1.2; g.lineWidth = 9; g.strokeStyle = "rgba(10,14,30,.9)"; g.strokeText(l, W / 2, y); g.fillStyle = "#fff4d6"; g.fillText(l, W / 2, y); });
-  g.font = `${fs * 0.55}px sans-serif`; g.fillStyle = "rgba(255,244,214,.75)"; g.fillText(`练习 ${L.step + (mode === "cam" ? 1 : 0)} / ${mode === "cam" ? 5 : 3}`, W / 2, H * 0.12 + ls.length * fs * 1.2);
+  g.font = `700 ${fs * 0.55}px sans-serif`; g.fillStyle = "#ffe27a"; g.fillText(`练习 ${L.step + (mode === "cam" ? 1 : 0)} / ${mode === "cam" ? 5 : 3}`, W / 2, H * 0.12 + ls.length * fs * 1.2);
   // 右上角的小图
-  const s = clamp(Math.min(W, H) * 0.09, 40, 70), bx = W - s * 2.2 - 12, by = WL + s * 1.6, line = by + s * 0.1;
+  const s = clamp(Math.min(W, H) * 0.09, 40, 70), bx = tub.l + s * 1.9 + 14, by = tub.b - s * 1.65 - 10, line = by + s * 0.1;
   g.fillStyle = "rgba(14,30,40,.82)"; rr(g, bx - s * 1.9, by - s * 1.6, s * 3.8, s * 3.3, 18); g.fill();
   const wave = () => { g.strokeStyle = "#8fd0e8"; g.lineWidth = 3; g.beginPath(); for (let x = -1.7; x <= 1.7; x += 0.1) { const yy = line + Math.sin(x * 6 + T * 3) * 3; x === -1.7 ? g.moveTo(bx + x * s, yy) : g.lineTo(bx + x * s, yy); } g.stroke(); g.font = `${s * 0.3}px KuaiLe, sans-serif`; g.fillStyle = "#8fd0e8"; g.textAlign = "left"; g.fillText("水面", bx - s * 1.75, line - s * 0.22); g.textAlign = "center"; };
   const arrow = (x, y1, y2) => { g.strokeStyle = "#ffe27a"; g.fillStyle = "#ffe27a"; g.lineWidth = 5; g.beginPath(); g.moveTo(x, y1); g.lineTo(x, y2); g.stroke(); const d = Math.sign(y2 - y1); g.beginPath(); g.moveTo(x, y2 + d * 12); g.lineTo(x - 11, y2 - d * 4); g.lineTo(x + 11, y2 - d * 4); g.fill(); };
