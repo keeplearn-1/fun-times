@@ -29,6 +29,12 @@ video { display:none; }
 .slot.t2 { box-shadow:inset 0 0 0 2px #ffd36a; background:rgba(255,211,106,.12); }
 .slot .n { font-weight:700; }
 .slot .c { color:var(--dim); font-size:13.5px; }
+.slot.pick { border:0; color:var(--text); font-family:inherit; cursor:pointer; }
+.slot.pick.on { box-shadow:inset 0 0 0 3px #7ee08a; background:rgba(126,224,138,.14); }
+.pondhead { font-size:22px; margin:18px 0 2px; text-align:left; color:#fff4d6; font-weight:700; }
+.tankpanel { max-height:44vh; overflow-y:auto; width:min(560px,100%); }
+@media (min-width:820px) { .tankpanel { max-height:88vh; width:min(400px,36vw); } }
+#pondSeg button:disabled { opacity:.45; }
 </style>
 </head>
 <body>
@@ -43,16 +49,18 @@ video { display:none; }
       <li><b>手往下放</b>，网进水，越往下越深；<b>手往上抬</b>，网出水。左右移手，网跟着左右走。</li>
       <li>影子进了网就<b>抬手</b>，开盲盒看看是谁。</li>
       <li>两只手并排靠在一起，是一张<b>大网</b>，一次能兜更多。不并也能玩。</li>
-      <li>带<b>蓝光</b>的影子是稀有的，留一串<b>金点</b>的是闪光的。</li>
+      <li>带<b>蓝光</b>的影子是稀有的，留一串<b>金点</b>的是闪光的。影子靠近水面会透一点颜色。</li>
+      <li>摊前来了<b>客人</b>，看气泡里要什么，限时捞齐给赏钱。</li>
     </ul>
     <div class="seg" id="lvSeg"><button data-l="easy">轻松</button><button data-l="normal">普通</button></div>
+    <div class="shop"><div class="wallet">去哪个池子</div><div class="seg" id="pondSeg"><button data-p="lotus">荷花池</button><button data-p="ice">冰湖</button><button data-p="sea">深海</button></div><p class="dim" id="pondMsg" style="text-align:center"></p></div>
     <div class="shop">
       <div class="wallet">克里的小摊 · 你有 <b class="gold" id="wallet">0</b> 币</div>
       <button id="buyExtra" aria-pressed="false"><span>多带一张纸网<small>这局四张网</small></span><b>30 币</b></button>
       <button id="buyGold" aria-pressed="false"><span>带金网出门<small>开局 40 秒不会破，还会引来一条闪光的</small></span><b>80 币</b></button>
     </div>
     <div class="row"><button class="btn" id="startBtn">开摄像头，去捞鱼</button></div>
-    <div class="row"><button class="btn ghost" id="learnBtn">先练一下</button><button class="btn ghost" id="dexBtn">图鉴</button><button class="btn ghost" id="touchBtn">用手指玩</button></div>
+    <div class="row"><button class="btn ghost" id="learnBtn">先练一下</button><button class="btn ghost" id="dexBtn">图鉴</button><button class="btn ghost" id="tankBtn">我的鱼缸</button><button class="btn ghost" id="touchBtn">用手指玩</button></div>
     <p class="dim" id="msg">坐着站着都行，让摄像头看到你的手。第一次玩会先带你练一下。画面只留在你的设备里。</p>
   </div>
 </div>
@@ -63,6 +71,16 @@ video { display:none; }
     <p class="newlist" id="endNew"></p>
     <p class="say" id="endSay"></p>
     <div class="row"><button class="btn" id="againBtn">再捞一桶</button></div><div class="row"><button class="btn ghost" id="dexBtn2">看图鉴</button><button class="btn ghost" id="homeBtn">回小摊</button></div>
+  </div>
+</div>
+<div class="screen" id="tankScreen" hidden>
+  <div class="panel tankpanel">
+    <h2>我的鱼缸 <span class="dim" id="tankCount"></span></h2>
+    <p class="dim">点一条鱼放进缸里，再点一下拿出来，最多 12 条。你有 <b class="gold" id="tankWallet">0</b> 币。</p>
+    <div class="dexgrid" id="tankPick"></div>
+    <div class="dexhead">装饰</div>
+    <div class="shop" id="decoShop"></div>
+    <div class="row"><button class="btn" id="tankClose">回小摊</button></div>
   </div>
 </div>
 <div class="screen mid" id="dexScreen" hidden>
@@ -108,7 +126,36 @@ const SP = [
   { id: "can", n: "易拉罐", t: 3, s: 1, z: 1, k: "can", say: "谁乱扔的，克里替你扔进垃圾桶" },
   { id: "weed", n: "一团水草", t: 3, s: 2, z: 0, k: "weed", say: "水草也算收获吧（笑）" },
 ];
+// 每条鱼属于哪个家族、带什么颜色（客人点单用）
+const TAGS = { red: "金鱼 红", black: "金鱼 黑", redwhite: "金鱼 红 白", yellow: "金鱼 黄", spotty: "金鱼 橙", crucian: "长条鱼", guppy: "大尾巴", shrimp: "虾", tadpole: "蝌蚪 黑", loach: "长条鱼", pearl: "金鱼 白", ryukin: "金鱼 大尾巴 红", telescope: "金鱼 大尾巴 黑", lionhead: "金鱼 红 白", betta: "大尾巴 蓝", koirw: "锦鲤 红 白", koical: "锦鲤 红 黑", turtle: "乌龟", clam: "河蚌", goldkoi: "锦鲤 黄", rainbow: "大尾巴", moon: "大尾巴 白", keli: "金鱼 橙" };
+for (const sp of SP) { sp.p = "lotus"; sp.g = (TAGS[sp.id] || "").split(" ").filter(Boolean); }
+SP.push(
+  { id: "icetrout", n: "冰鳟鱼", t: 0, s: 2, z: 1, p: "ice", g: ["鳟鱼", "蓝"], f: { b: ["#e6f2fa", "#9cc4dc", "#5f8aa8"], pat: "spots", pc: "#ff8fa0" }, say: "冰水里长大的，摸着凉凉的" },
+  { id: "snowfish", n: "雪花鱼", t: 0, s: 1, z: 0, p: "ice", g: ["小鱼", "白"], f: { b: ["#ffffff", "#e8f4ff", "#b9d3ea"], pat: "pearl" }, say: "身上一粒一粒的，像落了雪" },
+  { id: "krill", n: "小冰虾", t: 0, s: 1, z: 2, p: "ice", g: ["虾", "白"], k: "shrimp", c: "#ffd6e6", say: "透明的小虾，看得见心跳" },
+  { id: "cod", n: "小银鳕", t: 0, s: 2, z: 1, p: "ice", g: ["长条鱼", "白"], f: { shape: "koi", b: ["#f4f4f4", "#b8bcc4", "#7c818c"], whisker: 1 }, say: "银闪闪的，冻得一动不动" },
+  { id: "char", n: "红点鲑", t: 1, s: 2, z: 2, p: "ice", g: ["鳟鱼", "红"], f: { b: ["#ffd2b0", "#e06a3a", "#6a4a5a"], pat: "spots", pc: "#fff2e0" }, say: "肚子红红的，冰湖里最好看的鱼" },
+  { id: "icejelly", n: "冰晶水母", t: 1, s: 2, z: 1, p: "ice", g: ["水母", "蓝"], k: "jelly", c: "#bfe8ff", say: "软软的，在网里一鼓一鼓" },
+  { id: "penguin", n: "小企鹅", t: 1, s: 2, z: 0, p: "ice", g: ["企鹅", "黑", "白"], k: "penguin", say: "企鹅？！它是来偷鱼的吧" },
+  { id: "aurora", n: "极光鱼", t: 2, s: 2, z: 2, p: "ice", g: ["大尾巴"], f: { b: ["#fff", "#fff", "#fff"], rainbow: 2, tail: "veil", glow: "150,255,210" }, say: "身上有一整片极光" },
+  { id: "glove", n: "冻住的手套", t: 3, s: 1, z: 1, p: "ice", g: [], k: "glove", say: "谁的手套冻在湖里了" },
+  { id: "clown", n: "小丑鱼", t: 0, s: 1, z: 0, p: "sea", g: ["小鱼", "橙", "白"], f: { b: ["#ffb070", "#ff7a1a", "#d4540a"], pat: "stripes", pc: "#ffffff" }, say: "橙白条纹，一看就很会躲猫猫" },
+  { id: "tang", n: "蓝刺尾", t: 0, s: 1, z: 1, p: "sea", g: ["小鱼", "蓝"], f: { shape: "round", b: ["#7ec8ff", "#2f7fe0", "#1a3f9a"], tc: ["#ffd23a"] }, say: "蓝得像海，尾巴一点黄" },
+  { id: "lantern", n: "灯笼鱼", t: 0, s: 2, z: 2, p: "sea", g: ["深海鱼", "黑"], f: { b: ["#4a4a6a", "#2a2a40", "#12121e"], lure: 1 }, say: "头上挂着小灯，自己照路" },
+  { id: "starfish", n: "海星", t: 0, s: 1, z: 2, p: "sea", g: ["海星", "红"], k: "star", c: "#ff8a5a", say: "五个角，趴着不动装睡" },
+  { id: "flyfish", n: "飞鱼", t: 0, s: 2, z: 0, p: "sea", g: ["飞鱼", "蓝"], f: { b: ["#e8f4ff", "#7ab0e0", "#3a6aa8"], wing: 1 }, jump: 1, say: "会飞的鱼，最爱跳出水面" },
+  { id: "seahorse", n: "海马", t: 1, s: 1, z: 1, p: "sea", g: ["海马", "黄"], k: "seahorse", c: "#ffb040", say: "尾巴卷卷的，挂在网边上" },
+  { id: "octopus", n: "小章鱼", t: 1, s: 2, z: 2, p: "sea", g: ["章鱼", "红"], k: "octopus", c: "#ff6a8a", say: "八只脚抱住网不放" },
+  { id: "seaturtle", n: "海龟", t: 1, s: 3, z: 2, p: "sea", g: ["乌龟"], k: "turtle", say: "海龟游了好远才来到这里" },
+  { id: "goldhorse", n: "金海马", t: 2, s: 1, z: 1, p: "sea", g: ["海马", "黄"], k: "seahorse", c: "#ffd84a", glow: "255,220,110", say: "金色的海马，许个愿吧" },
+  { id: "moonjelly", n: "月光水母", t: 2, s: 2, z: 2, p: "sea", g: ["水母", "白"], k: "jelly", c: "#fff6c8", glow: "255,245,190", say: "像一盏会游泳的灯" },
+  { id: "bottle", n: "漂流瓶", t: 3, s: 1, z: 0, p: "sea", g: [], k: "bottle", say: "瓶子里有张纸条：今天也辛苦啦。——克里" },
+);
 const BYID = Object.fromEntries(SP.map((s) => [s.id, s]));
+const PONDS = { lotus: { n: "荷花池", price: 0, w: ["#4f9a92", "#2c6a6c", "#123a46"], tip: "" }, ice: { n: "冰湖", price: 1500, w: ["#8cc4dc", "#3f7c9a", "#163650"], tip: "冰湖：只能从冰洞下网、出网。等鱼浮到冰洞底下再捞" }, sea: { n: "深海", price: 3000, w: ["#2a6e9a", "#123e66", "#06122c"], tip: "深海：水面冒「！」就是有鱼要跳，手举高在空中接住，币翻倍" } };
+const DECO = [{ id: "rock", n: "几块小石头", price: 80 }, { id: "plant", n: "一丛水草", price: 120 }, { id: "bubbler", n: "冒泡泡的石头", price: 250 }, { id: "lamp", n: "小灯笼", price: 400 }, { id: "castle", n: "小城堡", price: 600 }, { id: "igloo", n: "小冰屋", price: 800, need: "ice" }, { id: "coral", n: "一丛珊瑚", price: 800, need: "sea" }, { id: "house", n: "克里的小屋", price: 1200 }];
+const UNIT = { 乌龟: "只", 虾: "只", 蝌蚪: "只", 河蚌: "个", 企鹅: "只", 水母: "只", 海星: "个", 海马: "只", 章鱼: "只" }, COLS = ["红", "黑", "白", "黄", "蓝", "橙"];
+const orderText = (o) => (COLS.includes(o.tag) ? `要 ${o.need} 条带${o.tag}色的` : `要 ${o.need} ${UNIT[o.tag] || "条"}${o.tag}`);
 const PRACTICE = { id: "practice", n: "练习小金鱼", t: 0, s: 2, z: 0, f: { b: ["#ffb08a", "#ff5a2e", "#d93a14"] }, say: "捞到了！就是这样：放低、对准、抬手" };
 const ZONE = [[0.86, 0.11, 0.02, 0.05], [0.68, 0.24, 0.04, 0.06], [0.5, 0.36, 0.08, 0.06]]; // 每层抽到普通/稀有/闪光/杂物的机会
 const LINES = {
@@ -119,8 +166,12 @@ const LINES = {
   low: ["纸网快撑不住了，快出水！"], torn: ["破啦！换一张", "啪——没事，还有网"], last: ["最后一张了，慢慢来"],
   iron: ["攒够币啦！铁丝网借你 20 秒，随便捞"], ironEnd: ["铁丝网还我啦，换回纸网"], goldEnd: ["金网时间到，换回纸网"],
   ten: ["还剩十秒！"],
+  jump: ["水面冒「！」了，手举高接住它！"], ice: ["冰面太硬啦，从冰洞下网"], iceUp: ["冰底下出不去，移到冰洞再抬手"],
+  air: ["空中接住！币翻倍", "好身手！"], orderIn: ["有客人来了，看看要什么"], orderOk: ["客人：谢谢老板！", "客人：就是这个！"], orderMiss: ["客人等不及先走了，下一位马上来"],
 };
-let lv = ST.get("scoop-lv", "easy"), wallet = ST.get("scoop2-coins", 0), dex = ST.get("scoop2-dex", {}), buy = { extra: false, gold: false };
+let lv = ST.get("scoop-lv", "easy"), wallet = ST.get("scoop2-coins", 0), dex = ST.get("scoop2-dex", {}), dexVar = ST.get("scoop2-var", {}), buy = { extra: false, gold: false };
+let ponds = ST.get("scoop2-ponds", ["lotus"]), pond = ST.get("scoop2-pond", "lotus"), tank = ST.get("scoop2-tank", { fish: [], deco: [] }), order = null, orderT = 6, jumpT = 4, riseT = 3, freshVar = [], tankFish = [], pondArm = null;
+if (!ponds.includes(pond)) pond = "lotus";
 let phase = "idle", mode = "touch", left = ROUND, score = 0, nets = PAPER, nextIron = 80, ironN = 0, fish = [], ripples = [], flyers = [], reveals = [], spawnT = 0, bucketN = 0, got = {}, fresh = [], say = { s: "", t: -9, p: 0 }, cool = {}, keliMood = 0, lowSaid = false, tenSaid = false, waitT = 0, count = 0, special = null, glint = [], flash = 0;
 const net = { x: 0, y: 0, inW: false, hp: 100, held: [], torn: 0, lost: false, seenT: -9, hist: [], sp: 0, hand: false, tear: [], big: false, hands: null };
 let learn = null, R = 50, WL = 300, tub = { l: 0, r: 0, t: 0, b: 0 };
@@ -133,7 +184,7 @@ function once(k, gap, prio) { if ((cool[k] ?? -99) > Kit.T - gap) return; cool[k
 // ---------- 影子 ----------
 function roll(z, force) {
   const r = Math.random(), p = ZONE[z]; let t = 0, a = 0; for (; t < 3; t++) { a += p[t]; if (r < a) break; } if (force != null) t = force;
-  const pool = SP.filter((s) => s.t === t && !(s.s === 3 && z === 0)); const w = pool.map((s) => (s.z === z ? 3 : 1));
+  let pool = SP.filter((s) => s.p === pond && s.t === t && !(s.s === 3 && z === 0)); if (!pool.length) pool = SP.filter((s) => s.p === pond && s.t === 0); const w = pool.map((s) => (s.z === z ? 3 : 1));
   let q = Math.random() * w.reduce((x, y) => x + y, 0); for (let i = 0; i < pool.length; i++) { q -= w[i]; if (q <= 0) return pool[i]; } return pool[0];
 }
 function spawn(z, fromSide = true, force) {
@@ -147,15 +198,26 @@ function updFish(dt, T) {
   for (const f of fish) {
     if (f.state === "net") { f.tNet += dt; f.x = net.x + f.ox; f.y = net.y + f.oy + Math.sin(T * 14 + f.ph) * 2; continue; }
     if (f.state === "drop") { f.vy += 900 * dt; f.y += f.vy * dt; if (f.y > WL + R) { f.state = "swim"; f.flee = 0.8; ripple(f.x, 1); } continue; }
+    if (f.state === "pre") { f.preT -= dt; f.y = lerp(f.y, WL + R * 0.5, 1 - Math.exp(-dt * 5)); if (f.preT <= 0) { const peak = lerp(Kit.H * 0.12, Kit.H * 0.24, Math.random()); f.state = "jump"; f.y = WL; f.vy = -Math.sqrt(2 * 900 * (WL - peak)); f.vx = f.dir * lerp(90, 160, Math.random()) * clamp(Kit.W / 900, 0.7, 1.5); ripple(f.x, 2); splash(0.08); } continue; }
+    if (f.state === "jump") { f.vy += 900 * dt; f.x += f.vx * dt; f.y += f.vy * dt; if (f.x < tub.l + R || f.x > tub.r - R) { f.vx *= -1; f.dir *= -1; } if (f.vy > 0 && f.y > WL + 4) { f.state = "swim"; f.ty = lerp(...zoneY(f.z), Math.random()); ripple(f.x, 2); splash(0.1); } continue; }
     if (f.state !== "swim") continue;
     let v = f.v * sc; if (f.flee > 0) { f.flee -= dt; v *= 2.6; }
     if (!f.practice && net.inW && !net.lost && f.flee <= 0 && f.sp.t !== 3 && net.sp > 1.35) { const d = Math.hypot(f.x - net.x, f.y - net.y); if (d < R * 2.2) { f.dir = f.x > net.x ? 1 : -1; f.flee = 0.7; once("flee", 10, 1); } }
-    f.turnT -= dt; if (f.turnT < 0) { f.turnT = 2 + Math.random() * 4; if (Math.random() < 0.45) f.dir *= -1; const [a, b] = zoneY(f.z); f.ty = lerp(a, b, Math.random()); }
+    if (f.rise) { f.rise.t -= dt; if (Math.abs(f.rise.x - f.x) > 12) f.dir = f.rise.x > f.x ? 1 : -1; else v *= 0.15; f.ty = WL + R * 0.75; if (f.rise.t <= 0) { f.rise = null; const [a, b] = zoneY(f.z); f.ty = lerp(a, b, Math.random()); } }
+    else { f.turnT -= dt; if (f.turnT < 0) { f.turnT = 2 + Math.random() * 4; if (Math.random() < 0.45) f.dir *= -1; const [a, b] = zoneY(f.z); f.ty = lerp(a, b, Math.random()); } }
     f.x += f.dir * v * dt; f.y = lerp(f.y, f.ty, 1 - Math.exp(-dt * 0.7));
     if (f.practice) { if (f.x < Kit.W * 0.35 && f.dir < 0) f.dir = 1; if (f.x > Kit.W * 0.62 && f.dir > 0) f.dir = -1; }
     if (f.x < tub.l + R * 0.8 && f.dir < 0) f.dir = 1; if (f.x > tub.r - R * 0.8 && f.dir > 0) f.dir = -1;
   }
   fish = fish.filter((f) => f.state !== "fly");
+}
+// 冰湖的冰洞
+const holes = () => [0.2, 0.5, 0.8].map((u) => ({ x: tub.l + (tub.r - tub.l) * u, w: R * 3 }));
+const inHole = (x) => holes().some((h) => Math.abs(x - h.x) < h.w / 2 - R * 0.25);
+// 深海的鱼会跳，冰湖的鱼会浮到冰洞下
+function pondLife(dt) {
+  if (pond === "sea") { jumpT -= dt; if (jumpT <= 0) { jumpT = 3 + Math.random() * 3; const c = fish.filter((f) => f.state === "swim" && !f.practice && f.sp.t !== 3 && f.sp.s <= 2); const f = c.find((q) => q.sp.jump) || (c.length && Math.random() < 0.7 ? pick(c) : null); if (f) { f.state = "pre"; f.preT = 1.0; Beat.buzz(20); if (ok()) I.voice(now(), 700, 900, 0.1, 0.07, "sine", sfx()); once("jump", 25, 2); } } }
+  if (pond === "ice") { riseT -= dt; if (riseT <= 0) { riseT = 2.2 + Math.random() * 2; const c = fish.filter((f) => f.state === "swim" && !f.rise && !f.practice); if (c.length) { const f = pick(c), h = holes().reduce((a, b) => (Math.abs(b.x - f.x) < Math.abs(a.x - f.x) ? b : a)); f.rise = { x: h.x + (Math.random() - 0.5) * h.w * 0.35, t: 4.5 }; for (let i = 0; i < 3; i++) bubs.push({ x: h.x + (Math.random() - 0.5) * 30, y: WL + R * 2 + i * 20, v: 60 + i * 15, r: 3 + i }); } } }
 }
 function spawner(dt) {
   spawnT -= dt; if (spawnT > 0) return; spawnT = 1.2;
@@ -177,7 +239,12 @@ function stepNet(dt) {
   if (special && phase !== "learn") { special.left -= dt; if (special.left <= 0) { lines(special.kind === "gold" ? "goldEnd" : "ironEnd", 2); special = null; } }
   net.lost = Kit.T - net.seenT > 0.4; if (net.lost) { net.sp = 0; return; }
   if (net.torn > 0) { net.torn -= dt; if (net.torn <= 0) { if (nets <= 0) return finish(); net.hp = 100; net.tear = []; if (nets === 1) lines("last", 2); } return; }
-  const inNow = net.inW ? net.y > WL - 8 : net.y > WL + 8;
+  let inNow = net.inW ? net.y > WL - 8 : net.y > WL + 8;
+  if (pond === "ice" && inNow !== net.inW && !inHole(net.x)) { // 冰面上：只有冰洞能进出
+    if (inNow) { net.y = Math.min(net.y, WL - netR() * 0.35); inNow = false; if ((cool.bonk ?? -9) < Kit.T - 1) { cool.bonk = Kit.T; bonk(); } once("ice", 8, 2); }
+    else { net.y = Math.max(net.y, WL + netR() * 0.4); inNow = true; once("iceUp", 8, 2); }
+  }
+  if (!inNow && phase === "play") for (const f of fish) if (f.state === "jump" && Math.hypot(f.x - net.x, f.y - net.y) < netR() * 1.1) { f.state = "fly"; Kit.burst(f.x, f.y, ["#ffe27a", "#fff", "#8fd0ff"], 22, 300, 400, 4); Kit.word(f.x, f.y - R, "空中接住！", "#ffe27a", 46); lines("air", 3); bank([f], 2); }
   if (inNow && !net.inW) { net.inW = true; ripple(net.x, 1); plop(); }
   else if (!inNow && net.inW) { net.inW = false; lift(); }
   if (!net.inW) return;
@@ -202,11 +269,32 @@ function lift() {
   const held = net.held.slice(); net.held = []; ripple(net.x, 2); if (!held.length) { splash(0.06); return; }
   Kit.burst(net.x, WL, ["#8fd0c8", "#d8f1ff", "#ffffff"], 18, 260, 700, 3.5); splash(0.12);
   if (held.some((f) => f.practice)) { for (const f of held) { reveals.push({ sp: PRACTICE, coin: 0, isNew: false, mul: 1, t: 0 }); fly(f); } if (learn) learn.got = true; return; }
-  const real = held.filter((f) => f.sp.t !== 3), mul = Math.max(1, real.length); let pts = 0;
-  held.forEach((f, i) => { const c = COIN[f.sp.t] * (f.sp.t === 3 ? 1 : mul); pts += c; got[f.sp.id] = (got[f.sp.id] || 0) + 1; const isNew = !dex[f.sp.id]; dex[f.sp.id] = (dex[f.sp.id] || 0) + 1; if (isNew) fresh.push(f.sp.id); reveals.push({ sp: f.sp, coin: c, isNew, mul: f.sp.t === 3 ? 1 : mul, t: -i * 0.15 }); fly(f); if (f.sp.t !== 3) count++; });
-  ST.set("scoop2-dex", dex); score += pts; wallet += pts; ST.set("scoop2-coins", wallet);
-  if (score >= nextIron) { ironN++; nextIron += 80 + ironN * 60; if (!special || special.kind !== "gold") { special = { kind: "iron", left: 20 }; net.hp = 100; net.tear = []; lowSaid = false; lines("iron", 4); ironSound(); } }
+  bank(held, 1);
   if (net.hp <= 0 && net.torn <= 0) tearNet();
+}
+function bank(list, boost) {
+  const real = list.filter((f) => f.sp.t !== 3), mul = Math.max(1, real.length) * boost, held = list; let pts = 0;
+  held.forEach((f, i) => { const sp = f.sp, isVar = sp.t !== 3 && Math.random() < 1 / 9, c = COIN[sp.t] * (sp.t === 3 ? 1 : mul) * (isVar ? 2 : 1); pts += c; got[sp.id] = (got[sp.id] || 0) + 1; const isNew = !dex[sp.id]; dex[sp.id] = (dex[sp.id] || 0) + 1; if (isNew) fresh.push(sp.id); if (isVar) { if (!dexVar[sp.id]) freshVar.push(sp.id); dexVar[sp.id] = (dexVar[sp.id] || 0) + 1; } reveals.push({ sp, coin: c, isNew, mul: sp.t === 3 ? 1 : mul, v: isVar, t: -i * 0.15 }); if (f.state !== "fly") fly(f); else flyers.push({ f, x0: f.x, y0: f.y, x1: bucketPos().x, y1: bucketPos().y - R * 0.3, t: 0 }); if (sp.t !== 3) count++; if (order && !order.done && sp.t !== 3 && sp.g.includes(order.tag)) { order.got++; Kit.word(Kit.W * 0.3, Kit.H * 0.2, `${order.got} / ${order.need}`, "#ffe27a", 40); } });
+  ST.set("scoop2-var", dexVar);
+  ST.set("scoop2-dex", dex); score += pts; wallet += pts; ST.set("scoop2-coins", wallet);
+  if (order && !order.done && order.got >= order.need) finishOrder(true);
+  if (score >= nextIron) { ironN++; nextIron += 80 + ironN * 60; if (!special || special.kind !== "gold") { special = { kind: "iron", left: 20 }; net.hp = 100; net.tear = []; lowSaid = false; lines("iron", 4); ironSound(); } }
+}
+// 客人点单
+function newOrder() {
+  const pool = fish.filter((f) => f.state === "swim" && !f.practice && f.sp.g.length); if (!pool.length) return;
+  const tag = pick(pick(pool).sp.g), avail = fish.filter((q) => q.state === "swim" && q.sp.g.includes(tag)).length, need = clamp(1 + Math.floor(Math.random() * Math.min(3, avail)), 1, 3);
+  order = { tag, need, got: 0, left: 20 + need * 9, total: 20 + need * 9, pal: pick(["milk", "mocha", "grey"]), done: 0, leave: 0, t: 0 };
+  lines("orderIn", 2); if (ok()) [79, 84].forEach((m, i) => I.bell(now() + i * 0.12, m, 0.09, 0.6, sfx()));
+}
+function finishOrder(good) {
+  order.done = good ? 1 : -1; order.leave = 1.8; orderT = 4 + Math.random() * 3;
+  if (good) { const c = 30 + order.need * 25 + Math.round(order.left); order.reward = c; score += c; wallet += c; ST.set("scoop2-coins", wallet); lines("orderOk", 4); Kit.burst(Kit.W * 0.25, Kit.H * 0.2, ["#ffe27a", "#fff"], 24, 260, 300, 4); if (ok()) [76, 79, 84, 88].forEach((m, i) => I.bell(now() + i * 0.08, m, 0.11, 1, sfx())); }
+  else lines("orderMiss", 2);
+}
+function stepOrder(dt) {
+  if (!order) { orderT -= dt; if (orderT <= 0) newOrder(); return; }
+  order.t += dt; if (!order.done) { order.left -= dt; if (order.left <= 0) finishOrder(false); } else { order.leave -= dt; if (order.leave <= 0) order = null; }
 }
 function fly(f) { const b = bucketPos(); flyers.push({ f, x0: f.x, y0: f.y, x1: b.x, y1: b.y - R * 0.3, t: 0 }); f.state = "fly"; }
 function bucketPos() { return { x: Math.max(Kit.W * 0.09, 64), y: WL - Math.min(Kit.H * 0.05, 44) }; }
@@ -224,6 +312,7 @@ function feel(s) { if (ok()) I.voice(now(), 260 - s * 50, 160 - s * 30, 0.14, 0.
 function splash(v) { if (ok()) I.whoosh(now(), 0.28, v, 500, 2600, sfx()); }
 function slipS() { if (ok()) I.voice(now(), 600, 300, 0.16, 0.1, "sine", sfx()); }
 function ripSound() { if (!ok()) return; I.whoosh(now(), 0.18, 0.2, 3000, 6000, sfx()); I.hat(now() + 0.05, 0.25, sfx()); I.hat(now() + 0.11, 0.2, sfx()); I.voice(now() + 0.15, 300, 160, 0.3, 0.12, "triangle", sfx()); }
+function bonk() { if (!ok()) return; I.rim(now(), 0.25, sfx()); I.kick(now(), 0.12, sfx()); }
 function ironSound() { if (!ok()) return; [60, 67, 72].forEach((m, i) => I.bell(now() + i * 0.06, m, 0.12, 0.8, sfx())); I.rim(now() + 0.2, 0.3, sfx()); }
 function popSound(t, isNew) { if (!ok()) return; const n = now();
   if (t === 2) { [79, 83, 86, 91, 95, 98].forEach((m, i) => I.bell(n + i * 0.08, m, 0.13, 1.6, sfx())); I.sleigh(n, 0.06, sfx()); I.crash(n, 0.12, sfx()); }
@@ -269,8 +358,9 @@ function ingest(hands) {
 
 // ---------- 流程 ----------
 let wantLearn = false;
+function startTalk() { if (PONDS[pond].tip) sayText(PONDS[pond].tip, 4); else lines("start", 2); }
 function stock() { for (let z = 0; z < 3; z++) for (let i = 0; i < [3, 3, 2][z]; i++) spawn(z, false); if (special && special.kind === "gold") spawn(1, false, 2); }
-function endLearn() { learn = null; bucketN = 0; $("skipBox").hidden = true; ST.set("scoop2-learned", true); fish = fish.filter((f) => !f.practice); net.held = net.held.filter((f) => !f.practice); stock(); phase = "play"; sayText("好，开始捞！一共 90 秒", 4); }
+function endLearn() { learn = null; bucketN = 0; $("skipBox").hidden = true; ST.set("scoop2-learned", true); fish = fish.filter((f) => !f.practice); net.held = net.held.filter((f) => !f.practice); stock(); phase = "play"; sayText(PONDS[pond].tip || "好，开始捞！一共 90 秒", 4); }
 // 练习：一步一步来，做到了才进下一步
 const LEARN = [
   { cam: "张开一只手，手心对着镜头", touch: "" },
@@ -288,12 +378,12 @@ function stepLearn(dt) {
   else if (L.step === 4) { if ((net.big && L.t > 0.6) || L.t > 7) { if (net.big) sayText("对，这就是大网！", 4); endLearn(); } }
   function next() { L.step++; L.t = 0; if (ok()) I.bell(now(), 84, 0.08, 0.6, sfx()); }
 }
-function hideAll() { for (const id of ["startScreen", "endScreen", "dexScreen", "loadScreen"]) $(id).hidden = true; }
+function hideAll() { for (const id of ["startScreen", "endScreen", "dexScreen", "loadScreen", "tankScreen"]) $(id).hidden = true; }
 function begin() {
   Beat.init(); layout(); hideAll();
   nets = PAPER; special = null;
   if (buy.extra && wallet >= 30) { wallet -= 30; nets++; } if (buy.gold && wallet >= 80) { wallet -= 80; special = { kind: "gold", left: 40 }; } buy = { extra: false, gold: false }; ST.set("scoop2-coins", wallet);
-  score = 0; left = ROUND; nextIron = 80; ironN = 0; fish = []; ripples = []; flyers = []; reveals = []; got = {}; fresh = []; count = 0; bucketN = 0; cool = {}; lowSaid = tenSaid = false; keliMood = 0; flash = 0;
+  score = 0; left = ROUND; nextIron = 80; ironN = 0; order = null; orderT = 6; jumpT = 5; riseT = 2; bubs = []; freshVar = []; fish = []; ripples = []; flyers = []; reveals = []; got = {}; fresh = []; count = 0; bucketN = 0; cool = {}; lowSaid = tenSaid = false; keliMood = 0; flash = 0;
   Object.assign(net, { inW: false, hp: 100, held: [], torn: 0, hist: [], sp: 0, hand: false, seenT: -9, tear: [], big: false, hands: null }); net.x = Kit.W / 2; net.y = Kit.H * 0.22;
   spawnT = 0; learn = wantLearn || !ST.get("scoop2-learned", false) ? { step: mode === "cam" ? 0 : 1, t: 0, got: false } : null; wantLearn = false;
   if (learn) { net.x = Kit.W * 0.25; net.y = WL - R * 1.5; const [a, b] = zoneY(0); fish.push({ sp: PRACTICE, practice: true, z: 0, x: Kit.W * 0.5, y: (a + b) / 2, ty: (a + b) / 2, dir: 1, v: 22, ph: 0, turnT: 99, state: "swim", flee: 0, tNet: 0, ox: 0, oy: 0 }); } else stock();
@@ -301,7 +391,7 @@ function begin() {
   if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.05); } catch (e) {}
   mbus = Beat.bus(1); Beat.start(0.15); nextBar = 0; barIdx = 0;
   waitT = 0; $("skipBox").hidden = !learn;
-  phase = learn ? "learn" : mode === "cam" ? "wait" : "play"; if (phase === "play") lines("start", 2);
+  phase = learn ? "learn" : mode === "cam" ? "wait" : "play"; if (phase === "play") startTalk();
 }
 function finish() {
   if (phase === "learn") { net.torn = 0; nets = Math.max(nets, 1); net.hp = 100; return; }
@@ -310,16 +400,17 @@ function finish() {
   const r = Beat.best("scoop2-" + lv, score);
   [72, 76, 79, 84].forEach((m, i) => I.bell(Beat.t + 0.2 + i * 0.12, m, 0.1, 1.4, sfx()));
   $("endScore").textContent = score + " 币"; $("endBest").textContent = (r.isNew && r.old ? `新纪录，上次 ${r.old}` : r.isNew ? "第一个纪录" : `最好 ${r.best}`) + ` · 钱包 ${wallet} 币`;
-  $("endNew").textContent = fresh.length ? "图鉴新收录：" + fresh.map((id) => BYID[id].n).join("、") : `图鉴 ${Object.keys(dex).length} / ${SP.length}`;
+  const inPond = SP.filter((x) => x.p === pond), have = inPond.filter((x) => dex[x.id]).length;
+  $("endNew").textContent = (fresh.length ? "图鉴新收录：" + fresh.map((id) => BYID[id].n).join("、") : `${PONDS[pond].n}图鉴 ${have} / ${inPond.length}`) + (freshVar.length ? "　新变色款：" + freshVar.map((id) => BYID[id].n).join("、") : "");
   const shiny = Object.keys(got).some((id) => BYID[id].t === 2);
   const tt = shiny ? ["闪光登场", "克里：（眼睛亮了）闪光的你都捞得到，明天请你吃冰淇淋。"] : count >= 12 ? ["满满一桶", "克里：浑水里还能捞这么多，你是闭着眼都能捞吧。"] : count >= 1 ? ["收摊啦", "克里：下次往深水里蹲一蹲，大影子里藏着好东西。"] : ["一条都没有？", "克里：（偷偷塞给你一条小金鱼）这条送你，别告诉别人。"];
   $("endTitle").textContent = tt[0]; $("endSay").textContent = tt[1]; setTimeout(() => { if (phase === "end") $("endScreen").hidden = false; }, 2200);
 }
-function home() { phase = "idle"; learn = null; $("skipBox").hidden = true; stopCam(); if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.1); } catch (e) {} Beat.stop(); $("hud").hidden = true; hideAll(); $("startScreen").hidden = false; shopUI(); }
+function home() { phase = "idle"; learn = null; $("skipBox").hidden = true; stopCam(); if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.1); } catch (e) {} Beat.stop(); $("hud").hidden = true; hideAll(); $("startScreen").hidden = false; shopUI(); pondUI(); }
 
 function step(dt) {
   const T = Kit.T;
-  if (phase === "wait") { const seen = T - net.seenT < 0.4; waitT = seen ? waitT + dt : Math.max(0, waitT - dt * 2); if (test || waitT > 0.8) { phase = "play"; lines("start", 2); } }
+  if (phase === "wait") { const seen = T - net.seenT < 0.4; waitT = seen ? waitT + dt : Math.max(0, waitT - dt * 2); if (test || waitT > 0.8) { phase = "play"; startTalk(); } }
   if (phase === "learn") { stepNet(dt); if (learn) stepLearn(dt); }
   if (phase === "play") {
     stepNet(dt); if (phase !== "play") return;
@@ -327,7 +418,7 @@ function step(dt) {
     if (left <= 10 && !tenSaid) { tenSaid = true; lines("ten", 2); }
     if (left <= 0) { left = 0; for (const f of net.held.slice()) release(f); return finish(); }
     if (ROUND - left > 8) { const big = fish.find((f) => f.z === 2 && f.sp.s === 3 && f.state === "swim"); if (big) once("deep", 40, 1); }
-    spawner(dt); Kit.hud(score, "币");
+    spawner(dt); pondLife(dt); stepOrder(dt); Kit.hud(score, "币");
   }
   if (phase !== "idle") updFish(dt, T);
   stepReveals(dt);
@@ -343,6 +434,7 @@ function draw(dt, T) {
   const { g, W, H } = Kit; if (!tub.r) layout();
   if (mode === "cam" && (phase === "play" || phase === "wait" || phase === "learn")) track();
   step(dt);
+  if (phase === "tank") { drawTank(g, W, H, T, dt); Kit.fx(dt); return; }
   const sky = g.createLinearGradient(0, 0, 0, WL); sky.addColorStop(0, "#0c1430"); sky.addColorStop(1, "#2c2448"); g.fillStyle = sky; g.fillRect(0, 0, W, WL + 2);
   for (let row = 0; row < 2; row++) { const y0 = H * (0.04 + row * 0.075), sag = H * 0.03, n = Math.max(6, Math.round(W / 70)); g.strokeStyle = "rgba(20,10,30,.8)"; g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= 40; i++) { const u = i / 40, x = u * W, y = y0 + Math.sin(u * Math.PI * 2) * sag * 0.6 + sag * Math.sin(u * Math.PI); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
     for (let i = 0; i < n; i++) { const u = (i + 0.5 + row * 0.5) / n, x = u * W, y = y0 + Math.sin(u * Math.PI * 2) * sag * 0.6 + sag * Math.sin(u * Math.PI) + 7, c = BULBS[(i + row * 2) % 5], tw = 0.7 + 0.3 * Math.sin(T * 2 + i * 1.7 + row); const gl = g.createRadialGradient(x, y, 1, x, y, 22); gl.addColorStop(0, c); gl.addColorStop(1, "rgba(0,0,0,0)"); g.globalAlpha = 0.45 * tw; g.fillStyle = gl; g.fillRect(x - 22, y - 22, 44, 44); g.globalAlpha = 1; g.fillStyle = c; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); } }
@@ -351,11 +443,12 @@ function draw(dt, T) {
   const b = bucketPos(), bw = clamp(R * 1.4, 54, 104), bh = bw * 0.8; g.fillStyle = "#3a8de0"; g.beginPath(); g.moveTo(b.x - bw / 2, b.y - bh * 0.2); g.lineTo(b.x + bw / 2, b.y - bh * 0.2); g.lineTo(b.x + bw * 0.4, b.y + bh * 0.6); g.lineTo(b.x - bw * 0.4, b.y + bh * 0.6); g.fill(); g.fillStyle = "#8fd3ff"; g.beginPath(); g.ellipse(b.x, b.y - bh * 0.2, bw / 2, bh * 0.14, 0, 0, 7); g.fill(); g.strokeStyle = "#cfe9ff"; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y - bh * 0.2, bw * 0.48, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
   if (phase !== "idle") { g.fillStyle = "#fff"; g.font = `800 ${bh * 0.42}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(bucketN, b.x, b.y + bh * 0.24); }
   // 浑水
-  const wg = g.createLinearGradient(0, WL, 0, tub.b); wg.addColorStop(0, "#4f9a92"); wg.addColorStop(0.5, "#2c6a6c"); wg.addColorStop(1, "#123a46"); g.fillStyle = wg; rr(g, tub.l, WL, tub.r - tub.l, tub.b - WL, 18); g.fill();
+  const wg = g.createLinearGradient(0, WL, 0, tub.b); const PW = PONDS[pond].w; wg.addColorStop(0, PW[0]); wg.addColorStop(0.5, PW[1]); wg.addColorStop(1, PW[2]); g.fillStyle = wg; rr(g, tub.l, WL, tub.r - tub.l, tub.b - WL, 18); g.fill();
   g.save(); rr(g, tub.l, WL, tub.r - tub.l, tub.b - WL, 18); g.clip();
   // 深浅三层
   g.font = `${clamp(R * 0.9, 34, 70)}px KuaiLe, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.08)"; ["浅", "中", "深"].forEach((s, z) => { const [a, c] = zoneY(z); g.fillText(s, tub.l + 16, (a + c) / 2); if (z) { g.strokeStyle = "rgba(255,255,255,.05)"; g.lineWidth = 2; g.setLineDash([10, 14]); g.beginPath(); g.moveTo(tub.l, a); g.lineTo(tub.r, a); g.stroke(); g.setLineDash([]); } });
-  for (const f of fish) if (f.state === "swim" || f.state === "drop") shadow(g, f, T);
+  if (pond === "sea") { g.fillStyle = "rgba(200,230,255,.06)"; for (let i = 0; i < 5; i++) { const x = tub.l + (tub.r - tub.l) * ((i * 0.27 + 0.1) % 1) + Math.sin(T * 0.3 + i) * 30; g.beginPath(); g.moveTo(x - 30, WL); g.lineTo(x + 30, WL); g.lineTo(x + 140, tub.b); g.lineTo(x + 40, tub.b); g.fill(); } }
+  for (const f of fish) if (f.state === "swim" || f.state === "drop" || f.state === "pre") shadow(g, f, T);
   bubbles(g, T, dt);
   // 漂浮的小颗粒，让水看起来浑
   g.fillStyle = "rgba(220,240,220,.18)"; for (let i = 0; i < 40; i++) { const x = tub.l + (((i * 137.5 + T * (8 + i % 5)) % (tub.r - tub.l)) + (tub.r - tub.l)) % (tub.r - tub.l), y = WL + 20 + ((i * 0.381) % 1) * (tub.b - WL - 40) + Math.sin(T + i) * 6; g.beginPath(); g.arc(x, y, 1.5 + (i % 3), 0, 7); g.fill(); }
@@ -364,9 +457,14 @@ function draw(dt, T) {
   g.restore();
   // 水面和荷叶
   g.strokeStyle = "rgba(220,245,235,.85)"; g.lineWidth = 3; g.beginPath(); for (let x = tub.l; x <= tub.r; x += 10) { const y = WL + Math.sin(x * 0.03 + T * 2) * 2.5; x === tub.l ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
+  if (pond === "lotus") {
   for (let i = 0; i < 5; i++) { const x = tub.l + (((i * 0.23 + 0.08) * (tub.r - tub.l) + Math.sin(T * 0.2 + i) * 30)), r = R * (0.7 + (i % 3) * 0.25); g.fillStyle = "#3d8a4a"; g.beginPath(); g.ellipse(x, WL + 2, r, r * 0.22, 0, 0, 7); g.fill(); g.fillStyle = "#5aaa5e"; g.beginPath(); g.ellipse(x, WL, r * 0.92, r * 0.16, 0, 0, 7); g.fill(); if (i === 2) { g.fillStyle = "#ff9fc0"; g.beginPath(); for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + (k - 2) * 0.38; g.ellipse(x + Math.cos(a) * r * 0.25, WL - r * 0.15 + Math.sin(a) * r * 0.25, r * 0.12, r * 0.25, a + Math.PI / 2, 0, 7); } g.fill(); } }
+  } else if (pond === "ice") iceSurface(g, T);
+  for (const f of fish) if (f.state === "pre") { const y = WL - R * 0.9 - Math.abs(Math.sin(T * 9)) * 10; g.font = `900 ${clamp(R * 0.9, 34, 64)}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 8; g.strokeStyle = "rgba(10,14,30,.9)"; g.strokeText("！", f.x, y); g.fillStyle = "#ffe27a"; g.fillText("！", f.x, y); }
   for (const r of ripples) { const k = r.t / 1.2; g.globalAlpha = 1 - k; g.strokeStyle = "#e8fbff"; g.lineWidth = 2.5; g.beginPath(); g.ellipse(r.x, WL, R * (0.5 + k * (1.6 + r.big * 0.5)), R * 0.15 * (1 + k), 0, 0, 7); g.stroke(); } g.globalAlpha = 1;
   g.strokeStyle = "#7a5a3a"; g.lineWidth = Math.max(9, R * 0.18); rr(g, tub.l, tub.t, tub.r - tub.l, tub.b - tub.t, 22); g.stroke();
+  for (const f of fish) if (f.state === "jump") { g.save(); g.translate(f.x, f.y); g.rotate(Math.atan2(f.vy, Math.abs(f.vx)) * (f.vx >= 0 ? 1 : -1)); creature(g, f.sp, 0, 0, lenOf(f.sp), f.vx >= 0 ? 1 : -1, T); g.restore(); }
+  if (phase === "play" && order) drawOrder(g, W, H, T);
   for (const fl of flyers) { const u = fl.t, e = u * u * (3 - 2 * u), x = lerp(fl.x0, fl.x1, e), y = lerp(fl.y0, fl.y1, e) - Math.sin(u * Math.PI) * H * 0.16; g.globalAlpha = 0.9 - u * 0.4; creature(g, fl.f.sp, x, y, lenOf(fl.f.sp) * (1 - u * 0.4), fl.x1 > fl.x0 ? 1 : -1, T); g.globalAlpha = 1; }
   if (phase === "play" || phase === "wait" || phase === "learn") drawNet(g, T);
   if (phase === "learn") drawLearn(g, W, H, T);
@@ -402,6 +500,8 @@ function shadow(g, f, T) {
   const sil = silhouette(f.sp, L), w = sil.width, h = sil.height, wob = 1 + Math.sin(T * 6 + f.ph) * 0.04;
   g.save(); g.translate(f.x, f.y); g.scale(f.dir * wob, 1 / wob);
   g.globalAlpha = a * 0.3; g.drawImage(sil, -w * 0.56, -h * 0.56, w * 1.12, h * 1.12); g.globalAlpha = a; g.drawImage(sil, -w / 2, -h / 2, w, h); g.restore(); g.globalAlpha = 1;
+  // 越靠近水面，越透出一点颜色
+  if (!f.practice) { const u = clamp((f.y - WL) / (tub.b - WL), 0, 1); g.globalAlpha = 0.42 * (1 - u) * (1 - u) + 0.05; creature(g, f.sp, f.x, f.y, L, f.dir, T, false, true); g.globalAlpha = 1; }
   if (f.practice && learn && learn.step === 2) { const by = f.y - L * 0.7 - Math.abs(Math.sin(T * 4)) * 14; g.strokeStyle = "#ffe27a"; g.lineWidth = 4; g.setLineDash([8, 8]); g.beginPath(); g.arc(f.x, f.y, L * 0.65, 0, 7); g.stroke(); g.setLineDash([]); g.fillStyle = "#ffe27a"; g.beginPath(); g.moveTo(f.x, by); g.lineTo(f.x - 14, by - 22); g.lineTo(f.x + 14, by - 22); g.fill(); }
 }
 // 闪光的鱼不时冒一串泡泡到水面
@@ -439,6 +539,7 @@ function drawLearn(g, W, H, T) {
   else if (L.step === 4) { const gap = Math.max(0, 1 - k * 1.6) * s * 0.6; handIcon(g, bx - s * 0.45 - gap, by, s * 0.85, -0.1); handIcon(g, bx + s * 0.45 + gap, by, s * 0.85, 0.1); if (k > 0.65) { g.strokeStyle = "#ffd36a"; g.lineWidth = 4; g.beginPath(); g.arc(bx, by, s * 1.25, 0, 7); g.stroke(); g.font = `${s * 0.36}px KuaiLe, sans-serif`; g.fillStyle = "#ffd36a"; g.fillText("大网", bx, by + s * 1.45); } }
 }
 function hud(g, W, H) {
+  if (phase === "play" && !(mode === "cam" && net.lost)) { const big = net.big, txt = big ? "大网" : "小网", fs2 = clamp(Math.min(W, H) * 0.035, 20, 30), x = 14, y = 92; g.font = `${fs2}px KuaiLe, sans-serif`; const w = g.measureText(txt).width + 34; g.fillStyle = big ? "rgba(255,154,42,.92)" : "rgba(255,111,143,.85)"; rr(g, x, y, w, fs2 * 1.6, fs2 * 0.8); g.fill(); g.fillStyle = "#fff"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(txt, x + 17, y + fs2 * 0.82); }
   const r = clamp(Math.min(W, H) * 0.028, 14, 22), y = Math.max(34, H * 0.055), n = Math.max(PAPER, nets + (net.torn > 0 ? 0 : 0)), tot = Math.max(nets, PAPER), x0 = W / 2 - (tot - 1) * r * 1.4;
   for (let i = 0; i < tot; i++) { const x = x0 + i * r * 2.8, used = i >= nets, cur = i === nets - 1 && net.torn <= 0; g.lineWidth = 4; g.strokeStyle = used ? "rgba(255,255,255,.25)" : "#ff6f8f"; g.fillStyle = used ? "rgba(255,255,255,.06)" : "rgba(255,255,255,.75)"; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
     if (cur && !strong()) { const k = clamp(net.hp / 100, 0, 1); g.strokeStyle = k > 0.5 ? "#7ee08a" : k > 0.28 ? "#ffd166" : "#ff5d5d"; g.lineWidth = 5; g.beginPath(); g.arc(x, y, r + 6, -Math.PI / 2, -Math.PI / 2 + k * 6.283); g.stroke(); } }
@@ -456,7 +557,9 @@ function preview(g, W, H) { const pw = clamp(W * 0.15, 90, 160), ph = pw * 0.75,
 function drawNet(g, T) {
   const R = netR(), x = net.x, y = net.y, k = clamp(net.hp / 100, 0, 1), torn = net.torn > 0, sp = special && special.left > 0 ? special.kind : null;
   if (mode === "cam" && (net.lost || phase === "wait")) g.globalAlpha = 0.35;
-  const rim = sp === "gold" ? "#ffd36a" : sp === "iron" ? "#c9d3de" : "#ff6f8f";
+  const rim = sp === "gold" ? "#ffd36a" : sp === "iron" ? "#c9d3de" : net.big ? "#ff9a2a" : "#ff6f8f";
+  if (net.big) { // 大网：橙色双圈，扁一点、宽一点
+    g.save(); g.translate(x, y); g.scale(1.12, 0.92); g.strokeStyle = "rgba(255,230,150,.9)"; g.lineWidth = Math.max(3, R * 0.06); g.beginPath(); g.arc(0, 0, R * 1.14, 0, 7); g.stroke(); g.restore(); }
   g.lineCap = "round"; g.strokeStyle = rim; g.lineWidth = Math.max(7, R * 0.16); g.beginPath(); g.moveTo(x + R * 0.72, y + R * 0.72); g.lineTo(x + R * 1.6, y + R * 1.8); g.stroke();
   if (sp) { g.strokeStyle = sp === "gold" ? "rgba(255,220,120,.7)" : "rgba(220,230,240,.7)"; g.lineWidth = 1.5; g.save(); g.beginPath(); g.arc(x, y, R, 0, 7); g.clip(); for (let i = -6; i <= 6; i++) { g.beginPath(); g.moveTo(x + i * R / 6, y - R); g.lineTo(x + i * R / 6, y + R); g.stroke(); g.beginPath(); g.moveTo(x - R, y + i * R / 6); g.lineTo(x + R, y + i * R / 6); g.stroke(); } g.restore(); }
   else if (!torn) { g.fillStyle = net.inW ? `rgba(225,245,240,${0.28 + 0.4 * k})` : `rgba(255,255,255,${0.45 + 0.45 * k})`; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
@@ -464,8 +567,8 @@ function drawNet(g, T) {
   else { g.fillStyle = "rgba(255,255,255,.35)"; for (const [a, s] of net.tear) { g.beginPath(); g.moveTo(x, y); g.arc(x, y, R * 0.95, a, a + s * 0.5); g.fill(); } }
   // 网里的东西还是影子，出水才揭晓
   for (const f of net.held) { const L = Math.min(lenOf(f.sp), R * 1.8), sil = silhouette(f.sp, L); g.save(); g.translate(f.x, f.y); g.rotate(Math.sin(T * 12 + f.ph) * 0.25); g.globalAlpha = 0.6; g.drawImage(sil, -sil.width / 2, -sil.height / 2); g.restore(); g.globalAlpha = 1; }
-  g.strokeStyle = torn ? "rgba(255,111,143,.6)" : rim; g.lineWidth = Math.max(5, R * 0.12); g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke();
-  if (net.big && !torn) { g.font = `${clamp(R * 0.32, 18, 30)}px KuaiLe, sans-serif`; g.textAlign = "center"; g.lineWidth = 6; g.strokeStyle = "rgba(10,14,30,.85)"; g.fillStyle = "#ffd36a"; g.strokeText("大网", x, y + R + 26); g.fillText("大网", x, y + R + 26); }
+  g.strokeStyle = torn ? "rgba(255,111,143,.6)" : rim; g.lineWidth = Math.max(5, R * (net.big ? 0.17 : 0.12)); g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke();
+  if (!torn) { const lab = net.big ? "大网" : "小网", fsz = clamp(R * (net.big ? 0.5 : 0.36), net.big ? 24 : 18, net.big ? 42 : 30); g.font = `${fsz}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 7; g.strokeStyle = "rgba(10,14,30,.85)"; g.fillStyle = net.big ? "#ffb347" : "#ffc2d1"; const ly = y + R + fsz * 0.9; g.strokeText(lab, x - R * 0.3, ly); g.fillText(lab, x - R * 0.3, ly); }
   if (net.held.length && !torn) { const s = net.held.length > 1 ? `有 ${net.held.length} 个！抬！` : "有东西！抬！"; g.font = `${clamp(R * 0.5, 24, 40)}px KuaiLe, sans-serif`; g.textAlign = "center"; g.lineWidth = 7; g.strokeStyle = "rgba(10,14,30,.85)"; g.fillStyle = "#ffe27a"; const ty = y - R * 1.35 - Math.abs(Math.sin(T * 8)) * 8; g.strokeText(s, x, ty); g.fillText(s, x, ty); }
   g.globalAlpha = 1;
 }
@@ -476,21 +579,22 @@ function revealCard(g, W, H, T) {
   const z = 0.7 + 0.3 * k; g.scale(z, z);
   if (sp.t === 2) { g.save(); g.rotate(T * 0.6); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.fillStyle = i % 2 ? "rgba(255,215,110,.25)" : "rgba(255,255,255,.12)"; g.beginPath(); g.moveTo(0, 0); g.lineTo(cw * 0.9, -30); g.lineTo(cw * 0.9, 30); g.fill(); } g.restore(); }
   g.fillStyle = "rgba(14,24,40,.92)"; rr(g, -cw / 2, -ch / 2, cw, ch, 24); g.fill(); g.strokeStyle = TCOL[sp.t]; g.lineWidth = sp.t === 2 ? 6 : 4; g.stroke();
-  const L = Math.min(cw * 0.5, ch * 0.6 / 0.5, lenOf(sp) * 2.4); creature(g, sp, 0, -ch * 0.12, L, 1, T, true);
+  const L = Math.min(cw * 0.5, ch * 0.6 / 0.5, lenOf(sp) * 2.4); if (r.v) { const vs = varSprite(sp, Math.round(L)); g.drawImage(vs, -vs.width / 2 + L * 0.1 * 0, -ch * 0.12 - vs.height / 2); } else creature(g, sp, 0, -ch * 0.12, L, 1, T, true);
   g.textAlign = "center"; g.textBaseline = "middle"; const fs = clamp(cw * 0.095, 28, 44);
   g.font = `${fs}px KuaiLe, sans-serif`; g.fillStyle = "#fff4d6"; g.fillText(sp.n, 0, ch * 0.24);
   g.font = `700 ${fs * 0.5}px sans-serif`; g.fillStyle = TCOL[sp.t]; g.fillText(TIER[sp.t] + (r.coin ? `  +${r.coin} 币` : "") + (r.mul > 1 ? `（×${r.mul}）` : ""), 0, ch * 0.39);
+  if (r.v) { g.save(); g.translate(-cw / 2 + 60, -ch / 2 + 8); g.rotate(-0.2); g.fillStyle = "#8a5cff"; rr(g, -64, -20, 128, 40, 12); g.fill(); g.font = `22px KuaiLe, sans-serif`; g.fillStyle = "#fff"; g.fillText("罕见变色款", 0, 2); g.restore(); }
   if (r.isNew) { g.save(); g.translate(cw / 2 - 40, -ch / 2 + 8); g.rotate(0.25); g.fillStyle = "#ff4f7a"; rr(g, -44, -20, 88, 40, 12); g.fill(); g.font = `${24}px KuaiLe, sans-serif`; g.fillStyle = "#fff"; g.fillText("新收录", 0, 2); g.restore(); }
   g.restore();
 }
 // ---------- 画各种鱼 ----------
 function creature(g, sp, x, y, L, dir, T, big, sil) {
   g.save(); g.translate(x, y); g.scale(dir, 1); const ph = big ? 0 : x * 0.01, wag = Math.sin(T * 9 + ph) * 0.18;
-  if (sp.k) { other(g, sp.k, L, T, wag, big); g.restore(); return; }
+  if (sp.k) { if (sp.glow && !sil) { const gl = g.createRadialGradient(0, 0, 4, 0, 0, L * 0.8); gl.addColorStop(0, `rgba(${sp.glow},${0.5 + 0.25 * Math.sin(T * 5)})`); gl.addColorStop(1, `rgba(${sp.glow},0)`); g.fillStyle = gl; g.fillRect(-L, -L, L * 2, L * 2); } other(g, sp.k, L, T, wag, big, sp); g.restore(); return; }
   const f = sp.f, shape = f.shape || "slim", rx = { slim: 0.4, round: 0.33, koi: 0.44, long: 0.5 }[shape] * L, ry = { slim: 0.2, round: 0.27, koi: 0.17, long: 0.09 }[shape] * L;
   if (f.glow && !sil) { const gl = g.createRadialGradient(0, 0, 4, 0, 0, L * 0.85); gl.addColorStop(0, `rgba(${f.glow},${0.5 + 0.25 * Math.sin(T * 5)})`); gl.addColorStop(1, `rgba(${f.glow},0)`); g.fillStyle = gl; g.fillRect(-L, -L, L * 2, L * 2); }
   if (f.ghost && !sil) g.globalAlpha *= 0.85;
-  const tc = f.rainbow ? [`hsl(${T * 90 % 360},90%,65%)`, `hsl(${(T * 90 + 120) % 360},90%,65%)`, `hsl(${(T * 90 + 240) % 360},90%,65%)`] : f.tc;
+  const tc = f.rainbow === 2 ? ["#7dffc8", "#8a7dff", "#5ad1ff"] : f.rainbow ? [`hsl(${T * 90 % 360},90%,65%)`, `hsl(${(T * 90 + 120) % 360},90%,65%)`, `hsl(${(T * 90 + 240) % 360},90%,65%)`] : f.tc;
   const finCol = (i) => (tc ? tc[i % tc.length] : f.b[1]);
   // 尾巴
   const tx = -rx * 0.85, tl = { long: 0.55, veil: 0.6 }[f.tail] || 0.38;
@@ -502,10 +606,11 @@ function creature(g, sp, x, y, L, dir, T, big, sil) {
   if (f.tail === "veil") { g.fillStyle = finCol(2); g.beginPath(); g.moveTo(-rx * 0.3, ry * 0.8); g.quadraticCurveTo(-rx * 0.1, ry * 2.1, rx * 0.2, ry * 0.8); g.fill(); }
   g.globalAlpha /= 0.85;
   // 身子
-  let bg; if (f.rainbow) { bg = g.createLinearGradient(-rx, 0, rx, 0); for (let i = 0; i <= 5; i++) bg.addColorStop(i / 5, `hsl(${(T * 80 + i * 60) % 360},85%,62%)`); } else { bg = g.createLinearGradient(0, -ry, 0, ry); bg.addColorStop(0, f.b[2]); bg.addColorStop(0.45, f.b[1]); bg.addColorStop(1, f.b[0]); }
+  let bg; if (f.rainbow === 2) { bg = g.createLinearGradient(-rx, 0, rx, 0); ["#9affd8", "#6ad6ff", "#a88aff", "#ff9ae0"].forEach((c, i) => bg.addColorStop(i / 3, c)); } else if (f.rainbow) { bg = g.createLinearGradient(-rx, 0, rx, 0); for (let i = 0; i <= 5; i++) bg.addColorStop(i / 5, `hsl(${(T * 80 + i * 60) % 360},85%,62%)`); } else { bg = g.createLinearGradient(0, -ry, 0, ry); bg.addColorStop(0, f.b[2]); bg.addColorStop(0.45, f.b[1]); bg.addColorStop(1, f.b[0]); }
   g.fillStyle = bg; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, 7); g.fill();
   g.save(); g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, 7); g.clip();
   if (f.pat === "patch" || f.pat === "calico") { g.fillStyle = f.pc; g.beginPath(); g.ellipse(rx * 0.15, -ry * 0.55, rx * 0.4, ry * 0.6, 0.3, 0, 7); g.fill(); g.beginPath(); g.ellipse(-rx * 0.5, -ry * 0.2, rx * 0.25, ry * 0.7, 0, 0, 7); g.fill(); if (f.pat === "calico") { g.fillStyle = "#1c1c24"; for (const [a, b2, s] of [[-0.1, 0.1, 0.18], [0.45, -0.2, 0.12], [-0.7, 0.3, 0.1]]) { g.beginPath(); g.ellipse(rx * a, ry * b2, rx * s, ry * s * 1.6, 0, 0, 7); g.fill(); } } g.fillStyle = "#ff2a1a"; g.beginPath(); g.ellipse(rx * 0.68, -ry * 0.45, rx * 0.15, ry * 0.3, 0, 0, 7); g.fill(); }
+  if (f.pat === "stripes") { g.fillStyle = f.pc; for (const u of [0.45, -0.05, -0.55]) { g.beginPath(); g.ellipse(rx * u, 0, rx * 0.09, ry * 1.1, 0, 0, 7); g.fill(); } }
   if (f.pat === "spots") { g.fillStyle = f.pc; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(rx * (-0.7 + ((i * 0.37) % 1) * 1.3), ry * (-0.6 + ((i * 0.61) % 1) * 1.1), Math.max(1.5, L * 0.025), 0, 7); g.fill(); } }
   if (f.pat === "scale" || f.pat === "pearl" || f.scale) { g.strokeStyle = f.pat === "pearl" ? "rgba(255,255,255,.85)" : "rgba(255,255,255,.35)"; g.lineWidth = f.pat === "pearl" ? 2 : 1.2; const st = L * 0.07; for (let i = -6; i < 6; i++) for (let j = -3; j <= 3; j++) { g.beginPath(); g.arc(i * st + (j % 2) * st / 2, j * st * 0.8, st * 0.45, -1.2, 1.2); g.stroke(); } }
   g.restore();
@@ -513,44 +618,141 @@ function creature(g, sp, x, y, L, dir, T, big, sil) {
   g.fillStyle = finCol(2); g.beginPath(); g.ellipse(rx * 0.15, ry * 0.6, rx * 0.22, ry * 0.18, 0.7 + wag, 0, 7); g.fill();
   if (f.whisker) { g.strokeStyle = "rgba(200,160,120,.9)"; g.lineWidth = Math.max(1.5, L * 0.012); g.beginPath(); g.moveTo(rx * 0.95, ry * 0.25); g.quadraticCurveTo(rx * 1.15, ry * 0.6, rx * 1.05, ry * 1); g.stroke(); }
   const ex = rx * 0.62, ey = -ry * 0.18, er = Math.max(2.5, L * 0.04) * (f.eye === "bulge" ? 1.8 : 1); g.fillStyle = "#fff"; g.beginPath(); g.arc(ex, ey - (f.eye === "bulge" ? er * 0.4 : 0), er * 1.3, 0, 7); g.fill(); g.fillStyle = "#1a1420"; g.beginPath(); g.arc(ex + er * 0.2, ey - (f.eye === "bulge" ? er * 0.4 : 0), er * 0.8, 0, 7); g.fill();
+  if (f.lure) { g.strokeStyle = "#3a3a56"; g.lineWidth = Math.max(2, L * 0.02); g.beginPath(); g.moveTo(rx * 0.55, -ry * 0.8); g.quadraticCurveTo(rx * 0.9, -ry * 2.4, rx * 1.25, -ry * 1.4); g.stroke(); if (!sil) { const gl = g.createRadialGradient(rx * 1.25, -ry * 1.4, 1, rx * 1.25, -ry * 1.4, L * 0.22); gl.addColorStop(0, `rgba(170,240,255,${0.8 + 0.2 * Math.sin(T * 4)})`); gl.addColorStop(1, "rgba(170,240,255,0)"); g.fillStyle = gl; g.fillRect(rx * 1.25 - L * 0.22, -ry * 1.4 - L * 0.22, L * 0.44, L * 0.44); } g.fillStyle = "#cff6ff"; g.beginPath(); g.arc(rx * 1.25, -ry * 1.4, Math.max(2.5, L * 0.04), 0, 7); g.fill(); }
+  if (f.wing) { g.fillStyle = "rgba(190,225,255,.85)"; g.beginPath(); g.moveTo(rx * 0.25, -ry * 0.1); g.quadraticCurveTo(-rx * 0.2, -ry * 2.6 - wag * ry * 2, -rx * 0.9, -ry * 2.2); g.quadraticCurveTo(-rx * 0.4, -ry * 0.9, -rx * 0.1, -ry * 0.1); g.fill(); }
   if (f.glasses) { g.strokeStyle = "#e8a38f"; g.lineWidth = Math.max(2, L * 0.025); g.beginPath(); g.arc(ex, ey, er * 2.1, 0, 7); g.stroke(); g.beginPath(); g.moveTo(ex - er * 2.1, ey); g.lineTo(ex - er * 3.6, ey - er * 0.4); g.stroke(); g.fillStyle = "#c8323c"; g.beginPath(); g.moveTo(rx * 0.25, ry * 0.15); g.lineTo(rx * 0.08, -ry * 0.25); g.lineTo(rx * 0.08, ry * 0.55); g.closePath(); g.moveTo(rx * 0.25, ry * 0.15); g.lineTo(rx * 0.42, -ry * 0.25); g.lineTo(rx * 0.42, ry * 0.55); g.closePath(); g.fill(); }
   g.restore();
 }
-function other(g, k, L, T, wag, big) {
+function other(g, k, L, T, wag, big, sp = {}) {
   g.lineCap = "round"; g.lineJoin = "round";
-  if (k === "shrimp") { g.fillStyle = "#ffb0a0"; g.strokeStyle = "#e07a66"; g.lineWidth = 2; for (let i = 0; i < 5; i++) { const a = -0.5 + i * 0.4, r = L * (0.22 - i * 0.025); g.beginPath(); g.arc(L * 0.25 - i * L * 0.12, Math.sin(a) * L * 0.08 + i * L * 0.03, r * 0.6, 0, 7); g.fill(); g.stroke(); } g.beginPath(); g.moveTo(-L * 0.28, L * 0.15); g.lineTo(-L * 0.45, L * (0.05 + wag * 0.3)); g.lineTo(-L * 0.42, L * 0.28); g.closePath(); g.fill(); g.strokeStyle = "#e07a66"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L * 0.35, -L * 0.02); g.quadraticCurveTo(L * 0.6, -L * 0.3, L * 0.75, -L * (0.1 + wag * 0.2)); g.stroke(); g.fillStyle = "#111"; g.beginPath(); g.arc(L * 0.33, -L * 0.04, Math.max(2, L * 0.03), 0, 7); g.fill(); return; }
+  if (k === "shrimp") { g.fillStyle = sp.c || "#ffb0a0"; g.strokeStyle = sp.c ? "rgba(200,120,150,.8)" : "#e07a66"; g.lineWidth = 2; for (let i = 0; i < 5; i++) { const a = -0.5 + i * 0.4, r = L * (0.22 - i * 0.025); g.beginPath(); g.arc(L * 0.25 - i * L * 0.12, Math.sin(a) * L * 0.08 + i * L * 0.03, r * 0.6, 0, 7); g.fill(); g.stroke(); } g.beginPath(); g.moveTo(-L * 0.28, L * 0.15); g.lineTo(-L * 0.45, L * (0.05 + wag * 0.3)); g.lineTo(-L * 0.42, L * 0.28); g.closePath(); g.fill(); g.strokeStyle = "#e07a66"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L * 0.35, -L * 0.02); g.quadraticCurveTo(L * 0.6, -L * 0.3, L * 0.75, -L * (0.1 + wag * 0.2)); g.stroke(); g.fillStyle = "#111"; g.beginPath(); g.arc(L * 0.33, -L * 0.04, Math.max(2, L * 0.03), 0, 7); g.fill(); return; }
   if (k === "tadpole") { g.strokeStyle = "#2a2a30"; g.lineWidth = L * 0.08; g.beginPath(); g.moveTo(0, 0); for (let i = 1; i <= 6; i++) g.lineTo(-i * L * 0.09, Math.sin(T * 12 + i) * L * 0.05 * i / 3); g.stroke(); g.fillStyle = "#2a2a30"; g.beginPath(); g.ellipse(L * 0.08, 0, L * 0.2, L * 0.16, 0, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(L * 0.18, -L * 0.05, L * 0.04, 0, 7); g.fill(); return; }
   if (k === "turtle") { g.fillStyle = "#7fae5a"; for (const [a, b] of [[0.28, 0.22], [-0.28, 0.22], [0.25, -0.2], [-0.25, -0.2]]) { g.beginPath(); g.ellipse(L * a, L * b * 0.7, L * 0.09, L * 0.06, a * b * 5 + wag, 0, 7); g.fill(); } g.beginPath(); g.ellipse(L * 0.42, 0, L * 0.1, L * 0.08, 0, 0, 7); g.fill(); g.fillStyle = "#3f6a2e"; g.beginPath(); g.ellipse(0, 0, L * 0.34, L * 0.24, 0, 0, 7); g.fill(); g.strokeStyle = "#a8cf7a"; g.lineWidth = 2; for (const [a, b] of [[0, 0], [-0.17, -0.08], [0.17, -0.08], [-0.17, 0.09], [0.17, 0.09]]) { g.beginPath(); for (let i = 0; i < 6; i++) { const q = i * 1.047; g.lineTo(L * a + Math.cos(q) * L * 0.07, L * b + Math.sin(q) * L * 0.07); } g.closePath(); g.stroke(); } g.fillStyle = "#111"; g.beginPath(); g.arc(L * 0.46, -L * 0.02, Math.max(1.8, L * 0.018), 0, 7); g.fill(); return; }
   if (k === "clam") { const o = big ? 0.5 : 0.08; g.fillStyle = "#7b6a8a"; g.beginPath(); g.ellipse(0, L * 0.05, L * 0.34, L * 0.16, 0, 0, Math.PI); g.fill(); g.save(); g.translate(-L * 0.3, L * 0.05); g.rotate(-o); g.fillStyle = "#9a88aa"; g.beginPath(); g.ellipse(L * 0.3, 0, L * 0.34, L * 0.16, 0, Math.PI, Math.PI * 2); g.fill(); g.restore(); if (big) { const gl = g.createRadialGradient(0, L * 0.02, 2, 0, L * 0.02, L * 0.12); gl.addColorStop(0, "#ffffff"); gl.addColorStop(1, "#e8d8ff"); g.fillStyle = gl; g.beginPath(); g.arc(0, L * 0.02, L * 0.08, 0, 7); g.fill(); } return; }
   if (k === "shoe") { g.rotate(Math.sin(T * 0.8) * 0.12); g.fillStyle = "#7a5236"; g.beginPath(); g.moveTo(-L * 0.45, L * 0.1); g.lineTo(-L * 0.43, -L * 0.2); g.quadraticCurveTo(-L * 0.28, -L * 0.27, -L * 0.14, -L * 0.16); g.quadraticCurveTo(L * 0.18, -L * 0.1, L * 0.4, -L * 0.02); g.quadraticCurveTo(L * 0.5, L * 0.04, L * 0.45, L * 0.1); g.closePath(); g.fill(); g.fillStyle = "#e8dccb"; g.fillRect(-L * 0.45, L * 0.08, L * 0.9, L * 0.08); return; }
   if (k === "can") { g.rotate(0.3 + Math.sin(T) * 0.1); g.fillStyle = "#d8323c"; rr(g, -L * 0.3, -L * 0.13, L * 0.6, L * 0.26, L * 0.05); g.fill(); g.fillStyle = "#cfd6dd"; g.fillRect(L * 0.24, -L * 0.13, L * 0.06, L * 0.26); g.fillRect(-L * 0.3, -L * 0.13, L * 0.05, L * 0.26); g.fillStyle = "#fff"; g.fillRect(-L * 0.12, -L * 0.04, L * 0.24, L * 0.08); return; }
+  if (k === "jelly") { const c = sp.c || "#bfe8ff", p = Math.sin(T * 3) * 0.06; g.strokeStyle = c; g.lineWidth = Math.max(2, L * 0.03); for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(i * L * 0.08, L * 0.02); for (let s2 = 1; s2 <= 5; s2++) g.lineTo(i * L * 0.08 + Math.sin(T * 3 + s2 + i) * L * 0.04, L * 0.02 + s2 * L * 0.08); g.stroke(); } g.fillStyle = c; g.globalAlpha *= 0.85; g.beginPath(); g.ellipse(0, 0, L * (0.3 + p), L * (0.24 - p), 0, Math.PI, Math.PI * 2); g.fill(); g.globalAlpha /= 0.85; g.fillStyle = "rgba(255,255,255,.6)"; g.beginPath(); g.ellipse(-L * 0.08, -L * 0.12, L * 0.07, L * 0.04, -0.4, 0, 7); g.fill(); return; }
+  if (k === "penguin") { g.rotate(Math.PI / 2 * 0.85); g.fillStyle = "#22262e"; g.beginPath(); g.ellipse(0, 0, L * 0.22, L * 0.34, 0, 0, 7); g.fill(); g.fillStyle = "#f4f4f4"; g.beginPath(); g.ellipse(0, L * 0.05, L * 0.15, L * 0.25, 0, 0, 7); g.fill(); g.fillStyle = "#22262e"; g.beginPath(); g.ellipse(-L * 0.22, L * 0.02, L * 0.05, L * 0.16, 0.3 + wag, 0, 7); g.fill(); g.beginPath(); g.ellipse(L * 0.22, L * 0.02, L * 0.05, L * 0.16, -0.3 - wag, 0, 7); g.fill(); g.fillStyle = "#ff9a2a"; g.beginPath(); g.moveTo(-L * 0.04, -L * 0.24); g.lineTo(L * 0.04, -L * 0.24); g.lineTo(0, -L * 0.36); g.fill(); g.fillStyle = "#fff"; for (const q of [-1, 1]) { g.beginPath(); g.arc(q * L * 0.07, -L * 0.2, L * 0.035, 0, 7); g.fill(); } g.fillStyle = "#111"; for (const q of [-1, 1]) { g.beginPath(); g.arc(q * L * 0.07, -L * 0.2, L * 0.018, 0, 7); g.fill(); } return; }
+  if (k === "glove") { g.rotate(-0.3 + Math.sin(T) * 0.08); g.fillStyle = "#4a7ad8"; rr(g, -L * 0.22, -L * 0.12, L * 0.36, L * 0.34, L * 0.12); g.fill(); g.beginPath(); g.ellipse(L * 0.18, -L * 0.02, L * 0.08, L * 0.13, 0.6, 0, 7); g.fill(); g.fillStyle = "#f4f4f4"; g.fillRect(-L * 0.24, L * 0.16, L * 0.4, L * 0.1); g.fillStyle = "rgba(220,240,255,.5)"; g.beginPath(); g.ellipse(-L * 0.05, -L * 0.02, L * 0.24, L * 0.22, 0, 0, 7); g.fill(); return; }
+  if (k === "star") { g.rotate(T * 0.2); g.fillStyle = sp.c || "#ff8a5a"; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r2 = i % 2 ? L * 0.13 : L * 0.36; g.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); } g.closePath(); g.fill(); g.fillStyle = "rgba(255,240,220,.7)"; for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * Math.PI * 0.4; g.beginPath(); g.arc(Math.cos(a) * L * 0.18, Math.sin(a) * L * 0.18, Math.max(1.5, L * 0.025), 0, 7); g.fill(); } return; }
+  if (k === "seahorse") { const c = sp.c || "#ffb040"; g.fillStyle = c; g.strokeStyle = c; g.lineWidth = L * 0.1; g.beginPath(); g.moveTo(0, -L * 0.22); g.quadraticCurveTo(L * 0.18, 0, 0, L * 0.18); g.quadraticCurveTo(-L * 0.12, L * 0.32, L * 0.04, L * 0.36); g.arc(L * 0.0, L * 0.3, L * 0.06, 0.6, 4.5, true); g.stroke(); g.beginPath(); g.ellipse(L * 0.02, -L * 0.26, L * 0.09, L * 0.08, 0, 0, 7); g.fill(); g.lineWidth = L * 0.05; g.beginPath(); g.moveTo(L * 0.08, -L * 0.26); g.lineTo(L * 0.22, -L * 0.22); g.stroke(); g.fillStyle = "#1a1420"; g.beginPath(); g.arc(L * 0.04, -L * 0.28, Math.max(1.5, L * 0.02), 0, 7); g.fill(); g.fillStyle = "rgba(255,255,255,.35)"; g.beginPath(); g.ellipse(-L * 0.06, -L * 0.02, L * 0.03, L * 0.1, 0, 0, 7); g.fill(); return; }
+  if (k === "octopus") { const c = sp.c || "#ff6a8a"; g.strokeStyle = c; g.lineWidth = L * 0.06; for (let i = 0; i < 6; i++) { const x0 = (i - 2.5) * L * 0.07; g.beginPath(); g.moveTo(x0, 0); for (let s2 = 1; s2 <= 5; s2++) g.lineTo(x0 + Math.sin(T * 3 + i + s2) * L * 0.05 + (i - 2.5) * s2 * L * 0.012, s2 * L * 0.06); g.stroke(); } g.fillStyle = c; g.beginPath(); g.ellipse(0, -L * 0.08, L * 0.22, L * 0.2, 0, 0, 7); g.fill(); g.fillStyle = "#fff"; for (const q of [-1, 1]) { g.beginPath(); g.arc(q * L * 0.08, -L * 0.06, L * 0.045, 0, 7); g.fill(); } g.fillStyle = "#111"; for (const q of [-1, 1]) { g.beginPath(); g.arc(q * L * 0.08, -L * 0.05, L * 0.022, 0, 7); g.fill(); } return; }
+  if (k === "bottle") { g.rotate(-0.4 + Math.sin(T) * 0.1); g.fillStyle = "rgba(170,230,200,.75)"; rr(g, -L * 0.28, -L * 0.11, L * 0.42, L * 0.22, L * 0.08); g.fill(); g.fillRect(L * 0.12, -L * 0.05, L * 0.14, L * 0.1); g.fillStyle = "#a0743a"; g.fillRect(L * 0.25, -L * 0.055, L * 0.05, L * 0.11); g.fillStyle = "#fff4d6"; g.save(); g.rotate(0.2); g.fillRect(-L * 0.2, -L * 0.04, L * 0.24, L * 0.08); g.restore(); return; }
   if (k === "weed") { g.strokeStyle = "#3fae5a"; for (let i = 0; i < 5; i++) { g.lineWidth = Math.max(2, L * 0.04); g.beginPath(); g.moveTo((i - 2) * L * 0.05, L * 0.3); for (let s = 1; s <= 6; s++) g.lineTo((i - 2) * L * 0.05 + Math.sin(T * 2 + s * 0.9 + i) * L * 0.06, L * 0.3 - s * L * 0.1); g.stroke(); } }
 }
 function star(g, x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const q = i * 0.7854, z = i % 2 ? r * 0.38 : r * 1.3; g.lineTo(x + Math.cos(q) * z, y + Math.sin(q) * z); } g.fill(); }
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
+// 变色款：把画好的鱼整体换一个色相
+const varCache = new Map();
+function varSprite(sp, L) {
+  const key = sp.id + ":" + L; if (varCache.has(key)) return varCache.get(key);
+  const c = document.createElement("canvas"), w = Math.ceil(L * 2.4), h = Math.ceil(L * 1.9); c.width = w; c.height = h; const g = c.getContext("2d");
+  creature(g, sp, w / 2 + L * 0.1, h / 2, L, 1, 0.5, true);
+  try { const im = g.getImageData(0, 0, w, h), d = im.data, a = 2.6, cs = Math.cos(a), sn = Math.sin(a);
+    const m = [0.213 + cs * 0.787 - sn * 0.213, 0.715 - cs * 0.715 - sn * 0.715, 0.072 - cs * 0.072 + sn * 0.928, 0.213 - cs * 0.213 + sn * 0.143, 0.715 + cs * 0.285 + sn * 0.14, 0.072 - cs * 0.072 - sn * 0.283, 0.213 - cs * 0.213 - sn * 0.787, 0.715 - cs * 0.715 + sn * 0.715, 0.072 + cs * 0.928 + sn * 0.072];
+    for (let i = 0; i < d.length; i += 4) { const r = d[i], gg = d[i + 1], b = d[i + 2]; d[i] = r * m[0] + gg * m[1] + b * m[2]; d[i + 1] = r * m[3] + gg * m[4] + b * m[5]; d[i + 2] = r * m[6] + gg * m[7] + b * m[8]; }
+    g.putImageData(im, 0, 0); } catch (e) {}
+  varCache.set(key, c); return c;
+}
+function iceSurface(g, T) {
+  const hs = holes(), y0 = WL - 8, y1 = WL + 16; g.fillStyle = "#e8f6ff"; let x = tub.l;
+  const seg = (a, b) => { if (b <= a) return; g.fillStyle = "#e4f4fd"; rr(g, a, y0, b - a, y1 - y0, 6); g.fill(); g.fillStyle = "rgba(160,200,230,.8)"; g.fillRect(a, y1 - 5, b - a, 5); g.strokeStyle = "rgba(150,190,220,.7)"; g.lineWidth = 1.5; for (let q = a + 25; q < b - 10; q += 70) { g.beginPath(); g.moveTo(q, y0 + 3); g.lineTo(q + 12, y0 + 12); g.lineTo(q + 6, y1 - 4); g.stroke(); } };
+  for (const h of hs) { seg(x, h.x - h.w / 2); x = h.x + h.w / 2; g.strokeStyle = "rgba(230,248,255,.9)"; g.lineWidth = 3; g.beginPath(); g.ellipse(h.x, WL + 2, h.w / 2, 7, 0, 0, 7); g.stroke(); }
+  seg(x, tub.r);
+  g.fillStyle = "rgba(255,255,255,.8)"; for (let i = 0; i < 26; i++) { const sx = (i * 97.3 + T * 14) % Kit.W, sy = ((i * 53.1 + T * (22 + (i % 4) * 6)) % (WL - 20)); g.beginPath(); g.arc(sx, sy, 1.5 + (i % 3), 0, 7); g.fill(); }
+}
+// 摊前的客人和他的点单气泡
+function drawOrder(g, W, H, T) {
+  const o = order, ps = clamp(Math.min(W, H) * 0.05, 22, 44), cx = Math.max(W * 0.24, bucketPos().x + ps * 3), leaving = o.done ? 1 - Math.max(0, o.leave) / 1.8 : 0, walk = o.t < 0.6 ? (1 - o.t / 0.6) : 0, x = cx - walk * W * 0.2 - (o.done ? leaving * W * 0.25 : 0);
+  Pup.front(g, x, tub.t + 2, ps, { pal: o.pal, t: T, mood: o.done > 0 ? "happy" : o.done < 0 ? "sad" : o.left < 8 ? "wow" : "calm", tilt: Math.sin(T * 2) * 0.06 });
+  if (o.done && o.leave < 1.4) return;
+  const txt = o.done > 0 ? `谢谢！+${o.reward} 币` : o.done < 0 ? "下次吧～" : orderText(o), fs = clamp(W * 0.034, 20, 32);
+  g.font = `${fs}px KuaiLe, "Noto Sans SC", sans-serif`; const tw = g.measureText(txt).width, bw = tw + 36, bh = fs * 2.3, bx = clamp(x + ps * 0.6, 8, W - bw - 8), by = Math.max(70, tub.t - ps * 2.6 - bh);
+  g.fillStyle = "rgba(255,250,238,.96)"; rr(g, bx, by, bw, bh, 16); g.fill(); g.beginPath(); g.moveTo(bx + 24, by + bh); g.lineTo(bx + 40, by + bh); g.lineTo(x + ps * 0.3, by + bh + 16); g.fill();
+  g.fillStyle = "#3a2a1a"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(txt, bx + 18, by + fs * 0.85);
+  if (!o.done) { const k = clamp(o.left / o.total, 0, 1); g.fillStyle = "rgba(0,0,0,.12)"; rr(g, bx + 18, by + bh - fs * 0.55, bw - 36 - fs * 1.6, 8, 4); g.fill(); g.fillStyle = k > 0.35 ? "#56c26a" : "#ff6a5a"; rr(g, bx + 18, by + bh - fs * 0.55, (bw - 36 - fs * 1.6) * k, 8, 4); g.fill(); g.fillStyle = "#3a2a1a"; g.font = `700 ${fs * 0.55}px sans-serif`; g.textAlign = "right"; g.fillText(`${o.got}/${o.need}`, bx + bw - 14, by + bh - fs * 0.5); }
+}
+// ---------- 我的鱼缸 ----------
+function tankBox() { const { W, H } = Kit; return W >= 820 ? { l: W * 0.42, r: W * 0.97, t: H * 0.1, b: H * 0.9 } : { l: W * 0.04, r: W * 0.96, t: H * 0.05, b: H * 0.52 }; }
+function buildTankFish() { const b = tankBox(); tankFish = tank.fish.filter((id) => BYID[id.replace("*", "")]).map((id, i) => ({ id, sp: BYID[id.replace("*", "")], v: id.endsWith("*"), x: lerp(b.l + 60, b.r - 60, Math.random()), y: lerp(b.t + 60, b.b - 70, Math.random()), dir: Math.random() < 0.5 ? 1 : -1, sp2: 25 + Math.random() * 30, ph: Math.random() * 9, ty: 0, turn: 2 + Math.random() * 4 })); tankFish.forEach((f) => (f.ty = f.y)); }
+function drawDeco(g, id, b, T) {
+  const w = b.r - b.l, h = b.b - b.t, fl = b.b - h * 0.08, u = Math.min(w, h) / 400;
+  if (id === "rock") { g.fillStyle = "#8a8f99"; for (const [px, r] of [[0.12, 26], [0.2, 18], [0.86, 22]]) { g.beginPath(); g.ellipse(b.l + w * px, fl, r * u * 1.4, r * u, 0, Math.PI, 0); g.fill(); } }
+  if (id === "plant") { g.strokeStyle = "#3fae5a"; g.lineCap = "round"; for (const px of [0.08, 0.3, 0.7, 0.93]) for (let i = 0; i < 3; i++) { g.lineWidth = 6 * u + 2; g.beginPath(); g.moveTo(b.l + w * px + i * 8, fl); for (let s2 = 1; s2 <= 7; s2++) g.lineTo(b.l + w * px + i * 8 + Math.sin(T * 1.5 + s2 * 0.8 + i + px * 9) * 8 * u, fl - s2 * h * 0.06); g.stroke(); } }
+  if (id === "bubbler") { const x = b.l + w * 0.62; g.fillStyle = "#6a6f7a"; g.beginPath(); g.ellipse(x, fl, 24 * u + 6, 14 * u + 4, 0, Math.PI, 0); g.fill(); g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 2; for (let i = 0; i < 6; i++) { const k = ((T * 0.5 + i / 6) % 1); g.beginPath(); g.arc(x + Math.sin(T * 3 + i) * 6, fl - k * h * 0.85, 3 + i % 3, 0, 7); g.stroke(); } }
+  if (id === "lamp") { const x = b.l + w * 0.44, y = fl - h * 0.18; g.strokeStyle = "#5a3a2a"; g.lineWidth = 3; g.beginPath(); g.moveTo(x, fl); g.lineTo(x, y); g.stroke(); const gl = g.createRadialGradient(x, y - 14 * u, 2, x, y - 14 * u, 70 * u + 20); gl.addColorStop(0, "rgba(255,200,120,.6)"); gl.addColorStop(1, "rgba(255,200,120,0)"); g.fillStyle = gl; g.fillRect(x - 100, y - 100, 200, 200); g.fillStyle = "#e0393f"; g.beginPath(); g.ellipse(x, y - 14 * u, 16 * u + 4, 20 * u + 5, 0, 0, 7); g.fill(); }
+  if (id === "castle") { const x = b.l + w * 0.78, s2 = 60 * u + 20; g.fillStyle = "#c9b48a"; g.fillRect(x - s2, fl - s2 * 1.2, s2 * 2, s2 * 1.2); for (const q of [-1, 1]) g.fillRect(x + q * s2 * 0.8 - s2 * 0.3, fl - s2 * 1.8, s2 * 0.6, s2 * 0.7); g.fillStyle = "#3a2a1a"; g.beginPath(); g.arc(x, fl - s2 * 0.35, s2 * 0.3, Math.PI, 0); g.fillRect(x - s2 * 0.3, fl - s2 * 0.35, s2 * 0.6, s2 * 0.35); g.fill(); }
+  if (id === "igloo") { const x = b.l + w * 0.24, s2 = 50 * u + 16; g.fillStyle = "#eef8ff"; g.beginPath(); g.arc(x, fl, s2, Math.PI, 0); g.fill(); g.strokeStyle = "#b8d6ea"; g.lineWidth = 2; for (let i = 1; i < 3; i++) { g.beginPath(); g.arc(x, fl, s2 * i / 3, Math.PI, 0); g.stroke(); } g.fillStyle = "#2a4a6a"; g.beginPath(); g.arc(x + s2 * 0.4, fl, s2 * 0.3, Math.PI, 0); g.fill(); }
+  if (id === "coral") { g.strokeStyle = "#ff7a8a"; g.lineCap = "round"; for (const px of [0.52, 0.56]) { g.lineWidth = 9 * u + 3; const x = b.l + w * px; g.beginPath(); g.moveTo(x, fl); g.lineTo(x, fl - h * 0.25); g.moveTo(x, fl - h * 0.12); g.lineTo(x - 22 * u, fl - h * 0.22); g.moveTo(x, fl - h * 0.17); g.lineTo(x + 20 * u, fl - h * 0.3); g.stroke(); } }
+  if (id === "house") { const x = b.l + w * 0.12 + 40 * u, s2 = 50 * u + 18; g.fillStyle = "#e9b578"; g.fillRect(x - s2, fl - s2 * 1.1, s2 * 2, s2 * 1.1); g.fillStyle = "#c8323c"; g.beginPath(); g.moveTo(x - s2 * 1.25, fl - s2 * 1.05); g.lineTo(x, fl - s2 * 1.9); g.lineTo(x + s2 * 1.25, fl - s2 * 1.05); g.fill(); g.fillStyle = "#7a4a2a"; rr(g, x - s2 * 0.25, fl - s2 * 0.7, s2 * 0.5, s2 * 0.7, 6); g.fill(); g.font = `${s2 * 0.38}px KuaiLe, sans-serif`; g.fillStyle = "#fff4d6"; g.textAlign = "center"; g.fillText("克里", x, fl - s2 * 1.3); }
+}
+function drawTank(g, W, H, T, dt) {
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#3a2c3e"); bg.addColorStop(1, "#1c1622"); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const b = tankBox(), wg = g.createLinearGradient(0, b.t, 0, b.b); wg.addColorStop(0, "#7fd0e8"); wg.addColorStop(1, "#2a7ab0"); g.fillStyle = wg; rr(g, b.l, b.t, b.r - b.l, b.b - b.t, 14); g.fill();
+  g.save(); rr(g, b.l, b.t, b.r - b.l, b.b - b.t, 14); g.clip();
+  g.fillStyle = "#d8c49a"; g.fillRect(b.l, b.b - (b.b - b.t) * 0.08, b.r - b.l, (b.b - b.t) * 0.08); g.fillStyle = "rgba(120,90,50,.35)"; for (let i = 0; i < 40; i++) { g.beginPath(); g.arc(b.l + (b.r - b.l) * ((i * 0.618) % 1), b.b - (b.b - b.t) * 0.05 + (i % 3) * 4, 3, 0, 7); g.fill(); }
+  for (const id of DECO.map((d) => d.id)) if (tank.deco.includes(id)) drawDeco(g, id, b, T);
+  for (const f of tankFish) { f.turn -= dt; if (f.turn < 0) { f.turn = 2 + Math.random() * 4; if (Math.random() < 0.4) f.dir *= -1; f.ty = lerp(b.t + 50, b.b - 80, Math.random()); } f.x += f.dir * f.sp2 * dt; f.y = lerp(f.y, f.ty, 1 - Math.exp(-dt * 0.6)); if (f.x < b.l + 50) f.dir = 1; if (f.x > b.r - 50) f.dir = -1;
+    const L = Math.min(lenOf(f.sp), (b.r - b.l) * 0.18); if (f.v) { const vs = varSprite(f.sp, Math.round(L)); g.save(); g.translate(f.x, f.y); g.scale(f.dir, 1); g.drawImage(vs, -vs.width / 2, -vs.height / 2); g.restore(); } else creature(g, f.sp, f.x, f.y, L, f.dir, T + f.ph); }
+  g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(b.l + 18, b.t, 14, b.b - b.t); g.restore();
+  g.strokeStyle = "#cfe6ef"; g.lineWidth = 6; rr(g, b.l, b.t, b.r - b.l, b.b - b.t, 14); g.stroke();
+  if (!tankFish.length) { g.font = `${clamp(W * 0.035, 20, 32)}px KuaiLe, sans-serif`; g.fillStyle = "#fff4d6"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("鱼缸还空着，在下面点鱼放进来", (b.l + b.r) / 2, (b.t + b.b) / 2); }
+}
+function showTank() {
+  hideAll(); phase = "tank"; $("tankScreen").hidden = false; buildTankFish(); tankUI();
+}
+function tankUI() {
+  $("tankWallet").textContent = wallet; const pickEl = $("tankPick"); pickEl.replaceChildren();
+  const opts = []; for (const sp of SP) { if (dex[sp.id]) opts.push(sp.id); if (dexVar[sp.id]) opts.push(sp.id + "*"); }
+  if (!opts.length) { const p = document.createElement("p"); p.className = "dim"; p.textContent = "先去捞几条鱼回来吧"; pickEl.appendChild(p); }
+  for (const id of opts) { const sp = BYID[id.replace("*", "")], v = id.endsWith("*"), on = tank.fish.includes(id);
+    const d = document.createElement("button"); d.className = "slot pick" + (on ? " on" : ""); d.type = "button"; const cv = document.createElement("canvas"); cv.width = 176; cv.height = 124; const g = cv.getContext("2d");
+    if (v) { const vs = varSprite(sp, 120); g.drawImage(vs, 88 - vs.width / 2, 62 - vs.height / 2); } else creature(g, sp, 88, 62, 120, 1, 1, true);
+    const nm = document.createElement("div"); nm.className = "n"; nm.textContent = sp.n + (v ? " ★" : ""); const ct = document.createElement("div"); ct.className = "c"; ct.textContent = on ? "在缸里" : v ? "变色款" : "";
+    d.append(cv, nm, ct); d.onclick = () => { if (on) tank.fish = tank.fish.filter((x) => x !== id); else if (tank.fish.length < 12) tank.fish.push(id); ST.set("scoop2-tank", tank); buildTankFish(); tankUI(); }; pickEl.appendChild(d); }
+  $("tankCount").textContent = `${tank.fish.length} / 12`;
+  const shop = $("decoShop"); shop.replaceChildren();
+  for (const dd of DECO) { const owned = tank.deco.includes(dd.id), locked = dd.need && !ponds.includes(dd.need), bt = document.createElement("button"); bt.type = "button";
+    const a = document.createElement("span"); a.textContent = dd.n; const sm = document.createElement("small"); sm.textContent = owned ? "已经放好了" : locked ? `解锁${PONDS[dd.need].n}以后能买` : ""; a.appendChild(sm); const pr = document.createElement("b"); pr.textContent = owned ? "✓" : dd.price + " 币"; bt.append(a, pr);
+    bt.disabled = owned || locked || wallet < dd.price; bt.onclick = () => { if (wallet < dd.price) return; wallet -= dd.price; ST.set("scoop2-coins", wallet); tank.deco.push(dd.id); ST.set("scoop2-tank", tank); if (ok()) I.bell(now(), 84, 0.08, 0.6, sfx()); tankUI(); }; shop.appendChild(bt); }
+}
+// ---------- 池子 ----------
+let pondConfirm = null;
+function pondUI() {
+  document.querySelectorAll("#pondSeg button").forEach((b) => { const id = b.dataset.p, P = PONDS[id], own = ponds.includes(id); b.setAttribute("aria-pressed", id === pond); b.textContent = own ? P.n : pondConfirm === id ? `再点一下解锁` : `${P.n} · ${P.price} 币`; b.disabled = !own && wallet < P.price; });
+  $("pondMsg").textContent = PONDS[pond].tip || "荷花池：最早的池子，影子靠近水面会透一点颜色";
+}
 // ---------- 图鉴和小摊 ----------
 function showDex() {
-  hideAll(); $("dexScreen").hidden = false; const body = $("dexBody"); body.replaceChildren(); let n = 0;
-  for (const t of [0, 1, 2, 3]) {
-    const h = document.createElement("div"); h.className = "dexhead"; h.textContent = TIER[t]; h.style.color = TCOL[t]; body.appendChild(h);
-    const grid = document.createElement("div"); grid.className = "dexgrid"; body.appendChild(grid);
-    for (const sp of SP.filter((s) => s.t === t)) { const c = dex[sp.id] || 0; if (c) n++;
-      const d = document.createElement("div"); d.className = "slot t" + Math.min(t, 2); const cv = document.createElement("canvas"); cv.width = 176; cv.height = 124; const g = cv.getContext("2d");
-      if (c) creature(g, sp, 88, 62, 120, 1, 1, true); else { g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.ellipse(88, 62, [0, 34, 44, 58][sp.s], [0, 14, 18, 22][sp.s], 0, 0, 7); g.fill(); g.font = "40px KuaiLe, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.5)"; g.fillText("？", 88, 64); }
-      const nm = document.createElement("div"); nm.className = "n"; nm.textContent = c ? sp.n : "？？？"; const ct = document.createElement("div"); ct.className = "c"; ct.textContent = c ? `捞到 ${c} 次` : ["浅水", "中层", "深水"][sp.z] + "有";
-      d.append(cv, nm, ct); grid.appendChild(d); }
+  hideAll(); $("dexScreen").hidden = false; const body = $("dexBody"); body.replaceChildren(); let n = 0, vN = 0;
+  for (const pid of Object.keys(PONDS)) {
+    const list = SP.filter((x) => x.p === pid), have = list.filter((x) => dex[x.id]).length;
+    const ph = document.createElement("h3"); ph.className = "pondhead"; ph.textContent = `${PONDS[pid].n}　${have} / ${list.length}` + (ponds.includes(pid) ? "" : "（还没解锁）"); body.appendChild(ph);
+    for (const t of [0, 1, 2, 3]) { const row = list.filter((x) => x.t === t); if (!row.length) continue;
+      const h = document.createElement("div"); h.className = "dexhead"; h.textContent = TIER[t]; h.style.color = TCOL[t]; body.appendChild(h);
+      const grid = document.createElement("div"); grid.className = "dexgrid"; body.appendChild(grid);
+      for (const sp of row) { const c = dex[sp.id] || 0, vc = dexVar[sp.id] || 0; if (c) n++; if (vc) vN++;
+        const d = document.createElement("div"); d.className = "slot t" + Math.min(t, 2); const cv = document.createElement("canvas"); cv.width = 176; cv.height = 124; const g = cv.getContext("2d");
+        if (c) creature(g, sp, 88, 62, 120, 1, 1, true); else { g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.ellipse(88, 62, [0, 34, 44, 58][sp.s], [0, 14, 18, 22][sp.s], 0, 0, 7); g.fill(); g.font = "40px KuaiLe, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.5)"; g.fillText("？", 88, 64); }
+        const nm = document.createElement("div"); nm.className = "n"; nm.textContent = c ? sp.n : "？？？"; const ct = document.createElement("div"); ct.className = "c"; ct.textContent = c ? `捞到 ${c} 次` + (vc ? " · ★变色" : "") : ["浅水", "中层", "深水"][sp.z] + "有";
+        d.append(cv, nm, ct); grid.appendChild(d); } }
   }
-  $("dexCount").textContent = `${n} / ${SP.length}`;
+  const vAll = SP.filter((x) => x.t !== 3).length;
+  $("dexCount").textContent = `${n} / ${SP.length} · 变色款 ${vN} / ${vAll}`;
 }
 function shopUI() {
   $("wallet").textContent = wallet;
   for (const [id, key, cost] of [["buyExtra", "extra", 30], ["buyGold", "gold", 80]]) { const b = $(id), spend = (buy.extra ? 30 : 0) + (buy.gold ? 80 : 0) - (buy[key] ? cost : 0); b.disabled = !buy[key] && wallet - spend < cost; b.setAttribute("aria-pressed", buy[key]); }
 }
+$("pondSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const id = b.dataset.p; if (ponds.includes(id)) { pond = id; ST.set("scoop2-pond", pond); pondConfirm = null; }
+  else if (wallet >= PONDS[id].price) { if (pondConfirm === id) { wallet -= PONDS[id].price; ponds.push(id); ST.set("scoop2-ponds", ponds); ST.set("scoop2-coins", wallet); pond = id; ST.set("scoop2-pond", pond); pondConfirm = null; if (ok()) [72, 76, 79, 84].forEach((m, i) => I.bell(now() + i * 0.1, m, 0.1, 1.2, sfx())); } else pondConfirm = id; }
+  pondUI(); shopUI(); };
+$("tankBtn").onclick = () => { Beat.init(); showTank(); }; $("tankClose").onclick = () => { phase = "idle"; home(); };
 $("buyExtra").onclick = () => { buy.extra = !buy.extra; shopUI(); }; $("buyGold").onclick = () => { buy.gold = !buy.gold; shopUI(); };
 
 Kit.init({ draw, active: () => phase === "play" || phase === "wait" || phase === "learn", quit: home });
-Kit.onsize = layout; layout(); shopUI();
+Kit.onsize = () => { layout(); if (phase === "tank") buildTankFish(); }; layout(); shopUI(); pondUI();
 const pt = (e) => { if (mode !== "touch" || (phase !== "play" && phase !== "learn")) return; if (e.pointerType === "mouse" || e.buttons || e.type === "pointerdown") setNet(e.clientX, e.clientY - (e.pointerType === "touch" ? 30 : 0), false, Kit.T); };
 $("cv").addEventListener("pointerdown", (e) => { pt(e); try { $("cv").setPointerCapture(e.pointerId); } catch (x) {} });
 $("cv").addEventListener("pointermove", pt);
@@ -559,7 +761,7 @@ $("lvSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { lv 
 $("startBtn").onclick = camera; $("learnBtn").onclick = () => { wantLearn = true; camera(); }; $("skipLearn").onclick = () => { if (phase === "learn") endLearn(); }; $("touchBtn").onclick = () => { mode = "touch"; begin(); };
 $("againBtn").onclick = () => (mode === "cam" ? camera() : begin()); $("homeBtn").onclick = home; $("loadCancel").onclick = () => { loadId++; $("loadScreen").hidden = true; home(); };
 let dexFrom = "startScreen"; $("dexBtn").onclick = () => { dexFrom = "startScreen"; showDex(); }; $("dexBtn2").onclick = () => { dexFrom = "endScreen"; showDex(); }; $("dexClose").onclick = () => { hideAll(); $(dexFrom).hidden = false; if (dexFrom === "startScreen") shopUI(); };
-window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get learn() { return learn; }, endLearn, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, creature, setMode: (m) => (mode = m), get buy() { return buy; }, showDex };
+window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get learn() { return learn; }, endLearn, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, creature, setMode: (m) => (mode = m), get buy() { return buy; }, showDex, showTank, get order() { return order; }, set pond(v) { pond = v; }, get pond() { return pond; }, get tank() { return tank; }, varSprite, newOrder, get dexVar() { return dexVar; } };
 }
 </script>
 </body>
