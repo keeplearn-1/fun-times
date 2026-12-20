@@ -94,7 +94,7 @@ video { display:none; }
 <script src="../lib/beat.js"></script><script src="../lib/pup.js"></script><script src="../lib/kit.js"></script>
 <script>
 {
-const { $, pick, clamp, lerp } = Kit, I = Beat.I, ST = Beat.store, test = location.hash === "#test";
+const { $, pick, clamp, lerp } = Kit, I = Beat.I, ST = Beat.store, test = location.hash.startsWith("#test"), testPond = (location.hash.match(/^#test-(ice|sea)$/) || [])[1];
 const ROUND = 90, PAPER = 3, COIN = [5, 20, 60, 0], TIER = ["普通", "稀有", "闪光", "杂物"], TCOL = ["#e8eef2", "#8fc1ff", "#ffd36a", "#c9b79c"];
 const LV = { easy: { drain: 3.6, hold: 1.3 }, normal: { drain: 5.5, hold: 1 } };
 // 图鉴：t 等级（0 普通 1 稀有 2 闪光 3 杂物），s 大小（1 小 2 中 3 大），z 爱待的深度（0 浅 1 中 2 深），f 画法
@@ -379,7 +379,7 @@ function stepLearn(dt) {
   function next() { L.step++; L.t = 0; if (ok()) I.bell(now(), 84, 0.08, 0.6, sfx()); }
 }
 function hideAll() { for (const id of ["startScreen", "endScreen", "dexScreen", "loadScreen", "tankScreen"]) $(id).hidden = true; }
-function begin() {
+function begin() { if (testPond) pond = testPond;
   Beat.init(); layout(); hideAll();
   nets = PAPER; special = null;
   if (buy.extra && wallet >= 30) { wallet -= 30; nets++; } if (buy.gold && wallet >= 80) { wallet -= 80; special = { kind: "gold", left: 40 }; } buy = { extra: false, gold: false }; ST.set("scoop2-coins", wallet);
@@ -697,7 +697,7 @@ function drawTank(g, W, H, T, dt) {
     const L = Math.min(lenOf(f.sp), (b.r - b.l) * 0.18); if (f.v) { const vs = varSprite(f.sp, Math.round(L)); g.save(); g.translate(f.x, f.y); g.scale(f.dir, 1); g.drawImage(vs, -vs.width / 2, -vs.height / 2); g.restore(); } else creature(g, f.sp, f.x, f.y, L, f.dir, T + f.ph); }
   g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(b.l + 18, b.t, 14, b.b - b.t); g.restore();
   g.strokeStyle = "#cfe6ef"; g.lineWidth = 6; rr(g, b.l, b.t, b.r - b.l, b.b - b.t, 14); g.stroke();
-  if (!tankFish.length) { g.font = `${clamp(W * 0.035, 20, 32)}px KuaiLe, sans-serif`; g.fillStyle = "#fff4d6"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("鱼缸还空着，在下面点鱼放进来", (b.l + b.r) / 2, (b.t + b.b) / 2); }
+  if (!tankFish.length) { g.font = `${clamp(W * 0.035, 20, 32)}px KuaiLe, sans-serif`; g.fillStyle = "#fff4d6"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("鱼缸还空着，点捞过的鱼放进来", (b.l + b.r) / 2, (b.t + b.b) / 2); }
 }
 function showTank() {
   hideAll(); phase = "tank"; $("tankScreen").hidden = false; buildTankFish(); tankUI();
