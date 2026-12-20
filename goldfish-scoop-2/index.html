@@ -656,9 +656,9 @@ function varSprite(sp, L) {
   varCache.set(key, c); return c;
 }
 function iceSurface(g, T) {
-  const hs = holes(), y0 = WL - 8, y1 = WL + 16; g.fillStyle = "#e8f6ff"; let x = tub.l;
+  const hs = holes(), y0 = WL - 12, y1 = WL + 30; g.fillStyle = "#e8f6ff"; let x = tub.l;
   const seg = (a, b) => { if (b <= a) return; g.fillStyle = "#e4f4fd"; rr(g, a, y0, b - a, y1 - y0, 6); g.fill(); g.fillStyle = "rgba(160,200,230,.8)"; g.fillRect(a, y1 - 5, b - a, 5); g.strokeStyle = "rgba(150,190,220,.7)"; g.lineWidth = 1.5; for (let q = a + 25; q < b - 10; q += 70) { g.beginPath(); g.moveTo(q, y0 + 3); g.lineTo(q + 12, y0 + 12); g.lineTo(q + 6, y1 - 4); g.stroke(); } };
-  for (const h of hs) { seg(x, h.x - h.w / 2); x = h.x + h.w / 2; g.strokeStyle = "rgba(230,248,255,.9)"; g.lineWidth = 3; g.beginPath(); g.ellipse(h.x, WL + 2, h.w / 2, 7, 0, 0, 7); g.stroke(); }
+  for (const h of hs) { seg(x, h.x - h.w / 2); x = h.x + h.w / 2; g.fillStyle = "rgba(8,40,72,.55)"; g.beginPath(); g.ellipse(h.x, WL + 9, h.w / 2, 12, 0, 0, 7); g.fill(); g.strokeStyle = "rgba(230,248,255,.95)"; g.lineWidth = 4; g.stroke(); g.font = `900 ${clamp(R * 0.5, 16, 26)}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(230,248,255,.9)"; g.fillText("冰洞", h.x, WL - 26); }
   seg(x, tub.r);
   g.fillStyle = "rgba(255,255,255,.8)"; for (let i = 0; i < 26; i++) { const sx = (i * 97.3 + T * 14) % Kit.W, sy = ((i * 53.1 + T * (22 + (i % 4) * 6)) % (WL - 20)); g.beginPath(); g.arc(sx, sy, 1.5 + (i % 3), 0, 7); g.fill(); }
 }
