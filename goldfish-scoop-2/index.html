@@ -270,7 +270,7 @@ function ingest(hands) {
 // ---------- 流程 ----------
 let wantLearn = false;
 function stock() { for (let z = 0; z < 3; z++) for (let i = 0; i < [3, 3, 2][z]; i++) spawn(z, false); if (special && special.kind === "gold") spawn(1, false, 2); }
-function endLearn() { learn = null; $("skipBox").hidden = true; ST.set("scoop2-learned", true); fish = fish.filter((f) => !f.practice); net.held = net.held.filter((f) => !f.practice); stock(); phase = "play"; sayText("好，开始捞！一共 90 秒", 4); }
+function endLearn() { learn = null; bucketN = 0; $("skipBox").hidden = true; ST.set("scoop2-learned", true); fish = fish.filter((f) => !f.practice); net.held = net.held.filter((f) => !f.practice); stock(); phase = "play"; sayText("好，开始捞！一共 90 秒", 4); }
 // 练习：一步一步来，做到了才进下一步
 const LEARN = [
   { cam: "张开一只手，手心对着镜头", touch: "" },
@@ -420,7 +420,7 @@ function handIcon(g, x, y, s, rot = 0) {
   rr(g, -s * 0.42, -s * 0.38, s * 0.84, s * 0.7, s * 0.22); g.fill(); g.stroke(); g.restore();
 }
 function drawLearn(g, W, H, T) {
-  const L = learn; if (!L) return; const st = LEARN[L.step], txt = mode === "cam" ? st.cam : st.touch || st.cam;
+  const L = learn; if (!L || reveals.length) return; const st = LEARN[L.step], txt = mode === "cam" ? st.cam : st.touch || st.cam;
   // 上方的大字
   const fs = clamp(W * 0.05, 24, 42); g.font = `${fs}px KuaiLe, "Noto Sans SC", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
   let ls = [txt]; if (g.measureText(txt).width > W * 0.86) { const m = Math.ceil(txt.length / 2); ls = [txt.slice(0, m), txt.slice(m)]; }
