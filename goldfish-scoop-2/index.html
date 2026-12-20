@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>夜市捞金鱼 · 新版</title>
+<link rel="stylesheet" href="../lib/ui.css">
+<style>
+:root { --bg:#10202a; --accent:#ffb347; --accent-ink:#4a2200; --panel:rgba(14,30,40,.93); }
+video { display:none; }
+.rules { text-align:left; margin:8px 2px 2px; padding:0; list-style:none; font-size:18px; line-height:1.55; }
+.rules li { margin:5px 0; }
+.rules b, .gold { color:var(--accent); }
+.shop { margin-top:12px; text-align:left; }
+.shop .wallet { font-size:18px; text-align:center; margin-bottom:6px; }
+.shop button { width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:52px; margin-top:8px; border:0; border-radius:16px; background:rgba(255,255,255,.1); color:var(--text); font-size:17px; padding:8px 14px; text-align:left; }
+.shop button small { display:block; font-size:13px; color:var(--dim); }
+.shop button[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); }
+.shop button[aria-pressed=true] small { color:var(--accent-ink); }
+.shop button:disabled { opacity:.45; }
+.newlist { font-size:17px; margin:8px 0 2px; color:var(--accent); }
+#dexScreen .panel { width:min(720px,100%); max-height:92vh; overflow-y:auto; }
+.dexhead { font-size:18px; margin:14px 0 6px; text-align:left; }
+.dexgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
+.slot { background:rgba(255,255,255,.07); border-radius:14px; padding:6px 4px 8px; font-size:14px; line-height:1.3; }
+.slot canvas { width:88px; height:62px; display:block; margin:0 auto 2px; }
+.slot.t1 { box-shadow:inset 0 0 0 2px #7fb6ff; }
+.slot.t2 { box-shadow:inset 0 0 0 2px #ffd36a; background:rgba(255,211,106,.12); }
+.slot .n { font-weight:700; }
+.slot .c { color:var(--dim); font-size:12.5px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+<div class="screen" id="startScreen">
+  <div class="panel">
+    <h1>夜市捞金鱼</h1>
+    <p class="dim">新版 · 水是浑的，捞上来才知道是什么</p>
+    <ul class="rules">
+      <li><b>两只手合拢</b>就是网，分开就没网。</li>
+      <li>手放低进水，<b>蹲低</b>够得着深水的大影子，<b>往旁边侧身</b>够角落。</li>
+      <li>影子进网就抬手出水，<b>开盲盒</b>看看是谁。新的鱼会收进图鉴。</li>
+    </ul>
+    <div class="seg" id="lvSeg"><button data-l="easy">轻松</button><button data-l="normal">普通</button></div>
+    <div class="shop">
+      <div class="wallet">克里的小摊 · 你有 <b class="gold" id="wallet">0</b> 币</div>
+      <button id="buyExtra" aria-pressed="false"><span>多带一张纸网<small>这局四张网</small></span><b>30 币</b></button>
+      <button id="buyGold" aria-pressed="false"><span>带金网出门<small>开局 40 秒不会破，稀有的影子会发光</small></span><b>80 币</b></button>
+    </div>
+    <div class="row"><button class="btn" id="startBtn">开摄像头，去捞鱼</button></div>
+    <div class="row"><button class="btn ghost" id="dexBtn">图鉴</button><button class="btn ghost" id="touchBtn">用手指玩</button></div>
+    <p class="dim" id="msg">站着最好玩，坐着也行。让摄像头看到你的肩膀和两只手。画面只留在你的设备里。</p>
+  </div>
+</div>
+<div class="screen mid" id="loadScreen" hidden><div class="panel"><h2 id="loadText">摆摊中</h2><p class="dim">第一次要多等几秒</p><div class="row"><button class="btn ghost" id="loadCancel">算了</button></div></div></div>
+<div class="screen mid" id="endScreen" hidden>
+  <div class="panel">
+    <h2 id="endTitle">收摊啦</h2><div class="score" id="endScore"></div><p class="dim" id="endBest"></p>
+    <p class="newlist" id="endNew"></p>
+    <p class="say" id="endSay"></p>
+    <div class="row"><button class="btn" id="againBtn">再捞一桶</button></div><div class="row"><button class="btn ghost" id="dexBtn2">看图鉴</button><button class="btn ghost" id="homeBtn">回小摊</button></div>
+  </div>
+</div>
+<div class="screen mid" id="dexScreen" hidden>
+  <div class="panel">
+    <h2>图鉴 <span class="dim" id="dexCount"></span></h2>
+    <div id="dexBody"></div>
+    <div class="row"><button class="btn" id="dexClose">好了</button></div>
+  </div>
+</div>
+<script src="../lib/beat.js"></script><script src="../lib/pup.js"></script><script src="../lib/kit.js"></script>
+<script>
+{
+const { $, pick, clamp, lerp } = Kit, I = Beat.I, ST = Beat.store;
+const ROUND = 90, PAPER = 3, COIN = [5, 20, 60, 0], TIER = ["普通", "稀有", "闪光", "杂物"], TCOL = ["#e8eef2", "#8fc1ff", "#ffd36a", "#c9b79c"];
+const LV = { easy: { drain: 3.6, hold: 1.3 }, normal: { drain: 5.5, hold: 1 } };
+// 图鉴：t 等级（0 普通 1 稀有 2 闪光 3 杂物），s 大小（1 小 2 中 3 大），z 爱待的深度（0 浅 1 中 2 深），f 画法
+const SP = [
+  { id: "red", n: "红金鱼", t: 0, s: 1, z: 0, f: { b: ["#ffb08a", "#ff5a2e", "#d93a14"] }, say: "最经典的一条，夜市门面担当" },
+  { id: "black", n: "小黑金", t: 0, s: 1, z: 0, f: { b: ["#7c7c96", "#34344a", "#1c1c2a"] }, say: "黑黑的，挺酷" },
+  { id: "redwhite", n: "红白小金", t: 0, s: 1, z: 0, f: { b: ["#ffffff", "#f8f0ea", "#e0d4cc"], pat: "patch", pc: "#ff4a26" }, say: "红白配，喜气洋洋" },
+  { id: "yellow", n: "小黄金", t: 0, s: 1, z: 1, f: { b: ["#fff3a6", "#ffd23a", "#d9a20a"] }, say: "黄澄澄的，像块小金子" },
+  { id: "spotty", n: "花点点", t: 0, s: 1, z: 1, f: { b: ["#ffc38a", "#ff8a2e", "#d9661a"], pat: "spots", pc: "#2a1a14" }, say: "身上撒了一把黑芝麻" },
+  { id: "crucian", n: "小鲫鱼", t: 0, s: 2, z: 1, f: { b: ["#e6edf2", "#a9b6c2", "#6f7f8f"], pat: "scale" }, say: "混进金鱼摊的小鲫鱼，被你抓到了" },
+  { id: "guppy", n: "孔雀尾", t: 0, s: 1, z: 0, f: { b: ["#d8dde4", "#9aa4b2", "#6d7684"], tail: "long", tc: ["#3ad1ff", "#ff4fa3", "#ffd23a"] }, say: "尾巴比身子还花" },
+  { id: "shrimp", n: "小河虾", t: 0, s: 1, z: 2, k: "shrimp", say: "一只虾！在网里蹦来蹦去" },
+  { id: "tadpole", n: "小蝌蚪", t: 0, s: 1, z: 0, k: "tadpole", say: "以后会变成青蛙的" },
+  { id: "loach", n: "泥鳅", t: 0, s: 2, z: 2, f: { shape: "long", b: ["#c8b08a", "#8a6f4a", "#5c4630"], pat: "spots", pc: "#4a3824", whisker: 1 }, say: "滑溜溜的，差点没抓住" },
+  { id: "pearl", n: "珍珠鳞", t: 0, s: 2, z: 1, f: { shape: "round", b: ["#fff6ec", "#ffd8b8", "#f0a070"], pat: "pearl" }, say: "圆滚滚的，像颗小汤圆" },
+  { id: "ryukin", n: "琉金", t: 1, s: 2, z: 1, f: { shape: "round", b: ["#ffffff", "#ff7a4a", "#e0441c"], tail: "veil", pat: "patch", pc: "#ffffff" }, say: "尾巴像裙子一样飘" },
+  { id: "telescope", n: "出目金", t: 1, s: 2, z: 1, f: { shape: "round", b: ["#6a6a84", "#2a2a3c", "#14141e"], tail: "veil", eye: "bulge" }, say: "眼睛鼓鼓的，正在瞪你" },
+  { id: "lionhead", n: "红帽子", t: 1, s: 2, z: 2, f: { shape: "round", b: ["#ffffff", "#f6f0ea", "#d8cfc6"], cap: 1 }, say: "头顶一顶小红帽，可神气了" },
+  { id: "betta", n: "蓝斗鱼", t: 1, s: 2, z: 1, f: { b: ["#6fb0ff", "#2f5fe0", "#3a1fa0"], tail: "veil", tc: ["#4a7bff", "#8a4bff", "#c04bff"] }, say: "穿着蓝色大裙摆来赶集" },
+  { id: "koirw", n: "红白锦鲤", t: 1, s: 3, z: 2, f: { shape: "koi", b: ["#ffffff", "#f6efe4", "#d9cdbd"], pat: "patch", pc: "#ff5a2a", whisker: 1 }, say: "大锦鲤！手感沉甸甸的" },
+  { id: "koical", n: "三色锦鲤", t: 1, s: 3, z: 2, f: { shape: "koi", b: ["#ffffff", "#f6efe4", "#d9cdbd"], pat: "calico", pc: "#ff5a2a", whisker: 1 }, say: "红白黑三种颜色，很贵的那种" },
+  { id: "turtle", n: "小乌龟", t: 1, s: 2, z: 2, k: "turtle", say: "缩着头不理你，害羞" },
+  { id: "clam", n: "河蚌", t: 1, s: 2, z: 2, k: "clam", say: "打开一看，里面有颗珍珠！" },
+  { id: "goldkoi", n: "金锦鲤", t: 2, s: 3, z: 2, f: { shape: "koi", b: ["#fff6c0", "#ffd23a", "#c99a0a"], whisker: 1, glow: "255,220,110", scale: 1 }, say: "金锦鲤！今年的好运都归你了" },
+  { id: "rainbow", n: "彩虹鱼", t: 2, s: 2, z: 1, f: { b: ["#fff", "#fff", "#fff"], rainbow: 1, tail: "long", glow: "200,160,255" }, say: "它在变颜色！你看你看" },
+  { id: "moon", n: "月光鱼", t: 2, s: 2, z: 2, f: { b: ["#ffffff", "#e6f0ff", "#b8c8ea"], tail: "veil", glow: "200,225,255", ghost: 1 }, say: "像月亮掉进水里了" },
+  { id: "keli", n: "克里鱼", t: 2, s: 2, z: 1, f: { b: ["#f6d3a1", "#cf8f4d", "#a2672f"], glasses: 1, glow: "255,215,150" }, say: "……被你捞到了。那我就住你桶里吧（蹭蹭）" },
+  { id: "shoe", n: "旧鞋子", t: 3, s: 2, z: 2, k: "shoe", say: "谁的鞋？！快扔回去" },
+  { id: "can", n: "易拉罐", t: 3, s: 1, z: 1, k: "can", say: "谁乱扔的，克里替你扔进垃圾桶" },
+  { id: "weed", n: "一团水草", t: 3, s: 2, z: 0, k: "weed", say: "水草也算收获吧（笑）" },
+];
+const BYID = Object.fromEntries(SP.map((s) => [s.id, s]));
+const ZONE = [[0.86, 0.11, 0.02, 0.05], [0.68, 0.24, 0.04, 0.06], [0.5, 0.36, 0.08, 0.06]]; // 每层抽到普通/稀有/闪光/杂物的机会
+const LINES = {
+  start: ["水有点浑，只看得到影子。捞上来才知道是谁", "两只手合拢，慢慢放进水里"],
+  apart: ["两只手合拢才是网哦"], deep: ["深水里有大影子，蹲低一点够得着"],
+  slip: ["哎，影子溜走了", "进网就抬手呀"], flee: ["动作太大，鱼吓跑啦～", "轻一点，鱼胆子小"],
+  drop: ["手一分开，鱼就掉回去了"],
+  low: ["纸网快撑不住了，快出水！"], torn: ["破啦！换一张", "啪——没事，还有网"], last: ["最后一张了，慢慢来"],
+  iron: ["攒够币啦！铁丝网借你 20 秒，随便捞"], ironEnd: ["铁丝网还我啦，换回纸网"], goldEnd: ["金网时间到，换回纸网"],
+  ten: ["还剩十秒！"],
+};
+let lv = ST.get("scoop-lv", "easy"), wallet = ST.get("scoop2-coins", 0), dex = ST.get("scoop2-dex", {}), buy = { extra: false, gold: false };
+let phase = "idle", mode = "touch", left = ROUND, score = 0, nets = PAPER, nextIron = 80, ironN = 0, fish = [], ripples = [], flyers = [], reveals = [], spawnT = 0, bucketN = 0, got = {}, fresh = [], say = { s: "", t: -9, p: 0 }, cool = {}, keliMood = 0, lowSaid = false, tenSaid = false, waitT = 0, count = 0, special = null, glint = [], flash = 0;
+const net = { x: 0, y: 0, inW: false, hp: 100, held: [], torn: 0, lost: false, seenT: -9, hist: [], sp: 0, hand: false, tear: [], formed: true, apartT: 0, hands: null };
+let R = 50, WL = 300, tub = { l: 0, r: 0, t: 0, b: 0 };
+function layout() { const { W, H } = Kit; R = clamp(Math.min(W, H) * 0.09, 38, 82); WL = H * 0.36; tub = { l: W * 0.03, r: W * 0.97, t: WL - H * 0.04, b: H * 0.985 }; }
+const zoneY = (z) => { const top = WL + R * 0.9, bot = tub.b - R * 0.7, h = (bot - top) / 3; return [top + h * z, top + h * (z + 1)]; };
+function lines(k, prio = 1) { if (Kit.T - say.t < 1.1 && prio < say.p) return; say = { s: pick(LINES[k]), t: Kit.T, p: prio }; }
+function sayText(s, prio = 3) { say = { s, t: Kit.T, p: prio }; }
+function once(k, gap, prio) { if ((cool[k] ?? -99) > Kit.T - gap) return; cool[k] = Kit.T; lines(k, prio); }
+
+// ---------- 影子 ----------
+function roll(z) {
+  const r = Math.random(), p = ZONE[z]; let t = 0, a = 0; for (; t < 3; t++) { a += p[t]; if (r < a) break; }
+  const pool = SP.filter((s) => s.t === t && !(s.s === 3 && z === 0)); const w = pool.map((s) => (s.z === z ? 3 : 1));
+  let q = Math.random() * w.reduce((x, y) => x + y, 0); for (let i = 0; i < pool.length; i++) { q -= w[i]; if (q <= 0) return pool[i]; } return pool[0];
+}
+function spawn(z, fromSide = true) {
+  const sp = roll(z), dir = Math.random() < 0.5 ? 1 : -1, [y0, y1] = zoneY(z), x = fromSide ? (dir > 0 ? tub.l - R : tub.r + R) : lerp(tub.l + R * 2, tub.r - R * 2, Math.random());
+  const f = { sp, z, x, y: lerp(y0, y1, Math.random()), dir, v: (sp.t === 3 ? 18 : 40 + Math.random() * 35) * (sp.s === 3 ? 0.8 : 1), ph: Math.random() * 9, turnT: 2 + Math.random() * 4, ty: 0, state: "swim", flee: 0, tNet: 0, ox: 0, oy: 0 };
+  f.ty = f.y; fish.push(f); return f;
+}
+const lenOf = (sp) => [0, 1.05, 1.4, 2.1][sp.s] * R;
+function updFish(dt, T) {
+  const sc = clamp(Kit.W / 900, 0.7, 1.5);
+  for (const f of fish) {
+    if (f.state === "net") { f.tNet += dt; f.x = net.x + f.ox; f.y = net.y + f.oy + Math.sin(T * 14 + f.ph) * 2; continue; }
+    if (f.state === "drop") { f.vy += 900 * dt; f.y += f.vy * dt; if (f.y > WL + R) { f.state = "swim"; f.flee = 0.8; ripple(f.x, 1); } continue; }
+    if (f.state !== "swim") continue;
+    let v = f.v * sc; if (f.flee > 0) { f.flee -= dt; v *= 2.6; }
+    if (net.inW && net.formed && !net.lost && f.flee <= 0 && f.sp.t !== 3 && net.sp > 1.35) { const d = Math.hypot(f.x - net.x, f.y - net.y); if (d < R * 2.2) { f.dir = f.x > net.x ? 1 : -1; f.flee = 0.7; once("flee", 10, 1); } }
+    f.turnT -= dt; if (f.turnT < 0) { f.turnT = 2 + Math.random() * 4; if (Math.random() < 0.45) f.dir *= -1; const [a, b] = zoneY(f.z); f.ty = lerp(a, b, Math.random()); }
+    f.x += f.dir * v * dt; f.y = lerp(f.y, f.ty, 1 - Math.exp(-dt * 0.7));
+    if (f.x < tub.l + R * 0.8 && f.dir < 0) f.dir = 1; if (f.x > tub.r - R * 0.8 && f.dir > 0) f.dir = -1;
+  }
+  fish = fish.filter((f) => f.state !== "fly");
+}
+function spawner(dt) {
+  spawnT -= dt; if (spawnT > 0) return; spawnT = 1.2;
+  const n = [0, 0, 0]; for (const f of fish) if (f.state === "swim" || f.state === "net") n[f.z]++;
+  const want = [4, 3, 3]; for (let z = 0; z < 3; z++) if (n[z] < want[z]) { spawn(z); return; }
+}
+
+// ---------- 网 ----------
+function setNet(x, y, formed, t) {
+  const { H } = Kit; x = clamp(x, tub.l + R * 0.4, tub.r - R * 0.4); y = clamp(y, H * 0.06, tub.b - R * 0.35);
+  if (net.hand) { net.x = lerp(net.x, x, 0.6); net.y = lerp(net.y, y, 0.6); } else { net.x = x; net.y = y; net.hist = []; }
+  net.hand = true; net.seenT = t; net.formed = formed; net.hist.push([t, net.x, net.y]); while (net.hist.length > 2 && t - net.hist[1][0] > 0.15) net.hist.shift();
+  const a = net.hist[0], d = t - a[0]; if (d > 0.03) net.sp = Math.hypot(net.x - a[1], net.y - a[2]) / d / H;
+}
+function ripple(x, big = 0) { ripples.push({ x, t: 0, big }); }
+const strong = () => special && special.left > 0;
+function stepNet(dt) {
+  const L = LV[lv];
+  if (special) { special.left -= dt; if (special.left <= 0) { lines(special.kind === "gold" ? "goldEnd" : "ironEnd", 2); special = null; } }
+  net.lost = Kit.T - net.seenT > 0.4; if (net.lost) { net.sp = 0; return; }
+  if (net.torn > 0) { net.torn -= dt; if (net.torn <= 0) { if (nets <= 0) return finish(); net.hp = 100; net.tear = []; if (nets === 1) lines("last", 2); } return; }
+  const inNow = net.inW ? net.y > WL - 8 : net.y > WL + 8;
+  if (inNow && !net.inW) { net.inW = true; ripple(net.x, 1); if (net.formed) plop(); }
+  else if (!inNow && net.inW) { net.inW = false; lift(); }
+  if (!net.inW) return;
+  if (!net.formed) { net.apartT += dt; if (net.held.length && net.apartT > 0.3) { for (const f of net.held.slice()) dropBack(f); once("drop", 5, 2); } if (net.apartT > 0.8) once("apart", 7, 1); return; }
+  net.apartT = 0;
+  if (!strong()) { let drain = L.drain + Math.max(0, net.sp - 0.7) * 5; for (const f of net.held) drain += f.sp.s * 1.6; net.hp -= drain * dt; }
+  for (const f of fish) {
+    if (f.state !== "swim" || net.held.length >= 3 || f.flee > 0.3) continue;
+    if (Math.hypot(f.x - net.x, f.y - net.y) < R * (0.55 + f.sp.s * 0.15)) { f.state = "net"; f.tNet = 0; f.ox = clamp(f.x - net.x, -R * 0.4, R * 0.4); f.oy = clamp(f.y - net.y, -R * 0.3, R * 0.3); net.held.push(f); f.flee = 0; feel(f.sp.s); Beat.buzz(30); }
+  }
+  for (const f of net.held.slice()) if (f.tNet > [0, 2.6, 2.1, 1.7][f.sp.s] * L.hold * (strong() ? 1.4 : 1)) { release(f); once("slip", 4, 1); slipS(); }
+  if (net.hp < 30 && !lowSaid) { lowSaid = true; lines("low", 2); }
+  if (net.hp <= 0) tearNet();
+}
+function release(f) { net.held = net.held.filter((x) => x !== f); f.state = "swim"; f.flee = 0.8; f.dir = f.x > net.x ? 1 : -1; }
+function dropBack(f) { net.held = net.held.filter((x) => x !== f); f.state = "swim"; f.flee = 0.6; }
+function tearNet() {
+  for (const f of net.held.slice()) release(f); net.hp = 0; nets--; net.torn = 1.3; lowSaid = false; ripSound();
+  net.tear = Array.from({ length: 5 }, () => [Math.random() * 6.28, 0.2 + Math.random() * 0.6]); Kit.burst(net.x, net.y, ["#ffffff", "#e6f4ff"], 16, 200, 300, 3.5);
+  if (nets > 0) lines("torn", 3);
+}
+function lift() {
+  const held = net.held.slice(); net.held = []; ripple(net.x, 2); if (!held.length) { splash(0.06); return; }
+  Kit.burst(net.x, WL, ["#8fd0c8", "#d8f1ff", "#ffffff"], 18, 260, 700, 3.5); splash(0.12);
+  const real = held.filter((f) => f.sp.t !== 3), mul = Math.max(1, real.length); let pts = 0;
+  held.forEach((f, i) => { const c = COIN[f.sp.t] * (f.sp.t === 3 ? 1 : mul); pts += c; got[f.sp.id] = (got[f.sp.id] || 0) + 1; const isNew = !dex[f.sp.id]; dex[f.sp.id] = (dex[f.sp.id] || 0) + 1; if (isNew) fresh.push(f.sp.id); reveals.push({ sp: f.sp, coin: c, isNew, mul: f.sp.t === 3 ? 1 : mul, t: -i * 0.15 }); fly(f); if (f.sp.t !== 3) count++; });
+  ST.set("scoop2-dex", dex); score += pts; wallet += pts; ST.set("scoop2-coins", wallet);
+  if (score >= nextIron) { ironN++; nextIron += 80 + ironN * 60; if (!special || special.kind !== "gold") { special = { kind: "iron", left: 20 }; net.hp = 100; net.tear = []; lowSaid = false; lines("iron", 4); ironSound(); } }
+  if (net.hp <= 0 && net.torn <= 0) tearNet();
+}
+function fly(f) { const b = bucketPos(); flyers.push({ f, x0: f.x, y0: f.y, x1: b.x, y1: b.y - R * 0.3, t: 0 }); f.state = "fly"; }
+function bucketPos() { return { x: Math.max(Kit.W * 0.09, 64), y: WL - Math.min(Kit.H * 0.05, 44) }; }
+function stepReveals(dt) {
+  const r = reveals[0]; if (!r) return; const wasNeg = r.t < 0; r.t += dt * (reveals.length > 2 ? 1.6 : 1);
+  if (r.t >= 0.42 && !r.popped) { r.popped = true; popSound(r.sp.t, r.isNew); keliMood = Math.max(keliMood, 1.5); if (r.sp.t === 2) { flash = 0.6; Kit.burst(Kit.W / 2, Kit.H * 0.2, ["#ffd36a", "#fff", "#ff9fe0", "#8fd0ff"], 40, 420, 200, 5); } sayText(r.sp.say, r.sp.t === 2 ? 5 : r.isNew ? 4 : 2); }
+  if (r.t > 2.1) reveals.shift();
+}
+
+// ---------- 声音 ----------
+let mbus = null, nextBar = 0, barIdx = 0; const BT = 60 / 84, CH = [[45, [57, 60, 64]], [41, [57, 60, 65]], [48, [55, 60, 64]], [43, [55, 59, 62]]], PENTA = [69, 72, 74, 76, 79, 81, 84];
+const sfx = () => Beat.sfx, now = () => Beat.t, ok = () => !!Beat.ac;
+function plop() { if (ok()) I.voice(now(), 520, 180, 0.12, 0.13, "sine", sfx()); }
+function feel(s) { if (ok()) I.voice(now(), 260 - s * 50, 160 - s * 30, 0.14, 0.12 + s * 0.03, "triangle", sfx()); }
+function splash(v) { if (ok()) I.whoosh(now(), 0.28, v, 500, 2600, sfx()); }
+function slipS() { if (ok()) I.voice(now(), 600, 300, 0.16, 0.1, "sine", sfx()); }
+function ripSound() { if (!ok()) return; I.whoosh(now(), 0.18, 0.2, 3000, 6000, sfx()); I.hat(now() + 0.05, 0.25, sfx()); I.hat(now() + 0.11, 0.2, sfx()); I.voice(now() + 0.15, 300, 160, 0.3, 0.12, "triangle", sfx()); }
+function ironSound() { if (!ok()) return; [60, 67, 72].forEach((m, i) => I.bell(now() + i * 0.06, m, 0.12, 0.8, sfx())); I.rim(now() + 0.2, 0.3, sfx()); }
+function popSound(t, isNew) { if (!ok()) return; const n = now();
+  if (t === 2) { [79, 83, 86, 91, 95, 98].forEach((m, i) => I.bell(n + i * 0.08, m, 0.13, 1.6, sfx())); I.sleigh(n, 0.06, sfx()); I.crash(n, 0.12, sfx()); }
+  else if (t === 1) [76, 81, 84, 88].forEach((m, i) => I.bell(n + i * 0.07, m, 0.11, 1.1, sfx()));
+  else if (t === 3) I.voice(n, 300, 140, 0.28, 0.14, "triangle", sfx());
+  else [76, 81].forEach((m, i) => I.marimba(n + i * 0.07, m, 0.3, sfx()));
+  if (isNew && t !== 2) I.bell(n + 0.3, 96, 0.08, 1, sfx()); }
+function at(t, fn) { const x = Beat.ctxTime(t), n = Beat.t; if (x < n - 0.05) return; try { fn(Math.max(x, n)); } catch (e) { console.error(e); } }
+function music() {
+  if (!Beat.running || !Beat.ac || !mbus) return;
+  while (nextBar < Beat.now() + 2.5) { const t = nextBar, c = CH[barIdx % 4];
+    at(t, (x) => I.pad(x, c[1], BT * 4, 0.03, mbus, 1000));
+    for (let b = 0; b < 4; b++) { const tb = t + b * BT;
+      if (b === 0) at(tb, (x) => { I.kick(x, 0.28, mbus); I.bass(x, c[0], BT * 1.6, 0.13, mbus); }); else if (b === 2) at(tb, (x) => I.bass(x, c[0] + 7, BT * 0.9, 0.1, mbus)); else at(tb, (x) => I.rim(x, 0.06, mbus));
+      at(tb + BT / 2, (x) => I.shaker(x, 0.04, mbus));
+      if (Math.random() < 0.5) { const m = pick(PENTA); at(tb + (Math.random() < 0.4 ? BT / 2 : 0), (x) => I.bell(x, m, 0.03, 1.4, mbus)); } }
+    nextBar += BT * 4; barIdx++; }
+}
+
+// ---------- 摄像头（身体识别：两只手腕） ----------
+const video = $("video"); let lm = null, stream = null, lastV = -1, loadId = 0, cal = null, calBuf = [];
+async function camera() {
+  const id = ++loadId; Beat.init(); hideAll(); $("loadScreen").hidden = false; $("loadText").textContent = "摆摊中";
+  const back = (m) => { stopCam(); $("loadScreen").hidden = true; home(); $("msg").textContent = m; };
+  try { const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false }); if (id !== loadId) return s.getTracks().forEach((x) => x.stop()); stream = s; video.srcObject = s; await video.play(); }
+  catch { return id === loadId && back("摄像头没打开。在浏览器里允许一下再点，或者用手指玩。"); }
+  if (!lm) { $("loadText").textContent = "往盆里放鱼"; try { const base = new URL("../mp/", location.href).href, v = await import(base + "vision_bundle.mjs"), fs = await v.FilesetResolver.forVisionTasks(base.replace(/\/$/, "")), buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+    const o = (d) => ({ baseOptions: { modelAssetBuffer: buf, delegate: d }, runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+    try { lm = await v.PoseLandmarker.createFromOptions(fs, o("GPU")); } catch { lm = await v.PoseLandmarker.createFromOptions(fs, o("CPU")); } } catch (e) { console.error(e); return id === loadId && back("身体识别没加载成功，刷新再试，或者用手指玩。"); } }
+  if (id !== loadId) return; $("loadScreen").hidden = true; mode = "cam"; begin();
+}
+function stopCam() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function track() { if (!lm || !stream || video.readyState < 2 || video.currentTime === lastV) return; lastV = video.currentTime; let r; try { r = lm.detectForVideo(video, performance.now()); } catch { return; } const p = r.landmarks && r.landmarks[0]; if (p) ingest(p, video.videoWidth || 640, video.videoHeight || 480); }
+// 先量一下肩膀在哪（站着或坐着都行），之后手的高低按「离肩膀几个身长」换成水的深浅
+function ingest(p, vw, vh) {
+  const v = (i) => p[i].visibility ?? 1, P = (i) => ({ x: (1 - p[i].x) * vw, y: p[i].y * vh });
+  if (v(11) < 0.4 || v(12) < 0.4) return;
+  const a = P(11), b = P(12), sw = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), C = (a.x + b.x) / 2, S = (a.y + b.y) / 2;
+  const hipOk = v(23) > 0.5 && v(24) > 0.5, hipY = hipOk ? (P(23).y + P(24).y) / 2 : 0;
+  if (!cal) { calBuf.push({ C, S, sw, t: hipOk ? hipY - S : sw * 1.3 }); if (calBuf.length > 90) calBuf.shift(); net.seenT = Kit.T; net.hands = null; return; }
+  const hs = [[15, 19], [16, 20]].map(([w, k]) => (v(w) < 0.3 ? null : (() => { const q = P(w), z = P(k); return { x: lerp(q.x, z.x, 0.5), y: lerp(q.y, z.y, 0.5) }; })())).filter(Boolean);
+  if (!hs.length) return;
+  const mid = hs.length === 2 ? { x: (hs[0].x + hs[1].x) / 2, y: (hs[0].y + hs[1].y) / 2 } : hs[0], formed = hs.length === 2 && Math.hypot(hs[0].x - hs[1].x, hs[0].y - hs[1].y) < cal.sw * 1.05;
+  const { W, H } = Kit, dW = 0.3, d = (mid.y - cal.S) / cal.t, dMax = Math.max(dW + 0.45, Math.min(2.0, (vh * 0.96 - cal.S) / cal.t));
+  const y = d < dW ? WL - (dW - d) / (dW + 0.9) * (WL - H * 0.08) : WL + clamp((d - dW) / (dMax - dW), 0, 1) * (tub.b - R * 0.4 - WL);
+  const x = W / 2 + clamp((mid.x - cal.C) / cal.sw / 2.0, -1, 1) * ((tub.r - tub.l) / 2 - R * 0.5);
+  const toScr = (h) => ({ x: W / 2 + (h.x - mid.x) / cal.sw * R * 0.9 + (x - W / 2), y: y + (h.y - mid.y) / cal.t * R * 0.9 });
+  net.hands = hs.map(toScr); setNet(x, y, formed, Kit.T);
+}
+function calibrate() { const s = calBuf.slice(-30), m = (k) => s.map((q) => q[k]).sort((a, b) => a - b)[s.length >> 1]; cal = { C: m("C"), S: m("S"), sw: m("sw"), t: Math.max(m("t"), m("sw") * 0.9) }; }
+
+// ---------- 流程 ----------
+function hideAll() { for (const id of ["startScreen", "endScreen", "dexScreen", "loadScreen"]) $(id).hidden = true; }
+function begin() {
+  Beat.init(); layout(); hideAll();
+  nets = PAPER; special = null;
+  if (buy.extra && wallet >= 30) { wallet -= 30; nets++; } if (buy.gold && wallet >= 80) { wallet -= 80; special = { kind: "gold", left: 40 }; } buy = { extra: false, gold: false }; ST.set("scoop2-coins", wallet);
+  score = 0; left = ROUND; nextIron = 80; ironN = 0; fish = []; ripples = []; flyers = []; reveals = []; got = {}; fresh = []; count = 0; bucketN = 0; cool = {}; lowSaid = tenSaid = false; keliMood = 0; flash = 0;
+  Object.assign(net, { inW: false, hp: 100, held: [], torn: 0, hist: [], sp: 0, hand: false, seenT: -9, tear: [], formed: true, apartT: 0, hands: null }); net.x = Kit.W / 2; net.y = Kit.H * 0.22;
+  spawnT = 0; for (let z = 0; z < 3; z++) for (let i = 0; i < [3, 3, 2][z]; i++) spawn(z, false);
+  Kit.clear(); $("hud").hidden = false;
+  if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.05); } catch (e) {}
+  mbus = Beat.bus(1); Beat.start(0.15); nextBar = 0; barIdx = 0;
+  cal = null; calBuf = []; waitT = 0;
+  if (mode === "cam") phase = "wait"; else { phase = "play"; lines("start", 2); }
+}
+function finish() {
+  if (phase !== "play") return; phase = "end"; $("hud").hidden = true; stopCam();
+  if (mbus) mbus.gain.setTargetAtTime(0, Beat.t, 0.6);
+  const r = Beat.best("scoop2-" + lv, score);
+  [72, 76, 79, 84].forEach((m, i) => I.bell(Beat.t + 0.2 + i * 0.12, m, 0.1, 1.4, sfx()));
+  $("endScore").textContent = score + " 币"; $("endBest").textContent = (r.isNew && r.old ? `新纪录，上次 ${r.old}` : r.isNew ? "第一个纪录" : `最好 ${r.best}`) + ` · 钱包 ${wallet} 币`;
+  $("endNew").textContent = fresh.length ? "图鉴新收录：" + fresh.map((id) => BYID[id].n).join("、") : `图鉴 ${Object.keys(dex).length} / ${SP.length}`;
+  const shiny = Object.keys(got).some((id) => BYID[id].t === 2);
+  const tt = shiny ? ["闪光登场", "克里：（眼睛亮了）闪光的你都捞得到，明天请你吃冰淇淋。"] : count >= 12 ? ["满满一桶", "克里：浑水里还能捞这么多，你是闭着眼都能捞吧。"] : count >= 1 ? ["收摊啦", "克里：下次往深水里蹲一蹲，大影子里藏着好东西。"] : ["一条都没有？", "克里：（偷偷塞给你一条小金鱼）这条送你，别告诉别人。"];
+  $("endTitle").textContent = tt[0]; $("endSay").textContent = tt[1]; setTimeout(() => { if (phase === "end") $("endScreen").hidden = false; }, 2200);
+}
+function home() { phase = "idle"; stopCam(); if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.1); } catch (e) {} Beat.stop(); $("hud").hidden = true; hideAll(); $("startScreen").hidden = false; shopUI(); }
+
+function step(dt) {
+  const T = Kit.T;
+  if (phase === "wait") { const seen = T - net.seenT < 0.4; waitT = seen ? waitT + dt : Math.max(0, waitT - dt * 2); if (waitT > 1.3) { calibrate(); phase = "play"; lines("start", 2); } }
+  if (phase === "play") {
+    stepNet(dt); if (phase !== "play") return;
+    if (!net.lost || mode === "touch") left -= dt;
+    if (left <= 10 && !tenSaid) { tenSaid = true; lines("ten", 2); }
+    if (left <= 0) { left = 0; for (const f of net.held.slice()) release(f); return finish(); }
+    if (ROUND - left > 8) { const big = fish.find((f) => f.z === 2 && f.sp.s === 3 && f.state === "swim"); if (big) once("deep", 40, 1); }
+    spawner(dt); Kit.hud(score, "币");
+  }
+  if (phase !== "idle") updFish(dt, T);
+  stepReveals(dt);
+  for (const fl of flyers) { fl.t += dt / 0.65; if (fl.t >= 1 && !fl.done) { fl.done = true; bucketN++; Kit.burst(fl.x1, fl.y1, ["#9ad7f2", "#ffffff"], 6, 100, 200, 2.5); } }
+  flyers = flyers.filter((f) => f.t < 1);
+  for (const r of ripples) r.t += dt; ripples = ripples.filter((r) => r.t < 1.2);
+  keliMood = Math.max(0, keliMood - dt); flash = Math.max(0, flash - dt);
+}
+
+// ---------- 画面 ----------
+const BULBS = ["#ffd27a", "#ff8f8f", "#9fe3ff", "#c6ff9a", "#ffb3e6"];
+function draw(dt, T) {
+  const { g, W, H } = Kit; if (!tub.r) layout();
+  if (mode === "cam" && (phase === "play" || phase === "wait")) track();
+  step(dt);
+  const sky = g.createLinearGradient(0, 0, 0, WL); sky.addColorStop(0, "#0c1430"); sky.addColorStop(1, "#2c2448"); g.fillStyle = sky; g.fillRect(0, 0, W, WL + 2);
+  for (let row = 0; row < 2; row++) { const y0 = H * (0.04 + row * 0.075), sag = H * 0.03, n = Math.max(6, Math.round(W / 70)); g.strokeStyle = "rgba(20,10,30,.8)"; g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= 40; i++) { const u = i / 40, x = u * W, y = y0 + Math.sin(u * Math.PI * 2) * sag * 0.6 + sag * Math.sin(u * Math.PI); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+    for (let i = 0; i < n; i++) { const u = (i + 0.5 + row * 0.5) / n, x = u * W, y = y0 + Math.sin(u * Math.PI * 2) * sag * 0.6 + sag * Math.sin(u * Math.PI) + 7, c = BULBS[(i + row * 2) % 5], tw = 0.7 + 0.3 * Math.sin(T * 2 + i * 1.7 + row); const gl = g.createRadialGradient(x, y, 1, x, y, 22); gl.addColorStop(0, c); gl.addColorStop(1, "rgba(0,0,0,0)"); g.globalAlpha = 0.45 * tw; g.fillStyle = gl; g.fillRect(x - 22, y - 22, 44, 44); g.globalAlpha = 1; g.fillStyle = c; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); } }
+  if (phase === "idle" || phase === "end") { const sw = Math.min(W * 0.36, 300), sh = Math.min(H * 0.07, 54), sy = H * 0.19 - sh / 2; g.fillStyle = "#c8323c"; rr(g, W / 2 - sw / 2, sy, sw, sh, 12); g.fill(); g.strokeStyle = "#ffd27a"; g.lineWidth = 3; g.stroke(); g.fillStyle = "#fff4d6"; g.font = `${sh * 0.6}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("捞金鱼 · 克里的摊", W / 2, sy + sh / 2 + 2); }
+  const ps = clamp(Math.min(W, H) * 0.055, 24, 50); Pup.front(g, tub.r - ps * 2.2, tub.t + 2, ps, { ...Pup.KELI, t: T, mood: keliMood > 0 ? "happy" : reveals.length && reveals[0].t < 0.42 ? "wow" : net.torn > 0 ? "wow" : "calm", tilt: Math.sin(T * 1.3) * 0.08, pawL: keliMood > 0 ? Math.abs(Math.sin(T * 10)) : 0, pawR: keliMood > 0 ? Math.abs(Math.cos(T * 10)) : 0 });
+  const b = bucketPos(), bw = clamp(R * 1.4, 54, 104), bh = bw * 0.8; g.fillStyle = "#3a8de0"; g.beginPath(); g.moveTo(b.x - bw / 2, b.y - bh * 0.2); g.lineTo(b.x + bw / 2, b.y - bh * 0.2); g.lineTo(b.x + bw * 0.4, b.y + bh * 0.6); g.lineTo(b.x - bw * 0.4, b.y + bh * 0.6); g.fill(); g.fillStyle = "#8fd3ff"; g.beginPath(); g.ellipse(b.x, b.y - bh * 0.2, bw / 2, bh * 0.14, 0, 0, 7); g.fill(); g.strokeStyle = "#cfe9ff"; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y - bh * 0.2, bw * 0.48, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
+  if (phase !== "idle") { g.fillStyle = "#fff"; g.font = `800 ${bh * 0.42}px KuaiLe, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(bucketN, b.x, b.y + bh * 0.24); }
+  // 浑水
+  const wg = g.createLinearGradient(0, WL, 0, tub.b); wg.addColorStop(0, "#4f9a92"); wg.addColorStop(0.5, "#2c6a6c"); wg.addColorStop(1, "#123a46"); g.fillStyle = wg; rr(g, tub.l, WL, tub.r - tub.l, tub.b - WL, 18); g.fill();
+  g.save(); rr(g, tub.l, WL, tub.r - tub.l, tub.b - WL, 18); g.clip();
+  // 深浅三层
+  g.font = `${clamp(R * 0.9, 34, 70)}px KuaiLe, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.08)"; ["浅", "中", "深"].forEach((s, z) => { const [a, c] = zoneY(z); g.fillText(s, tub.l + 16, (a + c) / 2); if (z) { g.strokeStyle = "rgba(255,255,255,.05)"; g.lineWidth = 2; g.setLineDash([10, 14]); g.beginPath(); g.moveTo(tub.l, a); g.lineTo(tub.r, a); g.stroke(); g.setLineDash([]); } });
+  for (const f of fish) if (f.state === "swim" || f.state === "drop") shadow(g, f, T);
+  // 漂浮的小颗粒，让水看起来浑
+  g.fillStyle = "rgba(220,240,220,.18)"; for (let i = 0; i < 40; i++) { const x = tub.l + (((i * 137.5 + T * (8 + i % 5)) % (tub.r - tub.l)) + (tub.r - tub.l)) % (tub.r - tub.l), y = WL + 20 + ((i * 0.381) % 1) * (tub.b - WL - 40) + Math.sin(T + i) * 6; g.beginPath(); g.arc(x, y, 1.5 + (i % 3), 0, 7); g.fill(); }
+  // 前面的水草影子
+  g.strokeStyle = "rgba(10,40,30,.45)"; g.lineCap = "round"; for (let i = 0; i < 7; i++) { const x0 = tub.l + (tub.r - tub.l) * ((i * 0.618 + 0.1) % 1); g.lineWidth = 7; g.beginPath(); g.moveTo(x0, tub.b); for (let s = 1; s <= 6; s++) g.lineTo(x0 + Math.sin(T * 1.1 + s * 0.8 + i) * 10, tub.b - s * (tub.b - WL) * 0.06 * (1 + (i % 3) * 0.4)); g.stroke(); }
+  g.restore();
+  // 水面和荷叶
+  g.strokeStyle = "rgba(220,245,235,.85)"; g.lineWidth = 3; g.beginPath(); for (let x = tub.l; x <= tub.r; x += 10) { const y = WL + Math.sin(x * 0.03 + T * 2) * 2.5; x === tub.l ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke();
+  for (let i = 0; i < 5; i++) { const x = tub.l + (((i * 0.23 + 0.08) * (tub.r - tub.l) + Math.sin(T * 0.2 + i) * 30)), r = R * (0.7 + (i % 3) * 0.25); g.fillStyle = "#3d8a4a"; g.beginPath(); g.ellipse(x, WL + 2, r, r * 0.22, 0, 0, 7); g.fill(); g.fillStyle = "#5aaa5e"; g.beginPath(); g.ellipse(x, WL, r * 0.92, r * 0.16, 0, 0, 7); g.fill(); if (i === 2) { g.fillStyle = "#ff9fc0"; g.beginPath(); for (let k = 0; k < 5; k++) { const a = -Math.PI / 2 + (k - 2) * 0.38; g.ellipse(x + Math.cos(a) * r * 0.25, WL - r * 0.15 + Math.sin(a) * r * 0.25, r * 0.12, r * 0.25, a + Math.PI / 2, 0, 7); } g.fill(); } }
+  for (const r of ripples) { const k = r.t / 1.2; g.globalAlpha = 1 - k; g.strokeStyle = "#e8fbff"; g.lineWidth = 2.5; g.beginPath(); g.ellipse(r.x, WL, R * (0.5 + k * (1.6 + r.big * 0.5)), R * 0.15 * (1 + k), 0, 0, 7); g.stroke(); } g.globalAlpha = 1;
+  g.strokeStyle = "#7a5a3a"; g.lineWidth = Math.max(9, R * 0.18); rr(g, tub.l, tub.t, tub.r - tub.l, tub.b - tub.t, 22); g.stroke();
+  for (const fl of flyers) { const u = fl.t, e = u * u * (3 - 2 * u), x = lerp(fl.x0, fl.x1, e), y = lerp(fl.y0, fl.y1, e) - Math.sin(u * Math.PI) * H * 0.16; g.globalAlpha = 0.9 - u * 0.4; creature(g, fl.f.sp, x, y, lenOf(fl.f.sp) * (1 - u * 0.4), fl.x1 > fl.x0 ? 1 : -1, T); g.globalAlpha = 1; }
+  if (phase === "play" || phase === "wait") drawNet(g, T);
+  if (phase === "play" || phase === "wait") {
+    hud(g, W, H);
+    let msg = "", big = false;
+    if (phase === "wait") msg = Kit.T - net.seenT < 0.4 ? "量一下你的肩膀，站好别动" : "让我看到你的肩膀";
+    else if (mode === "cam" && net.lost) msg = "看不到你了，回到镜头里";
+    else if (net.torn > 0) msg = nets > 0 ? `换网！还剩 ${nets} 张` : "网用完啦", big = true;
+    else if (Kit.T - say.t < 2.6) msg = say.s;
+    if (msg) banner(g, W, H, msg, big);
+    if (mode === "cam" && stream && video.readyState >= 2) preview(g, W, H);
+  }
+  revealCard(g, W, H, T);
+  if (flash > 0) { g.fillStyle = `rgba(255,240,200,${flash * 0.5})`; g.fillRect(0, 0, W, H); }
+  Kit.fx(dt); music();
+}
+function shadow(g, f, T) {
+  const L = lenOf(f.sp), deep = f.z, a = [0.5, 0.42, 0.36][deep], wag = Math.sin(T * 7 + f.ph) * 0.15;
+  g.save(); g.translate(f.x, f.y); g.scale(f.dir, 1);
+  if (special && special.kind === "gold" && f.sp.t >= 1 && f.sp.t < 3) { const c = f.sp.t === 2 ? "255,215,110" : "140,190,255", gl = g.createRadialGradient(0, 0, 4, 0, 0, L * 0.8); gl.addColorStop(0, `rgba(${c},${0.45 + 0.2 * Math.sin(T * 5 + f.ph)})`); gl.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gl; g.fillRect(-L, -L, L * 2, L * 2); }
+  for (const [k, al] of [[1.25, a * 0.35], [1, a]]) { g.fillStyle = `rgba(6,22,26,${al})`; g.beginPath(); g.ellipse(0, 0, L * 0.4 * k, L * 0.17 * k, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(-L * 0.3, 0); g.lineTo(-L * 0.62 * k, -L * (0.2 - wag) * k); g.lineTo(-L * 0.62 * k, L * (0.2 + wag) * k); g.closePath(); g.fill(); }
+  g.restore();
+  if (f.sp.t === 2 && Math.sin(T * 1.7 + f.ph * 3) > 0.96) { g.fillStyle = "rgba(255,250,220,.9)"; star(g, f.x + L * 0.2 * f.dir, f.y - L * 0.1, 5 + Math.random() * 4); }
+}
+function hud(g, W, H) {
+  const r = clamp(Math.min(W, H) * 0.028, 14, 22), y = Math.max(34, H * 0.055), n = Math.max(PAPER, nets + (net.torn > 0 ? 0 : 0)), tot = Math.max(nets, PAPER), x0 = W / 2 - (tot - 1) * r * 1.4;
+  for (let i = 0; i < tot; i++) { const x = x0 + i * r * 2.8, used = i >= nets, cur = i === nets - 1 && net.torn <= 0; g.lineWidth = 4; g.strokeStyle = used ? "rgba(255,255,255,.25)" : "#ff6f8f"; g.fillStyle = used ? "rgba(255,255,255,.06)" : "rgba(255,255,255,.75)"; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke();
+    if (cur && !strong()) { const k = clamp(net.hp / 100, 0, 1); g.strokeStyle = k > 0.5 ? "#7ee08a" : k > 0.28 ? "#ffd166" : "#ff5d5d"; g.lineWidth = 5; g.beginPath(); g.arc(x, y, r + 6, -Math.PI / 2, -Math.PI / 2 + k * 6.283); g.stroke(); } }
+  const fs = clamp(r * 2.1, 30, 46); g.font = `800 ${fs}px KuaiLe, sans-serif`; g.textAlign = "left"; g.textBaseline = "middle"; g.lineWidth = 7; g.lineJoin = "round"; g.strokeStyle = "rgba(15,12,40,.85)";
+  if (phase === "play") { const tl = Math.ceil(left), tx = x0 + (tot - 1) * r * 2.8 + r * 2.4, txt = tl + " 秒"; g.strokeText(txt, tx, y + 2); g.fillStyle = tl <= 10 ? "#ff8a8a" : "#fff4d6"; g.fillText(txt, tx, y + 2); }
+  if (strong()) { const s = `${special.kind === "gold" ? "金网" : "铁丝网"} ${Math.ceil(special.left)} 秒`, sy = y + fs * 1.25; g.textAlign = "center"; g.font = `800 ${fs * 0.8}px KuaiLe, sans-serif`; g.strokeText(s, W / 2, sy); g.fillStyle = special.kind === "gold" ? "#ffd36a" : "#cfd8e3"; g.fillText(s, W / 2, sy); }
+}
+function banner(g, W, H, s, big) {
+  const fs = clamp(W * (big ? 0.07 : 0.05), big ? 32 : 24, big ? 60 : 42); g.font = `${fs}px KuaiLe, "Noto Sans SC", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  let ls = [s]; if (g.measureText(s).width > W * 0.86) { const m = Math.ceil(s.length / 2); ls = [s.slice(0, m), s.slice(m)]; }
+  const y0 = reveals.length ? H * 0.52 : WL - fs * 0.8 - (ls.length - 1) * fs * 1.15 - H * 0.05;
+  ls.forEach((l, i) => { const y = Math.max(H * 0.17, y0) + i * fs * 1.15; g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "rgba(10,14,30,.9)"; g.strokeText(l, W / 2, y); g.fillStyle = "#fff4d6"; g.fillText(l, W / 2, y); });
+}
+function preview(g, W, H) { const pw = clamp(W * 0.15, 90, 160), ph = pw * 0.75, x = W - pw - 12, y = Math.max(68, H * 0.1); g.save(); g.globalAlpha = 0.85; rr(g, x, y, pw, ph, 12); g.clip(); g.translate(x + pw, y); g.scale(-1, 1); g.drawImage(video, 0, 0, pw, ph); g.restore(); g.strokeStyle = net.lost ? "#ff7b7b" : "#7ee08a"; g.lineWidth = 3; rr(g, x, y, pw, ph, 12); g.stroke(); }
+function drawNet(g, T) {
+  const x = net.x, y = net.y, k = clamp(net.hp / 100, 0, 1), torn = net.torn > 0, sp = special && special.left > 0 ? special.kind : null;
+  if (mode === "cam" && (net.lost || phase === "wait")) g.globalAlpha = 0.35;
+  if (!net.formed) { // 手分开了：画两只手，网是虚的
+    g.setLineDash([10, 10]); g.strokeStyle = "rgba(255,255,255,.6)"; g.lineWidth = 4; g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke(); g.setLineDash([]);
+    for (const h of net.hands || []) { g.fillStyle = "#ffcf9f"; g.beginPath(); g.arc(h.x, h.y, R * 0.28, 0, 7); g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 3; g.stroke(); }
+    g.font = `${clamp(R * 0.45, 22, 36)}px KuaiLe, sans-serif`; g.textAlign = "center"; g.lineWidth = 6; g.strokeStyle = "rgba(10,14,30,.85)"; g.strokeText("合拢", x, y - R * 1.3); g.fillStyle = "#fff4d6"; g.fillText("合拢", x, y - R * 1.3); g.globalAlpha = 1; return;
+  }
+  const rim = sp === "gold" ? "#ffd36a" : sp === "iron" ? "#c9d3de" : "#ff6f8f";
+  g.lineCap = "round"; g.strokeStyle = rim; g.lineWidth = Math.max(7, R * 0.16); g.beginPath(); g.moveTo(x + R * 0.72, y + R * 0.72); g.lineTo(x + R * 1.6, y + R * 1.8); g.stroke();
+  if (sp) { g.strokeStyle = sp === "gold" ? "rgba(255,220,120,.7)" : "rgba(220,230,240,.7)"; g.lineWidth = 1.5; g.save(); g.beginPath(); g.arc(x, y, R, 0, 7); g.clip(); for (let i = -6; i <= 6; i++) { g.beginPath(); g.moveTo(x + i * R / 6, y - R); g.lineTo(x + i * R / 6, y + R); g.stroke(); g.beginPath(); g.moveTo(x - R, y + i * R / 6); g.lineTo(x + R, y + i * R / 6); g.stroke(); } g.restore(); }
+  else if (!torn) { g.fillStyle = net.inW ? `rgba(225,245,240,${0.28 + 0.4 * k})` : `rgba(255,255,255,${0.45 + 0.45 * k})`; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+    if (k < 0.6) { g.strokeStyle = `rgba(60,90,110,${0.6 - k})`; g.lineWidth = 2; for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, l = R * (0.9 - k); g.beginPath(); g.moveTo(x + Math.cos(a) * R * 0.15, y + Math.sin(a) * R * 0.15); g.lineTo(x + Math.cos(a + 0.3) * l * 0.6, y + Math.sin(a + 0.3) * l * 0.6); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); } } }
+  else { g.fillStyle = "rgba(255,255,255,.35)"; for (const [a, s] of net.tear) { g.beginPath(); g.moveTo(x, y); g.arc(x, y, R * 0.95, a, a + s * 0.5); g.fill(); } }
+  // 网里的东西还是影子，出水才揭晓
+  for (const f of net.held) { const L = lenOf(f.sp); g.fillStyle = "rgba(6,22,26,.55)"; g.beginPath(); g.ellipse(f.x, f.y, Math.min(L * 0.4, R * 0.8), Math.min(L * 0.17, R * 0.35), Math.sin(T * 12 + f.ph) * 0.3, 0, 7); g.fill(); }
+  g.strokeStyle = torn ? "rgba(255,111,143,.6)" : rim; g.lineWidth = Math.max(5, R * 0.12); g.beginPath(); g.arc(x, y, R, 0, 7); g.stroke();
+  if (net.held.length && !torn) { const s = net.held.length > 1 ? `有 ${net.held.length} 个！抬！` : "有东西！抬！"; g.font = `${clamp(R * 0.5, 24, 40)}px KuaiLe, sans-serif`; g.textAlign = "center"; g.lineWidth = 7; g.strokeStyle = "rgba(10,14,30,.85)"; g.fillStyle = "#ffe27a"; const ty = y - R * 1.35 - Math.abs(Math.sin(T * 8)) * 8; g.strokeText(s, x, ty); g.fillText(s, x, ty); }
+  g.globalAlpha = 1;
+}
+function revealCard(g, W, H, T) {
+  const r = reveals[0]; if (!r || r.t < 0) return; const sp = r.sp, cw = Math.min(W * 0.8, 460), ch = Math.min(H * 0.4, 300), cx = W / 2, cy = H * 0.27, open = r.t >= 0.42, k = open ? Math.min(1, (r.t - 0.42) / 0.25) : 0, out = r.t > 1.85 ? (r.t - 1.85) / 0.25 : 0;
+  g.save(); g.globalAlpha = 1 - out; g.translate(cx, cy);
+  if (!open) { const s = 0.6 + r.t * 0.9, wob = Math.sin(r.t * 40) * 0.12; g.rotate(wob); g.scale(s, s); g.fillStyle = "#c8323c"; rr(g, -50, -45, 100, 90, 16); g.fill(); g.strokeStyle = "#ffd27a"; g.lineWidth = 5; g.stroke(); g.fillStyle = "#ffd27a"; g.fillRect(-8, -45, 16, 90); g.font = "60px KuaiLe, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff4d6"; g.fillText("？", 0, 4); g.restore(); return; }
+  const z = 0.7 + 0.3 * k; g.scale(z, z);
+  if (sp.t === 2) { g.save(); g.rotate(T * 0.6); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.fillStyle = i % 2 ? "rgba(255,215,110,.25)" : "rgba(255,255,255,.12)"; g.beginPath(); g.moveTo(0, 0); g.lineTo(cw * 0.9, -30); g.lineTo(cw * 0.9, 30); g.fill(); } g.restore(); }
+  g.fillStyle = "rgba(14,24,40,.92)"; rr(g, -cw / 2, -ch / 2, cw, ch, 24); g.fill(); g.strokeStyle = TCOL[sp.t]; g.lineWidth = sp.t === 2 ? 6 : 4; g.stroke();
+  const L = Math.min(cw * 0.5, ch * 0.6 / 0.5, lenOf(sp) * 2.4); creature(g, sp, 0, -ch * 0.12, L, 1, T, true);
+  g.textAlign = "center"; g.textBaseline = "middle"; const fs = clamp(cw * 0.095, 28, 44);
+  g.font = `${fs}px KuaiLe, sans-serif`; g.fillStyle = "#fff4d6"; g.fillText(sp.n, 0, ch * 0.24);
+  g.font = `700 ${fs * 0.5}px sans-serif`; g.fillStyle = TCOL[sp.t]; g.fillText(TIER[sp.t] + (r.coin ? `  +${r.coin} 币` : "") + (r.mul > 1 ? `（×${r.mul}）` : ""), 0, ch * 0.39);
+  if (r.isNew) { g.save(); g.translate(cw / 2 - 40, -ch / 2 + 8); g.rotate(0.25); g.fillStyle = "#ff4f7a"; rr(g, -44, -20, 88, 40, 12); g.fill(); g.font = `${24}px KuaiLe, sans-serif`; g.fillStyle = "#fff"; g.fillText("新收录", 0, 2); g.restore(); }
+  g.restore();
+}
+// ---------- 画各种鱼 ----------
+function creature(g, sp, x, y, L, dir, T, big) {
+  g.save(); g.translate(x, y); g.scale(dir, 1); const ph = big ? 0 : x * 0.01, wag = Math.sin(T * 9 + ph) * 0.18;
+  if (sp.k) { other(g, sp.k, L, T, wag, big); g.restore(); return; }
+  const f = sp.f, shape = f.shape || "slim", rx = { slim: 0.4, round: 0.33, koi: 0.44, long: 0.5 }[shape] * L, ry = { slim: 0.2, round: 0.27, koi: 0.17, long: 0.09 }[shape] * L;
+  if (f.glow) { const gl = g.createRadialGradient(0, 0, 4, 0, 0, L * 0.85); gl.addColorStop(0, `rgba(${f.glow},${0.5 + 0.25 * Math.sin(T * 5)})`); gl.addColorStop(1, `rgba(${f.glow},0)`); g.fillStyle = gl; g.fillRect(-L, -L, L * 2, L * 2); }
+  if (f.ghost) g.globalAlpha *= 0.85;
+  const tc = f.rainbow ? [`hsl(${T * 90 % 360},90%,65%)`, `hsl(${(T * 90 + 120) % 360},90%,65%)`, `hsl(${(T * 90 + 240) % 360},90%,65%)`] : f.tc;
+  const finCol = (i) => (tc ? tc[i % tc.length] : f.b[1]);
+  // 尾巴
+  const tx = -rx * 0.85, tl = { long: 0.55, veil: 0.6 }[f.tail] || 0.38;
+  g.globalAlpha *= 0.85; g.fillStyle = finCol(0);
+  if (f.tail === "veil") { for (const s of [-1, 1]) { g.beginPath(); g.moveTo(tx, 0); g.bezierCurveTo(tx - L * 0.2, s * L * 0.1, tx - L * tl, s * L * (0.25 + wag * 0.4), tx - L * tl * 1.05, s * L * (0.42 + wag * 0.3)); g.quadraticCurveTo(tx - L * 0.3, s * L * 0.12, tx, 0); g.fill(); g.fillStyle = finCol(1); } }
+  else { g.beginPath(); g.moveTo(tx, 0); g.quadraticCurveTo(tx - L * 0.15, -L * 0.1, tx - L * tl, -L * (0.28 - wag * 0.4)); g.quadraticCurveTo(tx - L * tl * 0.75, wag * L * 0.2, tx - L * tl, L * (0.28 + wag * 0.4)); g.quadraticCurveTo(tx - L * 0.15, L * 0.1, tx, 0); g.fill(); }
+  // 背鳍
+  g.fillStyle = finCol(1); g.beginPath(); g.moveTo(-rx * 0.4, -ry * 0.85); g.quadraticCurveTo(rx * 0.05, -ry * (f.tail === "veil" ? 2.1 : 1.6), rx * 0.3, -ry * 0.8); g.fill();
+  if (f.tail === "veil") { g.fillStyle = finCol(2); g.beginPath(); g.moveTo(-rx * 0.3, ry * 0.8); g.quadraticCurveTo(-rx * 0.1, ry * 2.1, rx * 0.2, ry * 0.8); g.fill(); }
+  g.globalAlpha /= 0.85;
+  // 身子
+  let bg; if (f.rainbow) { bg = g.createLinearGradient(-rx, 0, rx, 0); for (let i = 0; i <= 5; i++) bg.addColorStop(i / 5, `hsl(${(T * 80 + i * 60) % 360},85%,62%)`); } else { bg = g.createLinearGradient(0, -ry, 0, ry); bg.addColorStop(0, f.b[2]); bg.addColorStop(0.45, f.b[1]); bg.addColorStop(1, f.b[0]); }
+  g.fillStyle = bg; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, 7); g.fill();
+  g.save(); g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, 7); g.clip();
+  if (f.pat === "patch" || f.pat === "calico") { g.fillStyle = f.pc; g.beginPath(); g.ellipse(rx * 0.15, -ry * 0.55, rx * 0.4, ry * 0.6, 0.3, 0, 7); g.fill(); g.beginPath(); g.ellipse(-rx * 0.5, -ry * 0.2, rx * 0.25, ry * 0.7, 0, 0, 7); g.fill(); if (f.pat === "calico") { g.fillStyle = "#1c1c24"; for (const [a, b2, s] of [[-0.1, 0.1, 0.18], [0.45, -0.2, 0.12], [-0.7, 0.3, 0.1]]) { g.beginPath(); g.ellipse(rx * a, ry * b2, rx * s, ry * s * 1.6, 0, 0, 7); g.fill(); } } g.fillStyle = "#ff2a1a"; g.beginPath(); g.ellipse(rx * 0.68, -ry * 0.45, rx * 0.15, ry * 0.3, 0, 0, 7); g.fill(); }
+  if (f.pat === "spots") { g.fillStyle = f.pc; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(rx * (-0.7 + ((i * 0.37) % 1) * 1.3), ry * (-0.6 + ((i * 0.61) % 1) * 1.1), Math.max(1.5, L * 0.025), 0, 7); g.fill(); } }
+  if (f.pat === "scale" || f.pat === "pearl" || f.scale) { g.strokeStyle = f.pat === "pearl" ? "rgba(255,255,255,.85)" : "rgba(255,255,255,.35)"; g.lineWidth = f.pat === "pearl" ? 2 : 1.2; const st = L * 0.07; for (let i = -6; i < 6; i++) for (let j = -3; j <= 3; j++) { g.beginPath(); g.arc(i * st + (j % 2) * st / 2, j * st * 0.8, st * 0.45, -1.2, 1.2); g.stroke(); } }
+  g.restore();
+  if (f.cap) { g.fillStyle = "#ff3a1a"; g.beginPath(); g.ellipse(rx * 0.55, -ry * 0.6, rx * 0.35, ry * 0.5, 0.3, 0, 7); g.fill(); g.fillStyle = "#ff6a4a"; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(rx * (0.4 + i * 0.1), -ry * (0.75 + (i % 2) * 0.12), ry * 0.18, 0, 7); g.fill(); } }
+  g.fillStyle = finCol(2); g.beginPath(); g.ellipse(rx * 0.15, ry * 0.6, rx * 0.22, ry * 0.18, 0.7 + wag, 0, 7); g.fill();
+  if (f.whisker) { g.strokeStyle = "rgba(200,160,120,.9)"; g.lineWidth = Math.max(1.5, L * 0.012); g.beginPath(); g.moveTo(rx * 0.95, ry * 0.25); g.quadraticCurveTo(rx * 1.15, ry * 0.6, rx * 1.05, ry * 1); g.stroke(); }
+  const ex = rx * 0.62, ey = -ry * 0.18, er = Math.max(2.5, L * 0.04) * (f.eye === "bulge" ? 1.8 : 1); g.fillStyle = "#fff"; g.beginPath(); g.arc(ex, ey - (f.eye === "bulge" ? er * 0.4 : 0), er * 1.3, 0, 7); g.fill(); g.fillStyle = "#1a1420"; g.beginPath(); g.arc(ex + er * 0.2, ey - (f.eye === "bulge" ? er * 0.4 : 0), er * 0.8, 0, 7); g.fill();
+  if (f.glasses) { g.strokeStyle = "#e8a38f"; g.lineWidth = Math.max(2, L * 0.025); g.beginPath(); g.arc(ex, ey, er * 2.1, 0, 7); g.stroke(); g.beginPath(); g.moveTo(ex - er * 2.1, ey); g.lineTo(ex - er * 3.6, ey - er * 0.4); g.stroke(); g.fillStyle = "#c8323c"; g.beginPath(); g.moveTo(rx * 0.25, ry * 0.15); g.lineTo(rx * 0.08, -ry * 0.25); g.lineTo(rx * 0.08, ry * 0.55); g.closePath(); g.moveTo(rx * 0.25, ry * 0.15); g.lineTo(rx * 0.42, -ry * 0.25); g.lineTo(rx * 0.42, ry * 0.55); g.closePath(); g.fill(); }
+  g.restore();
+}
+function other(g, k, L, T, wag, big) {
+  g.lineCap = "round"; g.lineJoin = "round";
+  if (k === "shrimp") { g.fillStyle = "#ffb0a0"; g.strokeStyle = "#e07a66"; g.lineWidth = 2; for (let i = 0; i < 5; i++) { const a = -0.5 + i * 0.4, r = L * (0.22 - i * 0.025); g.beginPath(); g.arc(L * 0.25 - i * L * 0.12, Math.sin(a) * L * 0.08 + i * L * 0.03, r * 0.6, 0, 7); g.fill(); g.stroke(); } g.beginPath(); g.moveTo(-L * 0.28, L * 0.15); g.lineTo(-L * 0.45, L * (0.05 + wag * 0.3)); g.lineTo(-L * 0.42, L * 0.28); g.closePath(); g.fill(); g.strokeStyle = "#e07a66"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(L * 0.35, -L * 0.02); g.quadraticCurveTo(L * 0.6, -L * 0.3, L * 0.75, -L * (0.1 + wag * 0.2)); g.stroke(); g.fillStyle = "#111"; g.beginPath(); g.arc(L * 0.33, -L * 0.04, Math.max(2, L * 0.03), 0, 7); g.fill(); return; }
+  if (k === "tadpole") { g.strokeStyle = "#2a2a30"; g.lineWidth = L * 0.08; g.beginPath(); g.moveTo(0, 0); for (let i = 1; i <= 6; i++) g.lineTo(-i * L * 0.09, Math.sin(T * 12 + i) * L * 0.05 * i / 3); g.stroke(); g.fillStyle = "#2a2a30"; g.beginPath(); g.ellipse(L * 0.08, 0, L * 0.2, L * 0.16, 0, 0, 7); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(L * 0.18, -L * 0.05, L * 0.04, 0, 7); g.fill(); return; }
+  if (k === "turtle") { g.fillStyle = "#7fae5a"; for (const [a, b] of [[0.28, 0.22], [-0.28, 0.22], [0.25, -0.2], [-0.25, -0.2]]) { g.beginPath(); g.ellipse(L * a, L * b * 0.7, L * 0.09, L * 0.06, a * b * 5 + wag, 0, 7); g.fill(); } g.beginPath(); g.ellipse(L * 0.42, 0, L * 0.1, L * 0.08, 0, 0, 7); g.fill(); g.fillStyle = "#3f6a2e"; g.beginPath(); g.ellipse(0, 0, L * 0.34, L * 0.24, 0, 0, 7); g.fill(); g.strokeStyle = "#a8cf7a"; g.lineWidth = 2; for (const [a, b] of [[0, 0], [-0.17, -0.08], [0.17, -0.08], [-0.17, 0.09], [0.17, 0.09]]) { g.beginPath(); for (let i = 0; i < 6; i++) { const q = i * 1.047; g.lineTo(L * a + Math.cos(q) * L * 0.07, L * b + Math.sin(q) * L * 0.07); } g.closePath(); g.stroke(); } g.fillStyle = "#111"; g.beginPath(); g.arc(L * 0.46, -L * 0.02, Math.max(1.8, L * 0.018), 0, 7); g.fill(); return; }
+  if (k === "clam") { const o = big ? 0.5 : 0.08; g.fillStyle = "#7b6a8a"; g.beginPath(); g.ellipse(0, L * 0.05, L * 0.34, L * 0.16, 0, 0, Math.PI); g.fill(); g.save(); g.translate(-L * 0.3, L * 0.05); g.rotate(-o); g.fillStyle = "#9a88aa"; g.beginPath(); g.ellipse(L * 0.3, 0, L * 0.34, L * 0.16, 0, Math.PI, Math.PI * 2); g.fill(); g.restore(); if (big) { const gl = g.createRadialGradient(0, L * 0.02, 2, 0, L * 0.02, L * 0.12); gl.addColorStop(0, "#ffffff"); gl.addColorStop(1, "#e8d8ff"); g.fillStyle = gl; g.beginPath(); g.arc(0, L * 0.02, L * 0.08, 0, 7); g.fill(); } return; }
+  if (k === "shoe") { g.rotate(Math.sin(T * 0.8) * 0.12); g.fillStyle = "#7a5236"; g.beginPath(); g.moveTo(-L * 0.45, L * 0.1); g.lineTo(-L * 0.43, -L * 0.2); g.quadraticCurveTo(-L * 0.28, -L * 0.27, -L * 0.14, -L * 0.16); g.quadraticCurveTo(L * 0.18, -L * 0.1, L * 0.4, -L * 0.02); g.quadraticCurveTo(L * 0.5, L * 0.04, L * 0.45, L * 0.1); g.closePath(); g.fill(); g.fillStyle = "#e8dccb"; g.fillRect(-L * 0.45, L * 0.08, L * 0.9, L * 0.08); return; }
+  if (k === "can") { g.rotate(0.3 + Math.sin(T) * 0.1); g.fillStyle = "#d8323c"; rr(g, -L * 0.3, -L * 0.13, L * 0.6, L * 0.26, L * 0.05); g.fill(); g.fillStyle = "#cfd6dd"; g.fillRect(L * 0.24, -L * 0.13, L * 0.06, L * 0.26); g.fillRect(-L * 0.3, -L * 0.13, L * 0.05, L * 0.26); g.fillStyle = "#fff"; g.fillRect(-L * 0.12, -L * 0.04, L * 0.24, L * 0.08); return; }
+  if (k === "weed") { g.strokeStyle = "#3fae5a"; for (let i = 0; i < 5; i++) { g.lineWidth = Math.max(2, L * 0.04); g.beginPath(); g.moveTo((i - 2) * L * 0.05, L * 0.3); for (let s = 1; s <= 6; s++) g.lineTo((i - 2) * L * 0.05 + Math.sin(T * 2 + s * 0.9 + i) * L * 0.06, L * 0.3 - s * L * 0.1); g.stroke(); } }
+}
+function star(g, x, y, r) { g.beginPath(); for (let i = 0; i < 8; i++) { const q = i * 0.7854, z = i % 2 ? r * 0.38 : r * 1.3; g.lineTo(x + Math.cos(q) * z, y + Math.sin(q) * z); } g.fill(); }
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// ---------- 图鉴和小摊 ----------
+function showDex() {
+  hideAll(); $("dexScreen").hidden = false; const body = $("dexBody"); body.replaceChildren(); let n = 0;
+  for (const t of [0, 1, 2, 3]) {
+    const h = document.createElement("div"); h.className = "dexhead"; h.textContent = TIER[t]; h.style.color = TCOL[t]; body.appendChild(h);
+    const grid = document.createElement("div"); grid.className = "dexgrid"; body.appendChild(grid);
+    for (const sp of SP.filter((s) => s.t === t)) { const c = dex[sp.id] || 0; if (c) n++;
+      const d = document.createElement("div"); d.className = "slot t" + Math.min(t, 2); const cv = document.createElement("canvas"); cv.width = 176; cv.height = 124; const g = cv.getContext("2d");
+      if (c) creature(g, sp, 88, 62, 120, 1, 1, true); else { g.fillStyle = "rgba(0,0,0,.45)"; g.beginPath(); g.ellipse(88, 62, [0, 34, 44, 58][sp.s], [0, 14, 18, 22][sp.s], 0, 0, 7); g.fill(); g.font = "40px KuaiLe, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "rgba(255,255,255,.5)"; g.fillText("？", 88, 64); }
+      const nm = document.createElement("div"); nm.className = "n"; nm.textContent = c ? sp.n : "？？？"; const ct = document.createElement("div"); ct.className = "c"; ct.textContent = c ? `捞到 ${c} 次` : ["浅水", "中间", "深水"][sp.z] + "里有";
+      d.append(cv, nm, ct); grid.appendChild(d); }
+  }
+  $("dexCount").textContent = `${n} / ${SP.length}`;
+}
+function shopUI() {
+  $("wallet").textContent = wallet;
+  for (const [id, key, cost] of [["buyExtra", "extra", 30], ["buyGold", "gold", 80]]) { const b = $(id), spend = (buy.extra ? 30 : 0) + (buy.gold ? 80 : 0) - (buy[key] ? cost : 0); b.disabled = !buy[key] && wallet - spend < cost; b.setAttribute("aria-pressed", buy[key]); }
+}
+$("buyExtra").onclick = () => { buy.extra = !buy.extra; shopUI(); }; $("buyGold").onclick = () => { buy.gold = !buy.gold; shopUI(); };
+
+Kit.init({ draw, active: () => phase === "play" || phase === "wait", quit: home });
+Kit.onsize = layout; layout(); shopUI();
+const pt = (e) => { if (mode !== "touch" || phase !== "play") return; if (e.pointerType === "mouse" || e.buttons || e.type === "pointerdown") setNet(e.clientX, e.clientY - (e.pointerType === "touch" ? 30 : 0), true, Kit.T); };
+$("cv").addEventListener("pointerdown", (e) => { pt(e); try { $("cv").setPointerCapture(e.pointerId); } catch (x) {} });
+$("cv").addEventListener("pointermove", pt);
+const seg = () => document.querySelectorAll("#lvSeg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.l === lv)); seg();
+$("lvSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { lv = b.dataset.l; ST.set("scoop-lv", lv); seg(); } };
+$("startBtn").onclick = camera; $("touchBtn").onclick = () => { mode = "touch"; begin(); };
+$("againBtn").onclick = () => (mode === "cam" ? camera() : begin()); $("homeBtn").onclick = home; $("loadCancel").onclick = () => { loadId++; $("loadScreen").hidden = true; home(); };
+let dexFrom = "startScreen"; $("dexBtn").onclick = () => { dexFrom = "startScreen"; showDex(); }; $("dexBtn2").onclick = () => { dexFrom = "endScreen"; showDex(); }; $("dexClose").onclick = () => { hideAll(); $(dexFrom).hidden = false; if (dexFrom === "startScreen") shopUI(); };
+window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get cal() { return cal; }, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, setMode: (m) => (mode = m), get buy() { return buy; }, showDex };
+}
+</script>
+</body>
+</html>
