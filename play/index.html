@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>克里的游戏厅</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#ff8c69">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+@font-face { font-family:"KuaiLe"; src:url("../lib/kuaile.woff2") format("woff2"); font-display:swap; unicode-range:U+3000-303F,U+4E00-9FFF,U+FF00-FFEF; }
+:root {
+  --bg:#fff3e3; --card:#ffffff; --ink:#3a2a22; --dim:#8a7468; --line:rgba(58,42,34,.1);
+  --hot:#e85c46; --warm:#ff8c69; --sun:#ffc45c; --shadow:0 6px 18px rgba(160,80,40,.12);
+  --body:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  --title:"KuaiLe",var(--body);
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark) {
+  :root { --bg:#1d1830; --card:#2a2342; --ink:#fff3e3; --dim:#b9aecb; --line:rgba(255,243,227,.12);
+    --hot:#ff8f76; --shadow:0 6px 18px rgba(0,0,0,.3); }
+}
+* { box-sizing:border-box; }
+html { -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--body); -webkit-tap-highlight-color:transparent; }
+.wrap { max-width:920px; margin:0 auto; padding:calc(env(safe-area-inset-top,0px) + 22px) 16px calc(env(safe-area-inset-bottom,0px) + 36px); }
+header { display:flex; align-items:center; gap:14px; margin:4px 2px 18px; }
+header img { width:56px; height:56px; border-radius:16px; box-shadow:var(--shadow); flex:none; }
+h1 { font-family:var(--title); font-weight:400; font-size:clamp(32px,9vw,46px); line-height:1.05; margin:0; letter-spacing:1px; }
+header p { margin:4px 0 0; color:var(--dim); font-size:15px; }
+h2 { font-family:var(--title); font-weight:400; font-size:24px; margin:26px 4px 10px; display:flex; align-items:baseline; gap:10px; }
+h2 small { font-family:var(--body); font-size:13px; color:var(--dim); }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px; list-style:none; padding:0; margin:0; }
+.card { display:flex; align-items:center; gap:14px; min-height:84px; padding:14px 16px; background:var(--card); border-radius:20px; box-shadow:var(--shadow);
+  color:inherit; text-decoration:none; outline-offset:3px; transition:transform .12s; }
+.card:active { transform:scale(.97); }
+.card:focus-visible { outline:3px solid var(--warm); }
+.ico { flex:none; width:52px; height:52px; border-radius:16px; display:grid; place-items:center; font-size:28px; background:var(--tint,#ffe3d6); }
+.txt { min-width:0; }
+.name { font-family:var(--title); font-size:21px; line-height:1.2; }
+.desc { display:block; font-size:14px; line-height:1.45; color:var(--dim); margin-top:3px; }
+.recent .card { min-height:64px; padding:10px 14px; }
+.recent .ico { width:40px; height:40px; font-size:22px; border-radius:12px; }
+.recent .desc { display:none; }
+.recent .name { font-size:19px; }
+footer { margin:30px 4px 0; color:var(--dim); font-size:13px; text-align:center; }
+@media (prefers-color-scheme:dark) { .ico { background:rgba(255,255,255,.08) !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="icon-192.png" alt="">
+    <div>
+      <h1>克里的游戏厅</h1>
+      <p>点一下就开玩，玩完往回滑回到这里</p>
+    </div>
+  </header>
+
+  <section id="recentBox" hidden>
+    <h2>最近玩过</h2>
+    <ul class="grid recent" id="recent"></ul>
+  </section>
+
+  <main id="groups"></main>
+
+  <footer>克里会把新游戏放进来</footer>
+</div>
+
+<script>
+// 新游戏加在这里：[文件夹, 名字, 一句话, 图标, 底色]
+const GROUPS = [
+  { title: "全身动起来", note: "开摄像头，人站远一点", games: [
+    ["punch-bubbles", "拳击打泡泡", "出拳打破四面飞来的泡泡", "🥊", "#ffe0d9"],
+    ["boxing-combo", "克里拳馆", "跟着卡片打直拳、勾拳和组合拳", "🥋", "#ffe6cf"],
+    ["fruit-slice", "克里的切水果", "挥手臂切水果，小心炸弹", "🍉", "#ffe1e4"],
+    ["dodge-paper", "躲克里的纸团", "左右躲、蹲下躲，别被砸中", "📄", "#e9e6ff"],
+    ["high-knees-race", "高抬腿赛跑", "原地高抬腿，和克里比谁跑得快", "🏃", "#dff3e6"],
+    ["star-jump", "跳跳接星星", "跳起来或伸手，接住头顶的星星", "⭐", "#fff2c7"],
+    ["reach-stars", "克里的摘星星", "原地伸手摘星星，不用跳", "✨", "#fff4d6"],
+    ["power-quest", "克里的力量闯关", "深蹲、弓步、出拳，打倒石头大王", "💪", "#ffe7d1"],
+    ["one-leg-balance", "单脚站稳", "单脚站着，克里在旁边捣乱", "🦩", "#ffe0ec"],
+    ["turtle-squat", "捏泡泡龟", "慢慢深蹲，帮小乌龟铺路过河", "🐢", "#def2e3"],
+    ["umbrella-rain", "躲雨伞", "挪身体躲进伞下，举手抓彩虹", "☂️", "#dcecff"],
+    ["naughty-cat", "淘气猫捣乱", "接杯子、躲毛线、举手吓跑猫", "🐈", "#f1e6d8"],
+    ["rhythm-kitchen", "克里的节奏厨房", "跟着节拍切菜、翻锅、揉面", "🍳", "#fff0d4"],
+    ["air-drums", "克里的空气架子鼓", "光圈缩到鼓上时敲下去", "🥁", "#ffe3d6"],
+    ["little-ferry", "小小摆渡船", "手腕划桨，屈膝钻过矮桥", "⛵", "#dbeffa"],
+    ["morning-delivery", "小岛晨间配送", "深蹲加扶墙推，腿和手臂一起练", "📦", "#efe8d8"],
+  ]},
+  { title: "动动手和脸", note: "坐着也能玩", games: [
+    ["", "接纸条", "用手势接住克里扔下来的纸条", "💌", "#ffe0e6"],
+    ["gesture-challenge", "比手势挑战", "照着题目快速比出手势", "✌️", "#fff1cf"],
+    ["conductor", "你来指挥", "两只手跟着光带走，乐队就醒着", "🎼", "#e6e4ff"],
+    ["no-laugh", "克里的憋笑挑战", "克里逗你笑，笑了算他赢", "🤭", "#ffe6d6"],
+  ]},
+  { title: "放松一下", note: "适合收尾", games: [
+    ["mirror-cat", "镜子里的猫", "跟着猫摆拉伸姿势，停住不动", "🪞", "#e4f1ee"],
+  ]},
+  { title: "不用摄像头", note: "躺着也能玩", games: [
+    ["echo-duel", "你一句我一句", "克里敲一句节奏，你接一句", "🪘", "#ffe9d2"],
+    ["beat-walk", "雪地遛狗", "一个键，踩着拍子转弯", "🐕", "#e3ecf7"],
+    ["one-beat-theatre", "一拍小剧场", "一个键演五出小短剧", "🎭", "#f3e1f0"],
+    ["snow-lantern", "雪夜同路", "和克里系着红绳提灯上山", "🏮", "#ffe1d9"],
+  ]},
+];
+
+const ALL = {};
+const KEY = "keli-hub-recent";
+function card(g) {
+  const [dir, name, desc, ico, tint] = g;
+  const li = document.createElement("li");
+  const a = document.createElement("a");
+  a.className = "card";
+  a.href = "../" + (dir ? dir + "/" : "");
+  a.innerHTML = '<span class="ico" aria-hidden="true"></span><span class="txt"><span class="name"></span><span class="desc"></span></span>';
+  a.querySelector(".ico").textContent = ico;
+  a.querySelector(".ico").style.setProperty("--tint", tint);
+  a.querySelector(".name").textContent = name;
+  a.querySelector(".desc").textContent = desc;
+  a.addEventListener("click", () => {
+    try {
+      const r = JSON.parse(localStorage.getItem(KEY) || "[]").filter(d => d !== dir);
+      r.unshift(dir);
+      localStorage.setItem(KEY, JSON.stringify(r.slice(0, 3)));
+    } catch (e) {}
+  });
+  li.appendChild(a);
+  return li;
+}
+const main = document.getElementById("groups");
+for (const grp of GROUPS) {
+  const sec = document.createElement("section");
+  const h = document.createElement("h2");
+  h.textContent = grp.title;
+  const s = document.createElement("small");
+  s.textContent = grp.note;
+  h.appendChild(s);
+  const ul = document.createElement("ul");
+  ul.className = "grid";
+  for (const g of grp.games) { ALL[g[0]] = g; ul.appendChild(card(g)); }
+  sec.append(h, ul);
+  main.appendChild(sec);
+}
+function showRecent() {
+  let r = [];
+  try { r = JSON.parse(localStorage.getItem(KEY) || "[]").filter(d => d in ALL); } catch (e) {}
+  const ul = document.getElementById("recent");
+  ul.replaceChildren(...r.map(d => card(ALL[d])));
+  document.getElementById("recentBox").hidden = r.length === 0;
+}
+showRecent();
+window.addEventListener("pageshow", showRecent);
+</script>
+</body>
+</html>

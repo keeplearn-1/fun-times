@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "克里的游戏厅",
+  "short_name": "克里游戏厅",
+  "description": "克里做的体感小游戏，全在这里。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "../",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fff3e3",
+  "theme_color": "#ff8c69",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
