@@ -58,6 +58,10 @@
     background:var(--panel); border:1px solid var(--line); border-radius:22px; padding:10px 20px; font-size:21px; line-height:1.35; max-width:94vw; text-align:center; }
   .big { position:fixed; left:0; right:0; top:40%; transform:translateY(-50%); z-index:3; text-align:center; pointer-events:none;
     font-family:var(--title); font-size:min(15vw,86px); color:#fff; text-shadow:0 4px 0 rgba(90,40,60,.55), 0 6px 22px rgba(0,0,0,.45); }
+  .waitmsg { position:fixed; left:50%; top:36%; transform:translate(-50%,-50%); z-index:4; width:min(90vw,460px); text-align:center; pointer-events:none;
+    background:rgba(30,36,70,.82); border:1px solid var(--line); border-radius:22px; padding:16px 18px 18px; }
+  .waitmsg div { font-family:var(--title); font-size:min(11vw,48px); color:var(--gold); line-height:1.15; }
+  .waitmsg p { margin:8px 0 0; font-size:min(6vw,24px); line-height:1.45; }
   .card { position:fixed; left:50%; top:30%; transform:translate(-50%,-50%); z-index:3; pointer-events:none; width:min(86vw,420px);
     background:#fff8ea; color:#5b3a26; border-radius:18px; padding:14px 18px 16px; box-shadow:0 10px 30px rgba(0,0,0,.35); border:3px solid #f0c98a; text-align:center; }
   .card .k { font-size:14px; color:#c0603c; letter-spacing:2px; }
@@ -92,6 +96,7 @@
 </div>
 <div class="chip" id="chip" hidden></div>
 <div class="big" id="big" hidden></div>
+<div class="waitmsg" id="waitMsg" hidden><div id="waitT"></div><p id="waitS"></p></div>
 <div class="card" id="card" hidden><div class="k" id="cardK"></div><h3 id="cardT"></h3><p id="cardP"></p></div>
 <div class="tut" id="tut" hidden><div class="step" id="tutStep"></div><h2 id="tutTitle"></h2><p id="tutText"></p></div>
 <button class="btn ghost skip" id="skipBtn" hidden>跳过教学</button>
@@ -114,7 +119,7 @@
     <button class="lv" data-lv="easy">轻松<small>动作小也算 · 风慢一点</small></button>
     <button class="lv on" data-lv="normal">普通<small>一局约 3 到 4 分钟</small></button>
   </div>
-  <p class="tips">手机立在桌上或靠墙放低一点，人往后退两三步，让镜头拍到<b>从头到脚</b>的全身，举手也不出画面。脚下留出能蹲下、左右弯腰的空地。</p>
+  <p class="tips">手机竖着立在胸口高度，人往后站一点，让镜头拍到<b>头、肩膀和举起来的手</b>就行，看不到腿也没关系。头在画面中间偏上，踮脚和蹲下都不出画面就刚好。</p>
   <div class="best" id="bestLine"></div>
   <div class="row"><button class="btn" id="startBtn">开始送信</button></div>
   <div class="row"><button class="btn ghost" id="tutBtn">先练一下动作</button><button class="btn ghost" id="previewBtn">不开摄像头，先看看</button></div>
@@ -248,8 +253,8 @@ function bandOf(alt) { return alt < 20 ? -1 : Math.min(3, Math.floor((alt - 20) 
 
 // ---------------- 难度 ----------------
 const LEVELS = {
-  easy:   { riseOn: 0.05, squatOn: 0.2, bendLat: 0.12, bendDeg: 7, zone: 18, sink: 0.5, cost: 0.6, hz: [11, 15], warn: 3.3, windK: 0.85, par: 270, fuel0: 100 },
-  normal: { riseOn: 0.07, squatOn: 0.28, bendLat: 0.15, bendDeg: 9, zone: 12, sink: 0.65, cost: 0.75, hz: [8, 11], warn: 2.7, windK: 1, par: 230, fuel0: 100 },
+  easy:   { riseOn: 0.065, squatOn: 0.32, bendLat: 0.1, bendDeg: 11, zone: 18, sink: 0.5, cost: 0.6, hz: [11, 15], warn: 3.3, windK: 0.85, par: 270, fuel0: 100 },
+  normal: { riseOn: 0.09, squatOn: 0.45, bendLat: 0.15, bendDeg: 14, zone: 12, sink: 0.65, cost: 0.75, hz: [8, 11], warn: 2.7, windK: 1, par: 230, fuel0: 100 },
 };
 let lvKey = store.get("keli-balloon-lv", "normal"); if (!LEVELS[lvKey]) lvKey = "normal";
 let LV = LEVELS[lvKey];
@@ -300,15 +305,17 @@ function toFrame(lm) {
     lh: pt(23, 0.4), rh: pt(24, 0.4), lk: pt(25, 0.35), rk: pt(26, 0.35), la: pt(27, 0.35), ra: pt(28, 0.35) };
 }
 function track(now) {
-  if (testMode) { const f = window.__fakeF; if (!f || !f.ls || !f.rs || !f.lh || !f.rh) return null; lastSeen = now; lastF = f; return f; }
+  if (testMode) { if (/fake=1/.test(location.hash) && !window.__fakeF) window.__fakeF = fakeStand(); const f = window.__fakeF; if (!f || !f.nose || !f.ls || !f.rs) return null; lastSeen = now; lastF = f; return f; }
   if (!landmarker || !stream || video.readyState < 2 || video.currentTime === lastVideoTime) return null;
   lastVideoTime = video.currentTime;
   let res; try { res = landmarker.detectForVideo(video, now); } catch { return null; }
   const lm = res.landmarks && res.landmarks[0]; if (!lm) return null;
   const f = toFrame(lm);
-  if (!f.ls || !f.rs || !f.lh || !f.rh) return null;
+  if (!f.nose || !f.ls || !f.rs) return null;   // 只要头和肩膀
   lastSeen = now; lastF = f; return f;
 }
+// 测试用：一个站着不动的假人（#test&fake=1）
+function fakeStand() { const j = () => (Math.random() - 0.5) * 3; return { vw: 720, vh: 1280, nose: { x: 360 + j(), y: 420 + j() }, ls: { x: 290 + j(), y: 520 + j() }, rs: { x: 430 + j(), y: 520 + j() }, le: { x: 260, y: 640 }, re: { x: 460, y: 640 }, lw: { x: 255, y: 760 }, rw: { x: 465, y: 760 } }; }
 const seen = (now) => preview || now - lastSeen < 900;
 
 // ---------------- 状态 ----------------
@@ -442,7 +449,7 @@ function update(dt, now) {
     updateFx(dt); camFollow(dt); return;
   }
   if (phase === "play") {
-    if (!preview && !seen(now)) { g.lostT += dt; if (g.lostT > 0.4) { chip("看不到你了，回到镜头前，让它拍到全身"); if (g.burn) { g.burn = false; } g.vent = false; burnerSound(false); return; } } else g.lostT = 0;
+    if (!preview && !seen(now)) { g.lostT += dt; if (g.lostT > 0.4) { chip("看不到你了，回到镜头前，让它拍到头和肩膀"); if (g.burn) { g.burn = false; } g.vent = false; burnerSound(false); return; } } else g.lostT = 0;
     if (preview) { if (key.up !== g.burn && !g.anchored) { if (key.up) onEvent({ type: "upStart" }); else onEvent({ type: "upEnd", hold: g.burnT }); } if (key.squat !== g.vent) { if (key.squat) onEvent({ type: "squat" }); else onEvent({ type: "squatEnd", hold: 1 }); } }
     g.playT += dt;
     physics(dt, true);
@@ -605,30 +612,32 @@ function updateFx(dt) {
 
 // ---------------- 站位校准 ----------------
 function framingHint(f) {
-  if (!f.la || !f.ra) return "往后退一点，让镜头拍到你的脚";
-  const top = f.nose ? f.nose.y : Math.min(f.ls.y, f.rs.y) - 60, foot = Math.max(f.la.y, f.ra.y), hgt = (foot - top) / f.vh;
-  if (top / f.vh < 0.08) return "头快出画面了：手机放低一点或再往后退";
-  if (hgt > 0.86) return "离得有点近，再往后退一步";
-  if (hgt < 0.3) return "有点远，往前走一步";
+  const sw = Math.hypot(f.rs.x - f.ls.x, f.rs.y - f.ls.y) / f.vw, ny = f.nose.y / f.vh;
+  if (sw > 0.55) return "离得太近了，往后退一步";
+  if (sw < 0.12) return "有点远，往前走一步";
+  if (ny < 0.15) return "头太靠上了，踮脚会出画面：手机放低一点或往后退";
+  if (ny > 0.55) return "头太靠下了，蹲下会出画面：手机放高一点";
   return "";
 }
 function updateWait(dt, f, now) {
   if (preview) return;
-  if (!f && !seen(now)) { calibT = 0; det.clearCalib(); chip("站到镜头前，让它拍到从头到脚"); return; }
+  chip("");
+  if (!f && !seen(now)) { calibT = 0; det.clearCalib(); waitMsg("还看不到你", "站到手机前面，脸朝屏幕，让镜头拍到头和肩膀"); return; }
   if (!f) return;
   const hint = framingHint(f);
-  const moved = calibPrev ? Math.hypot(f.ls.x - calibPrev.x, f.ls.y - calibPrev.y) / f.vw : 0;
-  calibPrev = { x: f.ls.x, y: f.ls.y };
-  if (hint) { calibT = 0; det.clearCalib(); chip(hint); return; }
-  if (moved > 0.02) { calibT = Math.max(0, calibT - 0.3); det.clearCalib(); chip("站直别动，手放下来…"); return; }
-  det.collect(f); calibT += dt; chip(`看到你啦，站直别动…${Math.max(1, Math.ceil(1.5 - calibT))}`);
-  if (calibT >= 1.5 && det.finishCalib()) { sfx.good(); afterCalib(); }
+  const moved = calibPrev ? Math.hypot(f.nose.x - calibPrev.x, f.nose.y - calibPrev.y) / f.vw : 0;
+  calibPrev = { x: f.nose.x, y: f.nose.y };
+  if (hint) { calibT = 0; det.clearCalib(); waitMsg("调一下位置", hint); return; }
+  if (moved > 0.025) { calibT = Math.max(0, calibT - 0.3); det.clearCalib(); waitMsg("看到你啦", "站直别动，手放下来…"); return; }
+  det.collect(f); calibT += dt; waitMsg("看到你啦", `站直别动…${Math.max(1, Math.ceil(1.5 - calibT))}`);
+  if (calibT >= 1.5 && det.finishCalib()) { sfx.good(); waitMsg(""); afterCalib(); }
 }
+function waitMsg(t, sub) { const el = $("waitMsg"); if (!t) { el.hidden = true; return; } el.hidden = false; $("waitT").textContent = t; $("waitS").textContent = sub || ""; }
 function afterCalib() {
   if (wantTut || !store.get("keli-balloon-tut", false)) { phase = "tut"; startTut(); }
   else startCount();
 }
-function startCount() { phase = "count"; countT = 3.4; lastBeep = 9; chip(""); say("准备起飞"); }
+function startCount() { waitMsg(""); phase = "count"; countT = 3.4; lastBeep = 9; chip(""); say("准备起飞"); }
 
 // ---------------- 教学 ----------------
 const TUT = [
@@ -684,7 +693,7 @@ function begin(withCam, tut) {
 }
 function endGame(won) {
   burnerSound(false);
-  phase = "end"; $("hud").hidden = true; $("pad").hidden = true; $("chip").hidden = true; $("tut").hidden = true; $("skipBtn").hidden = true; $("card").hidden = true;
+  waitMsg(""); phase = "end"; $("hud").hidden = true; $("pad").hidden = true; $("chip").hidden = true; $("tut").hidden = true; $("skipBtn").hidden = true; $("card").hidden = true;
   const c = g.cnt, t = g.playT;
   let stars = 0;
   if (won) { stars = 1 + (t <= LV.par ? 1 : 0) + (g.rescue === 0 && c.hit <= 2 ? 1 : 0); }
@@ -1388,18 +1397,28 @@ function draw() {
   if (phase === "play" || phase === "count" || phase === "tut") drawMini();
   if (phase === "play") { const hm = hintMove(); if (hm && (hm.m === "bend" || $("card").hidden)) drawGuideCard(hm); }
   if (phase === "tut") { const s = TUT[tutStep]; if (s) { const sz = Math.min(W, H) * 0.36; ctx.fillStyle = "rgba(30,36,70,.6)"; rr(W / 2 - sz * 0.55, topY + 4, sz * 1.1, sz * 1.25, 18); ctx.fill(); drawFigure(W / 2, topY + sz * 1.18, sz, s.move, moveK(s.move, T), s.need === "bend" ? (tutBendSeen ? 1 : -1) : 1); } }
-  if (phase === "wait") drawWaitCam();
+  if (phase === "wait" || phase === "tut" || phase === "count" || phase === "play") drawCamPreview();
 }
-function drawWaitCam() {
-  // 等待站位：画一个全身小人提示 + 小摄像头画面
-  const sz = Math.min(W, H) * 0.42;
-  ctx.fillStyle = "rgba(30,36,70,.65)"; rr(W / 2 - sz * 0.6, topY, sz * 1.2, sz * 1.35, 20); ctx.fill();
-  if (video.readyState >= 2 && !preview && !testMode) {
-    const vw = video.videoWidth, vh = video.videoHeight, sc = Math.min(sz * 1.1 / vw, sz * 1.25 / vh), w = vw * sc, h = vh * sc;
-    ctx.save(); ctx.translate(W / 2 + w / 2, topY + 8); ctx.scale(-1, 1); ctx.globalAlpha = 0.85; ctx.drawImage(video, 0, 0, w, h); ctx.restore(); ctx.globalAlpha = 1;
-    if (lastF) { const f = lastF, mxp = (p) => W / 2 + w / 2 - (f.vw - p.x) * sc * 0 - (w - p.x * sc) , myp = (p) => topY + 8 + p.y * sc;
-      ctx.fillStyle = "#ffd46b"; for (const p of [f.nose, f.ls, f.rs, f.lh, f.rh, f.lk, f.rk, f.la, f.ra, f.lw, f.rw]) if (p) { ctx.beginPath(); ctx.arc(W / 2 - w / 2 + p.x * sc, myp(p), 4, 0, 7); ctx.fill(); } void mxp; }
-  } else drawFigure(W / 2, topY + sz * 1.25, sz, "stand", 0);
+// 角落的小摄像头画面：整张画面缩小放进去，不裁切、不放大
+function drawCamPreview() {
+  const live = !preview && !testMode && video.readyState >= 2 && video.videoWidth;
+  const fake = testMode && !preview;
+  if (!live && !fake) return;
+  const vw = live ? video.videoWidth : 720, vh = live ? video.videoHeight : 1280;
+  const big = phase === "wait", pw = Math.min(W * (big ? 0.34 : 0.22), big ? 200 : 130), ph = pw * vh / vw;
+  const x = W - pw - 10, y = big ? Math.max(topY - 60, 60) : H - ph - 92;
+  ctx.save(); rr(x, y, pw, ph, 12); ctx.fillStyle = "rgba(20,24,50,.85)"; ctx.fill(); ctx.clip();
+  if (live) { ctx.translate(x + pw, y); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0, pw, ph); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  const f = lastF, sc = pw / vw, ok = f && performance.now() - lastSeen < 900;
+  if (ok) {
+    const P = (p) => [x + p.x * sc, y + p.y * sc];
+    ctx.strokeStyle = "#ffd46b"; ctx.lineWidth = 2;
+    if (f.ls && f.rs) { ctx.beginPath(); ctx.moveTo(...P(f.ls)); ctx.lineTo(...P(f.rs)); ctx.stroke(); }
+    for (const [a, b] of [[f.ls, f.le], [f.le, f.lw], [f.rs, f.re], [f.re, f.rw]]) if (a && b) { ctx.beginPath(); ctx.moveTo(...P(a)); ctx.lineTo(...P(b)); ctx.stroke(); }
+    ctx.fillStyle = "#ffd46b"; for (const p of [f.nose, f.ls, f.rs, f.lw, f.rw]) if (p) { ctx.beginPath(); ctx.arc(...P(p), 3.5, 0, 7); ctx.fill(); }
+  }
+  ctx.restore();
+  ctx.strokeStyle = ok ? "rgba(156,240,200,.9)" : "rgba(255,159,182,.9)"; ctx.lineWidth = 2.5; rr(x, y, pw, ph, 12); ctx.stroke();
 }
 
 let last = performance.now();
