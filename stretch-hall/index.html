@@ -630,7 +630,7 @@ function drawBoard() {
   }
 }
 function drawSkeleton() {
-  const b = boardRect(), top = b.y + b.h + 18, ph = clamp(H - top - 100, 110, 300), pw = ph * 0.62, px = W / 2 - pw / 2;
+  const b = boardRect(), top = b.y + b.h + 26, ph = clamp(H - top - 96, 110, 300), pw = ph * 0.62, px = W / 2 - pw / 2;
   ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.roundRect(px, top, pw, ph, 16); ctx.fill();
   ctx.fillStyle = "#7d6a5d"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("镜头里的你", W / 2, top + 6);
   let P = D.P;
@@ -638,7 +638,7 @@ function drawSkeleton() {
   if (!P || (!testMode && performance.now() - D.standT > 900)) { ctx.fillStyle = "#c0504d"; ctx.textBaseline = "middle"; ctx.fillText("往后站，让镜头看到全身", W / 2, top + ph / 2); return; }
   const pts = Object.values(P).filter((q) => q.v > 0.3); if (pts.length < 4) return;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
-  const s = Math.min((pw - 30) / Math.max(1e-3, x1 - x0), (ph - 44) / Math.max(1e-3, y1 - y0)), ox = W / 2 - ((x0 + x1) / 2) * s, oy = top + 26 + (ph - 40) / 2 - ((y0 + y1) / 2) * s;
+  const s = Math.min((pw - 30) / Math.max(1e-3, x1 - x0), (ph - 76) / Math.max(1e-3, y1 - y0)), ox = W / 2 - ((x0 + x1) / 2) * s, oy = top + 44 + (ph - 64) / 2 - ((y0 + y1) / 2) * s;
   const M = (q) => ({ x: ox + q.x * s, y: oy + q.y * s });
   const shaky = D.shake > SHAKE && !testMode || (testMode && fake.shake);
   ctx.strokeStyle = shaky ? "#ff9f43" : "#4fc28e"; ctx.lineWidth = 5; ctx.lineCap = "round";
