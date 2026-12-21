@@ -320,7 +320,7 @@ const seen = (now) => preview || now - lastSeen < 900;
 
 // ---------------- 状态 ----------------
 let phase = "idle", preview = false, paused = false, wantTut = false;
-let T = 0, countT = 0, lastBeep = 9, calibT = 0, tutStep = 0, tutN = 0, tutBendSeen = 0;
+let seenT = 0, T = 0, countT = 0, lastBeep = 9, calibT = 0, tutStep = 0, tutN = 0, tutBendSeen = 0;
 let g = null;      // 这一局
 let camX = 0, fx = [], shake = 0;
 const key = { up: false, squat: false };  // 预览按键
@@ -622,13 +622,15 @@ function framingHint(f) {
 function updateWait(dt, f, now) {
   if (preview) return;
   chip("");
-  if (!f && !seen(now)) { calibT = 0; det.clearCalib(); waitMsg("还看不到你", "站到手机前面，脸朝屏幕，让镜头拍到头和肩膀"); return; }
+  if (!f && !seen(now)) { calibT = 0; seenT = 0; det.clearCalib(); waitMsg("还看不到你", "站到手机前面，脸朝屏幕，让镜头拍到头和肩膀"); return; }
   if (!f) return;
-  const hint = framingHint(f);
+  seenT += dt;
+  const loose = seenT > 4;   // 看到人 4 秒后位置不完美也照样开始，不卡住
+  const hint = loose ? "" : framingHint(f);
   const moved = calibPrev ? Math.hypot(f.nose.x - calibPrev.x, f.nose.y - calibPrev.y) / f.vw : 0;
   calibPrev = { x: f.nose.x, y: f.nose.y };
   if (hint) { calibT = 0; det.clearCalib(); waitMsg("调一下位置", hint); return; }
-  if (moved > 0.025) { calibT = Math.max(0, calibT - 0.3); det.clearCalib(); waitMsg("看到你啦", "站直别动，手放下来…"); return; }
+  if (moved > (loose ? 0.06 : 0.025)) { calibT = Math.max(0, calibT - 0.3); det.clearCalib(); waitMsg("看到你啦", "站直别动，手放下来…"); return; }
   det.collect(f); calibT += dt; waitMsg("看到你啦", `站直别动…${Math.max(1, Math.ceil(1.5 - calibT))}`);
   if (calibT >= 1.5 && det.finishCalib()) { sfx.good(); waitMsg(""); afterCalib(); }
 }
@@ -687,7 +689,7 @@ function begin(withCam, tut) {
   ["startScreen", "endScreen", "loadScreen"].forEach((id) => ($(id).hidden = true));
   $("hud").hidden = false; $("pad").hidden = !preview; document.body.classList.toggle("pv", preview); updateHud();
   det.reset(); det.set({ riseOn: LV.riseOn, squatOn: LV.squatOn, bendLat: LV.bendLat, bendDeg: LV.bendDeg });
-  calibT = 0; calibPrev = null;
+  calibT = 0; calibPrev = null; seenT = 0;
   if (preview) { if (tut) { phase = "tut"; startTut(); } else startCount(); }
   else phase = "wait";
 }
