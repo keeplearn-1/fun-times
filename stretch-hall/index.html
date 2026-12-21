@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self'">
+<title>伸展游戏馆</title>
+<style>
+  @font-face { font-family:"KuaiLe"; src:url("../lib/kuaile.woff2") format("woff2"); font-display:swap; unicode-range:U+3000-303F,U+4E00-9FFF,U+FF00-FFEF; }
+  :root { --ink:#3b2b22; --cream:#fffaf0; --gold:#ffc94d; --rose:#ff8fa3; --mint:#6fd3a8; --sky:#8fd0ff;
+    --panel:rgba(255,250,240,.92); --line:rgba(59,43,34,.14); --dim:#7d6a5d;
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; --title:"KuaiLe",var(--font); color-scheme:light; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#cdeefc; color:var(--ink); font-family:var(--font); overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  [hidden] { display:none !important; }
+  canvas#cv { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 16px calc(env(safe-area-inset-bottom,0px) + 24px); text-align:center; overflow-y:auto; }
+  .screen.dim { background:rgba(255,248,236,.86); }
+  #hall { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 20px); background:linear-gradient(#bfe8ff,#fff3df 60%); }
+  .wrap { width:min(100%,460px); }
+  h1 { font-family:var(--title); font-weight:400; font-size:44px; margin:0; color:#3b2b22; letter-spacing:2px; }
+  h2 { font-family:var(--title); font-weight:400; font-size:30px; margin:0 0 6px; }
+  .sub { font-size:15px; color:var(--dim); margin:4px 0 14px; line-height:1.55; }
+  .card { background:#fff; border-radius:22px; padding:14px 14px 16px; margin:0 0 12px; box-shadow:0 6px 18px rgba(120,80,40,.12); text-align:left; }
+  .card h3 { font-family:var(--title); font-weight:400; font-size:22px; margin:0 0 6px; display:flex; justify-content:space-between; align-items:baseline; }
+  .card h3 small { font-family:var(--font); font-size:13px; color:var(--dim); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
+  .chips span { background:#fff3d6; border-radius:999px; padding:4px 10px; font-size:14px; }
+  .stamps { display:flex; gap:6px; justify-content:space-between; margin:8px 0 6px; }
+  .stamp { flex:1; aspect-ratio:1; max-width:44px; border-radius:50%; border:2px dashed #e6cfa8; display:grid; place-items:center; font-size:20px; color:#d9b98a; }
+  .stamp.on { border:2px solid #ff8f6b; background:#ffe3d6; color:#e2553a; font-weight:800; font-size:13px; transform:rotate(-8deg); }
+  .badges { font-size:14px; color:var(--dim); }
+  .badges b { font-size:20px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:0 0 12px; }
+  .lvl { background:#fff; border:none; border-radius:20px; padding:12px 10px; text-align:left; font-family:inherit; color:var(--ink); cursor:pointer; box-shadow:0 6px 16px rgba(120,80,40,.1); display:flex; gap:10px; align-items:center; }
+  .lvl .ic { flex:none; width:46px; height:46px; border-radius:14px; display:grid; place-items:center; font-size:26px; }
+  .lvl b { display:block; font-family:var(--title); font-weight:400; font-size:18px; }
+  .lvl small { display:block; font-size:12px; color:var(--dim); line-height:1.35; margin-top:2px; }
+  .lvl:active, .btn:active { transform:scale(.97); }
+  .seg { display:flex; gap:8px; margin:8px 0 4px; align-items:center; }
+  .seg span { flex:none; width:40px; font-size:14px; color:var(--dim); }
+  .seg button { flex:1; background:#fff; border:1px solid var(--line); color:var(--ink); border-radius:14px; padding:8px 4px; font-size:15px; font-family:inherit; cursor:pointer; }
+  .seg button small { display:block; font-size:11px; color:var(--dim); }
+  .seg button.on { background:#ffd76b; border-color:transparent; font-weight:700; }
+  .tips { font-size:13.5px; color:var(--dim); line-height:1.65; text-align:left; margin:6px 4px 10px; }
+  .tips b { color:var(--ink); }
+  .btn { background:linear-gradient(#ffd97a,#ffb547); color:#4a2c00; border:none; border-radius:999px; font-size:20px; font-weight:700;
+    padding:13px 40px; cursor:pointer; font-family:inherit; box-shadow:0 6px 16px rgba(200,120,30,.3); }
+  .btn.full { width:100%; }
+  .btn.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); font-size:16px; font-weight:500; padding:10px 22px; box-shadow:none; }
+  .row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .msg { color:#d6455d; font-size:15px; min-height:1.4em; margin:6px 0; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:flex-start;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0; pointer-events:none; }
+  .pill { background:var(--panel); border-radius:999px; padding:6px 14px; font-size:14px; box-shadow:0 3px 10px rgba(0,0,0,.1); }
+  .pill b { font-family:var(--title); font-weight:400; font-size:18px; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:none; color:var(--ink); border-radius:999px; width:44px; height:44px; font-size:18px; cursor:pointer; margin-left:8px; box-shadow:0 3px 10px rgba(0,0,0,.1); }
+  .chip { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 16px); transform:translateX(-50%); z-index:3; width:max-content; max-width:94vw;
+    background:var(--panel); border-radius:22px; padding:10px 20px; font-size:19px; line-height:1.45; text-align:center; box-shadow:0 4px 14px rgba(0,0,0,.12); }
+  .chip small { display:block; font-size:14px; color:var(--dim); }
+  #intro { background:rgba(255,248,236,.9); }
+  #intro .ic { font-size:56px; line-height:1; }
+  #intro canvas { width:150px; height:150px; margin:8px auto; display:block; }
+  #intro ul { text-align:left; font-size:16px; line-height:1.6; margin:6px auto 4px; padding-left:20px; max-width:340px; }
+  .count { font-size:14px; color:var(--dim); margin-top:6px; }
+  .flowers { font-size:34px; letter-spacing:4px; margin:6px 0; }
+  .stats { display:flex; justify-content:center; gap:20px; margin:10px 0 4px; font-size:13px; color:var(--dim); }
+  .stats b { display:block; font-size:24px; color:var(--ink); font-variant-numeric:tabular-nums; }
+  .say { font-size:17px; line-height:1.6; margin:10px 0 2px; max-width:360px; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div class="pill"><b id="lvName">猫头鹰守林</b> <span id="lvStep"></span></div>
+  <div style="display:flex"><button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button></div>
+</div>
+<div class="chip" id="chip" hidden></div>
+
+<div class="screen" id="hall">
+  <div class="wrap">
+    <h1>伸展游戏馆</h1>
+    <p class="sub">坐着就能做。动作停在位上，花就慢慢开，开满过关。</p>
+    <div class="card">
+      <h3>今日组合 <small id="todayLen">约 5 分钟</small></h3>
+      <div class="chips" id="todayChips"></div>
+      <button class="btn full" id="todayBtn">开始今日组合</button>
+      <div class="stamps" id="stamps"></div>
+      <div class="badges" id="badges"></div>
+    </div>
+    <div class="grid" id="lvGrid"></div>
+    <div class="seg" id="lvSeg"><span>强度</span>
+      <button data-v="easy">轻松<small>停得短</small></button><button data-v="normal" class="on">标准</button><button data-v="deep">深一点<small>停得久</small></button>
+    </div>
+    <p class="tips">手机<b>竖着立在桌上</b>，坐着玩。镜头要拍到<b>脸、两边肩膀和胸前的双手</b>。<br>
+    每个动作都<b>慢慢做</b>，到有点拉伸感就停住，不用拉到疼；停住的时候正常呼吸。脖子、肩膀有伤或者头晕，就先别做。</p>
+    <div class="msg" id="hallMsg"></div>
+  </div>
+</div>
+
+<div class="screen dim" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen" id="intro" hidden>
+  <div class="ic" id="inIcon"></div>
+  <h2 id="inName"></h2>
+  <p class="sub" id="inPart"></p>
+  <canvas id="inDemo" width="300" height="300"></canvas>
+  <ul id="inList"></ul>
+  <div class="row"><button class="btn" id="inGo">开始</button></div>
+  <div class="count" id="inCount"></div>
+</div>
+
+<div class="screen dim" id="pauseScreen" hidden>
+  <h2>歇一下</h2>
+  <div class="row"><button class="btn" id="resumeBtn">继续</button></div>
+  <div class="row"><button class="btn ghost" id="skipLvBtn">跳过这一关</button></div>
+  <div class="row"><button class="btn ghost" id="recalBtn">重新坐正校准</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">回到馆里</button></div>
+</div>
+
+<div class="screen dim" id="endScreen" hidden>
+  <h2 id="endTitle">今天的花开好了</h2>
+  <div class="flowers" id="endFlowers"></div>
+  <div class="stats" id="endStats"></div>
+  <p class="say" id="endLine"></p>
+  <div class="row"><button class="btn" id="againBtn">再来一次</button></div>
+  <div class="row"><button class="btn ghost" id="homeBtn">回到馆里</button></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const D2R = Math.PI / 180, R2D = 180 / Math.PI, TAU = Math.PI * 2;
+const testMode = location.hash.includes("test");
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+// ---------------- sound ----------------
+let ac = null, muted = store.get("hall-muted", false), pad = null;
+function initAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(f, d, type = "sine", v = 0.12, delay = 0, f2) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + Math.min(0.05, d / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.05);
+}
+const sfx = {
+  petal() { [784, 988, 1175].forEach((f, i) => tone(f, 0.35, "triangle", 0.09, i * 0.07)); },
+  tick() { tone(1046, 0.08, "sine", 0.04); },
+  rep() { tone(660, 0.18, "triangle", 0.08); tone(880, 0.2, "triangle", 0.07, 0.08); },
+  bloom() { [523, 659, 784, 1046, 1319].forEach((f, i) => tone(f, 0.6, "triangle", 0.09, i * 0.09)); },
+  hoot() { tone(392, 0.35, "sine", 0.11, 0, 360); tone(370, 0.5, "sine", 0.11, 0.42, 330); },
+  meow() { tone(700, 0.35, "triangle", 0.07, 0, 1000); tone(900, 0.4, "triangle", 0.06, 0.25, 600); },
+};
+const CHORDS = [[261.6, 329.6, 392], [220, 277.2, 329.6], [246.9, 293.7, 392], [196, 246.9, 293.7]];
+function startPad() {
+  if (!ac || pad) return;
+  const out = ac.createGain(); out.gain.value = muted ? 0 : 0.026;
+  const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900; lp.connect(out); out.connect(ac.destination);
+  const oscs = CHORDS[0].map((f) => { const o = ac.createOscillator(); o.type = "sine"; o.frequency.value = f; const g = ac.createGain(); g.gain.value = 0.3; o.connect(g).connect(lp); o.start(); return o; });
+  let i = 0; const timer = setInterval(() => { i = (i + 1) % CHORDS.length; const t = ac.currentTime; oscs.forEach((o, k) => o.frequency.linearRampToValueAtTime(CHORDS[i][k], t + 2.5)); }, 6000);
+  pad = { out, oscs, timer };
+}
+function stopPad() { if (!pad) return; clearInterval(pad.timer); try { pad.oscs.forEach((o) => o.stop()); } catch {} pad.out.disconnect(); pad = null; }
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) { if (muted || !("speechSynthesis" in window)) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 0.95; speechSynthesis.speak(u); } catch {} }
+function setMuted(m) { muted = m; store.set("hall-muted", m); $("muteBtn").textContent = m ? "🔇" : "🔊"; if (pad) pad.out.gain.value = m ? 0 : 0.026; if (m) try { speechSynthesis.cancel(); } catch {} }
+
+// ---------------- camera, face and pose ----------------
+let faceLM = null, poseLM = null, stream = null, lastVT = -1, frameN = 0;
+async function startCamera(then) {
+  initAudio();
+  $("hall").hidden = true; $("endScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  if (testMode) { $("loadScreen").hidden = true; return then(); }
+  try {
+    if (!stream) { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play(); }
+  } catch (e) { return backToHall("没能打开摄像头。在浏览器里允许摄像头之后，再点一次。"); }
+  if (!faceLM || !poseLM) {
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const make = async (Kind, file, extra) => {
+        const buf = new Uint8Array(await (await fetch(base + file)).arrayBuffer());
+        const opts = (delegate) => Object.assign({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO" }, extra);
+        try { return await Kind.createFromOptions(files, opts("GPU")); } catch { return await Kind.createFromOptions(files, opts("CPU")); }
+      };
+      if (!faceLM) { $("loadText").textContent = "正在加载脸部识别…（第一次会慢一点）";
+        faceLM = await make(vision.FaceLandmarker, "face_model.wasm", { numFaces: 1, minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5 }); }
+      if (!poseLM) { $("loadText").textContent = "正在加载肩膀和手臂识别…";
+        poseLM = await make(vision.PoseLandmarker, "pose_model.wasm", { numPoses: 1, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 }); }
+    } catch (e) { console.error(e); return backToHall("识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true; then();
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToHall(msg) { ["loadScreen", "intro", "endScreen", "pauseScreen", "hud", "chip"].forEach((id) => ($(id).hidden = true)); $("hall").hidden = false; $("hallMsg").textContent = msg || ""; renderHall(); }
+function mapPoint(x, y) {
+  if (!video.videoWidth) return { x: (1 - x) * W, y: y * H };
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - x) * dw, y: (H - dh) / 2 + y * dh };
+}
+
+// Everything is seen as in a mirror: "left" = the left of the screen = her own left.
+// yaw/roll/tilt > 0 means toward the left of the screen.
+const D = { faceT: -1e9, poseT: -1e9, yaw: 0, roll: 0, tilt: 0, headX: 0, sw: 0, w: false, wHint: "", down: true,
+  crossL: 0, crossR: 0, crossHint: "", wr: { L: { c: null, a: null, acc: 0 }, R: { c: null, a: null, acc: 0 } } };
+const base = { yaw: 0, roll: 0, tilt: 0, headX: 0 };
+function ingestFace(lm, now) {
+  if (!lm) return;
+  const vw = video.videoWidth || 4, vh = video.videoHeight || 3;
+  const P = (i) => ({ x: (1 - lm[i].x) * vw, y: lm[i].y * vh, z: lm[i].z * vw });
+  let A = P(234), B = P(454); if (A.x > B.x) [A, B] = [B, A];
+  let E1 = P(33), E2 = P(263); if (E1.x > E2.x) [E1, E2] = [E2, E1];
+  const n = P(1), half = Math.max(1, (B.x - A.x) / 2);
+  const yaw3 = Math.atan2(A.z - B.z, B.x - A.x) * R2D;
+  const yawN = Math.atan(((A.x + B.x) / 2 - n.x) / half / 0.8) * R2D;
+  const yaw = (Math.sign(yaw3) === Math.sign(yawN) || Math.abs(yawN) < 5) ? (yaw3 + yawN) / 2 : yawN;
+  const roll = Math.atan2(E1.y - E2.y, E2.x - E1.x) * R2D;
+  const fresh = now - D.faceT < 500;
+  D.yaw = fresh ? lerp(D.yaw, yaw, 0.4) : yaw; D.roll = fresh ? lerp(D.roll, roll, 0.4) : roll; D.faceT = now;
+}
+function ingestPose(lm, now) {
+  if (!lm) return;
+  const vis = (i) => (lm[i].visibility == null ? 1 : lm[i].visibility);
+  const g = (i, th = 0.5) => (vis(i) > th ? mapPoint(lm[i].x, lm[i].y) : null);
+  const s11 = g(11, 0.4), s12 = g(12, 0.4), nose = g(0, 0.4), le = g(13, 0.3), re = g(14, 0.3), lw = g(15, 0.4), rw = g(16, 0.4);
+  if (!s11 || !s12) return;
+  const [A, B] = s11.x < s12.x ? [s11, s12] : [s12, s11];
+  const sw = Math.max(30, B.x - A.x), midX = (A.x + B.x) / 2, shY = (A.y + B.y) / 2;
+  const fresh = now - D.poseT < 600;
+  D.sw = fresh && D.sw ? lerp(D.sw, sw, 0.2) : sw; D.poseT = now;
+  const tilt = Math.atan2(A.y - B.y, B.x - A.x) * R2D;
+  D.tilt = fresh ? lerp(D.tilt, tilt, 0.45) : tilt;
+  if (nose) D.headX = fresh ? lerp(D.headX, (nose.x - midX) / sw, 0.45) : (nose.x - midX) / sw;
+  // W: both hands up beside the head, elbows lower than hands
+  if (!lw || !rw) { D.w = false; D.wHint = "两只手都要在画面里，收到耳朵两边"; }
+  else {
+    const L = lw.x < rw.x ? lw : rw, R = lw.x < rw.x ? rw : lw;
+    const EL = le && re ? (le.x < re.x ? le : re) : null, ER = le && re ? (le.x < re.x ? re : le) : null;
+    const high = L.y < shY + sw * 0.15 && R.y < shY + sw * 0.15;
+    const wide = L.x < A.x + sw * 0.2 && R.x > B.x - sw * 0.2 && R.x - L.x > sw * 1.0;
+    const elbowsLow = !EL || !ER || (EL.y > L.y + sw * 0.1 && ER.y > R.y + sw * 0.1);
+    D.w = high && wide && elbowsLow;
+    D.wHint = D.w ? "就这样，挺胸撑住" : !high ? "两只手再抬高，到肩膀上面" : !wide ? "两只手往两边打开一点" : "手肘往下沉，比手低一点";
+  }
+  D.down = (!lw || lw.y > shY + sw * 0.35) && (!rw || rw.y > shY + sw * 0.35);
+  // arm across the chest. lw = her left wrist (index 15), which sits on the left of the screen until it crosses over
+  const band = (p) => p && p.y > shY - sw * 0.5 && p.y < shY + sw * 1.5;
+  D.crossL = band(lw) ? (lw.x - midX) / sw : -1;
+  D.crossR = band(rw) ? (midX - rw.x) / sw : -1;
+  // hands drawing circles: each wrist keeps a slow-moving centre, the angle around it adds up
+  for (const [k, p] of [["L", lw], ["R", rw]]) {
+    const s = D.wr[k];
+    if (!p) { s.a = null; continue; }
+    s.c = s.c ? { x: lerp(s.c.x, p.x, 0.035), y: lerp(s.c.y, p.y, 0.035) } : { x: p.x, y: p.y };
+    const vx = p.x - s.c.x, vy = p.y - s.c.y, r = Math.hypot(vx, vy);
+    if (r > sw * 0.07) { const a = Math.atan2(vy, vx); if (s.a != null) { let d = a - s.a; d = ((d + Math.PI) % TAU + TAU) % TAU - Math.PI; if (Math.abs(d) < 1.2) s.acc += d; } s.a = a; }
+    else s.a = null;
+  }
+}
+let fake = { yaw: 0, roll: 0, w: false, tilt: 0, crossL: -0.3, crossR: -0.3, spin: 0 };
+function track(now, dt) {
+  const L = level();
+  if (testMode) {
+    D.yaw = lerp(D.yaw, fake.yaw, 0.15); D.roll = lerp(D.roll, fake.roll, 0.15); D.tilt = lerp(D.tilt, fake.tilt, 0.15);
+    D.headX = lerp(D.headX, fake.tilt / 60, 0.15); D.crossL = lerp(D.crossL, fake.crossL, 0.15); D.crossR = lerp(D.crossR, fake.crossR, 0.15);
+    D.w = fake.w; D.down = !fake.w; D.wHint = fake.w ? "就这样，挺胸撑住" : "两只手再抬高，到肩膀上面";
+    D.wr.L.acc += fake.spin * TAU / 1.6 * dt; D.faceT = now; D.poseT = now; D.sw = 120; return;
+  }
+  if (!stream || video.readyState < 2 || video.currentTime === lastVT) return;
+  lastVT = video.currentTime; frameN++;
+  const needF = phase === "calib" ? calNeed.face : L && L.uses === "face";
+  const needP = phase === "calib" ? calNeed.pose : L && L.uses === "pose";
+  const both = needF && needP;
+  if (faceLM && needF && (!both || frameN % 2 === 0)) { try { const r = faceLM.detectForVideo(video, now); ingestFace(r.faceLandmarks && r.faceLandmarks[0], now); } catch {} }
+  if (poseLM && needP && (!both || frameN % 2 === 1)) { try { const r = poseLM.detectForVideo(video, now + 0.5); ingestPose(r.landmarks && r.landmarks[0], now); } catch {} }
+}
+const faceOK = (now) => now - D.faceT < 700;
+const poseOK = (now) => now - D.poseT < 900;
+
+// ---------------- moves ----------------
+const LV_INT = {
+  easy: { hold: 2, turn: 25, tilt: 13, bend: 10, cross: 0.12 },
+  normal: { hold: 3, turn: 30, tilt: 16, bend: 13, cross: 0.22 },
+  deep: { hold: 4, turn: 34, tilt: 19, bend: 16, cross: 0.32 },
+};
+let intKey = store.get("hall-int", "normal"); if (!LV_INT[intKey]) intKey = "normal";
+const assist = { turn: 1, tilt: 1, bend: 1, cross: 1 };
+const goal = (k) => LV_INT[intKey][k] * assist[k];
+const sideWord = (s) => (s > 0 ? "左" : "右");
+// how far she is toward the move right now: 1 = in position
+function amount(m) {
+  switch (m.kind) {
+    case "turn": return ((D.yaw - base.yaw) * m.side) / goal("turn");
+    case "tilt": return ((D.roll - base.roll) * m.side) / goal("tilt");
+    case "bend": return ((D.tilt - base.tilt) * m.side) / goal("bend");
+    case "wing": return D.w ? 1 : 0;
+    case "cross": return Math.max(0, (m.side > 0 ? D.crossL : D.crossR) + 0.3) / (goal("cross") + 0.3);
+    default: return 0;
+  }
+}
+function ready(m, now) { return m.kind === "turn" || m.kind === "tilt" ? faceOK(now) : poseOK(now); }
+function moveText(m) {
+  const s = sideWord(m.side), o = sideWord(-m.side);
+  switch (m.kind) {
+    case "turn": return [`慢慢把头转向${s}边`, "下巴平平地转，肩膀不动"];
+    case "tilt": return [`头慢慢往${s}边歪`, "耳朵靠向肩膀，肩膀别耸"];
+    case "bend": return [`${o}手举起来，身体往${s}边弯`, "像芦苇被风吹弯，屁股坐稳"];
+    case "wing": return ["双手举到耳朵两边，像 W", "手肘往下往后夹，挺胸"];
+    case "flap": return ["慢慢举成 W，再慢慢放下", "像蝴蝶扇一下翅膀"];
+    case "cross": return [`${s}手伸到${o}边，横过胸前`, `${o}手扶着手肘，往身上轻轻压`];
+    case "circle": return [`两只手在胸前${m.side > 0 ? "顺时针" : "逆时针"}画圈`, "跟着箭头，手腕手臂一起转"];
+  }
+  return ["", ""];
+}
+
+// ---------------- levels ----------------
+const alt = (n, f) => { const s0 = pick([1, -1]); return Array.from({ length: n }, (_, i) => f(i % 2 ? -s0 : s0, i)); };
+const LEVELS = {
+  owl: { name: "猫头鹰守林", icon: "🦉", tint: "#e3e6f5", part: "脖子", uses: "face",
+    desc: "转头盯小偷，歪头躲落叶",
+    how: ["小偷从哪边来，头就慢慢转过去盯住他", "落叶飘过来，头往箭头那边歪着躲开", "到脖子有点拉伸感就停住，别猛甩"],
+    gen(I) { const turns = alt(4, (s) => ({ kind: "turn", side: s, hold: I.hold })), tilts = alt(4, (s) => ({ kind: "tilt", side: s, hold: I.hold }));
+      const out = []; for (let i = 0; i < 4; i++) out.push(turns[i], tilts[i]); out[out.length - 1].hold += 2; out[out.length - 1].big = true; return out; } },
+  reed: { name: "风里的芦苇", icon: "🌾", tint: "#e2f3d6", part: "腰的两侧", uses: "pose",
+    desc: "侧弯腰，像芦苇被风吹弯",
+    how: ["一只手举过头，身体往另一边慢慢弯", "屁股坐稳，别往前倒", "弯到腰侧有点拉伸感就停住，深呼吸"],
+    gen(I) { const o = alt(6, (s) => ({ kind: "bend", side: s, hold: Math.round(I.hold * 2.5) })); o[pick([2, 3])].big = true; o.forEach((m) => m.big && (m.hold += 3)); return o; } },
+  butterfly: { name: "蝴蝶展翅", icon: "🦋", tint: "#ffe3ef", part: "胸口和肩背", uses: "pose",
+    desc: "双手举成 W 挺胸，扇翅膀",
+    how: ["双手举到耳朵两边，手肘比手低，像个 W", "手肘往下往后夹，胸口往前挺", "扇翅膀：慢慢举成 W，再慢慢放下"],
+    gen(I) { return [{ kind: "wing", side: 0, hold: I.hold * 2 }, { kind: "flap", side: 0, reps: 4 }, { kind: "wing", side: 0, hold: I.hold * 2 + 2, big: true }, { kind: "flap", side: 0, reps: 4 }]; } },
+  cat: { name: "猫伸懒腰", icon: "🐱", tint: "#ffe9d2", part: "肩膀后面", uses: "pose",
+    desc: "手臂横过胸前，拉肩膀后面",
+    how: ["一只手伸直，横过胸前到另一边", "另一只手扶着它的手肘，往身上轻轻压", "肩膀放低，停住慢慢呼吸"],
+    gen(I) { const o = alt(4, (s) => ({ kind: "cross", side: s, hold: I.hold * 3 })); o[2].big = true; o[3].big = true; o[2].hold += 3; o[3].hold += 3; return o; } },
+  windmill: { name: "转风车", icon: "🌀", tint: "#dcefff", part: "手腕和手臂", uses: "pose",
+    desc: "两手在胸前画圈，转风车",
+    how: ["两只手放在胸前，跟着箭头画圈", "圈画大一点，慢慢转，手腕手臂一起动", "转几圈就换方向"],
+    gen(I) { const s0 = pick([1, -1]); return [5, 5, 4, 4].map((n, i) => ({ kind: "circle", side: i % 2 ? -s0 : s0, reps: n + (intKey === "deep" ? 1 : intKey === "easy" ? -1 : 0) })); } },
+};
+const ORDER = ["owl", "reed", "butterfly", "cat", "windmill"];
+
+// ---------------- days, stamps ----------------
+const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function seeded(s) { let a = 0; for (const ch of s) a = (a * 31 + ch.charCodeAt(0)) | 0; return () => { a |= 0; a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function todayCombo() {
+  const r = seeded(dayKey()), ids = ORDER.slice();
+  for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+  return r() < 0.5 ? ids.slice(0, 4) : ids; // 4 or 5 rooms, about 4 to 6 minutes
+}
+function stampState() { return store.get("hall-stamps", { days: [], card: [], badges: 0 }); }
+function addStamp() {
+  const st = stampState(), k = dayKey();
+  if (st.days.includes(k)) return { st, fresh: false, badge: false };
+  st.days.push(k); st.card.push(k); let badge = false;
+  if (st.card.length >= 7) { st.badges++; st.card = []; badge = true; }
+  store.set("hall-stamps", st); return { st, fresh: true, badge };
+}
+const BADGES = ["🌸", "🦋", "🦉", "🌾", "🐱", "🌀", "🌻", "🍀"];
+
+function renderHall() {
+  const combo = todayCombo();
+  $("todayChips").innerHTML = combo.map((id) => `<span>${LEVELS[id].icon} ${LEVELS[id].name}</span>`).join("");
+  $("todayLen").textContent = combo.length === 4 ? "约 4 分钟" : "约 5 分钟";
+  const st = stampState(), today = dayKey(), doneToday = st.days.includes(today);
+  $("todayBtn").textContent = doneToday ? "今天盖过章了，再做一遍" : "开始今日组合";
+  $("stamps").innerHTML = Array.from({ length: 7 }, (_, i) => { const k = st.card[i]; return k ? `<div class="stamp on">${+k.slice(5, 7)}/${+k.slice(8)}</div>` : `<div class="stamp">${i + 1}</div>`; }).join("");
+  $("badges").innerHTML = `做完一组盖一个章，集满 7 个换一枚印章　${st.badges ? `已有 <b>${Array.from({ length: st.badges }, (_, i) => BADGES[i % BADGES.length]).join("")}</b>` : ""}`;
+  const plays = store.get("hall-plays", {});
+  $("lvGrid").innerHTML = ORDER.map((id) => { const L = LEVELS[id]; return `<button class="lvl" data-id="${id}"><span class="ic" style="background:${L.tint}">${L.icon}</span><span><b>${L.name}</b><small>${L.desc}${plays[id] ? `<br>做过 ${plays[id]} 次` : ""}</small></span></button>`; }).join("");
+  $("lvGrid").querySelectorAll(".lvl").forEach((b) => (b.onclick = () => go([b.dataset.id], false)));
+}
+
+// ---------------- game flow ----------------
+let phase = "idle", paused = false, T = 0;   // idle | calib | intro | play | bloom | end
+let playlist = [], pi = 0, isCombo = false, steps = [], si = 0, cur = null, calNeed = { face: true, pose: true };
+let calib = { t: 0, ys: [], rs: [], ts: [], hx: [] }, gapT = 0, bloomT = 0, stretchSec = 0, petalsDone = 0, introT = 0, needNeutral = false;
+let fx = [], words = [], spinVis = 0, flowerPulse = 0;
+const level = () => LEVELS[playlist[pi]];
+
+function go(list, combo) {
+  playlist = list; pi = 0; isCombo = combo; stretchSec = 0; petalsDone = 0;
+  calNeed = { face: list.some((id) => LEVELS[id].uses === "face"), pose: list.some((id) => LEVELS[id].uses === "pose") };
+  startCamera(() => beginCalib());
+}
+function showGame() { ["hall", "endScreen", "pauseScreen", "loadScreen", "intro"].forEach((id) => ($(id).hidden = true)); $("hud").hidden = false; $("chip").hidden = false; paused = false; startPad(); }
+function beginCalib() {
+  showGame(); phase = "calib"; calib = { t: 0, ys: [], rs: [], ts: [], hx: [] }; $("lvName").textContent = "先坐正"; $("lvStep").textContent = "";
+  say("先坐正，看着屏幕中间，手放下，肩膀放松");
+}
+function finishCalib() {
+  const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
+  if (calNeed.face) { base.yaw = avg(calib.ys); base.roll = avg(calib.rs); }
+  if (calNeed.pose) { base.tilt = avg(calib.ts); base.headX = avg(calib.hx); }
+  word(W / 2, H * 0.3, "记住你啦", "#2f9e6e", 28);
+  showIntro();
+}
+function showIntro() {
+  const L = level(); phase = "intro"; introT = 0;
+  $("hud").hidden = true; $("chip").hidden = true;
+  $("inIcon").textContent = L.icon; $("inName").textContent = L.name;
+  $("inPart").textContent = (isCombo ? `今日组合 第 ${pi + 1}/${playlist.length} 关 · ` : "") + `拉伸${L.part}`;
+  $("inList").innerHTML = L.how.map((h) => `<li>${h}</li>`).join("");
+  introMove = L.gen(LV_INT[intKey])[0];
+  $("intro").hidden = false;
+  say(`${L.name}。${L.how[0]}`);
+}
+function beginLevel() {
+  const L = level(); $("intro").hidden = true; $("hud").hidden = false; $("chip").hidden = false;
+  steps = L.gen(LV_INT[intKey]); si = 0; phase = "play"; $("lvName").textContent = L.name;
+  for (const k in assist) assist[k] = Math.max(assist[k], 0.85);
+  startStep();
+}
+function startStep() {
+  const st = steps[si];
+  cur = Object.assign({}, st, { t: 0, hold: 0, reps: 0, tried: 0, need: st.hold || st.reps });
+  if (cur.kind === "circle") cur.acc0 = { L: D.wr.L.acc, R: D.wr.R.acc };
+  if (cur.kind === "flap") cur.fs = "down";
+  needNeutral = si > 0 && cur.kind !== "circle" && cur.kind !== "flap";
+  $("lvStep").textContent = `${si + 1}/${steps.length}`;
+  const [a] = moveText(cur);
+  say((cur.big ? (cur.kind === "bend" ? "风大了，" : cur.kind === "turn" || cur.kind === "tilt" ? "这次多停一会儿，" : "多撑一会儿，") : "") + a);
+}
+function levelProg() { if (!steps.length) return 0; return clamp((si + (cur ? curFrac() : 0)) / steps.length, 0, 1); }
+function curFrac() { if (!cur) return 0; return cur.kind === "flap" || cur.kind === "circle" ? clamp(cur.reps / cur.need, 0, 1) : clamp(cur.hold / cur.need, 0, 1); }
+function chip(main, small) { const h = small ? `${main}<small>${small}</small>` : main; if ($("chip").innerHTML !== h) $("chip").innerHTML = h; }
+function word(x, y, text, c = "#e2553a", size = 26) { words.push({ x, y, text, c, size, t: 0 }); }
+function burst(x, y, cols, n = 16, sp = 170) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random() * 0.8); fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, t: 0, l: 0.6 + Math.random() * 0.6, c: pick(cols), s: 2 + Math.random() * 3.5 }); } }
+
+function update(dt, now) {
+  T += dt; flowerPulse = Math.max(0, flowerPulse - dt * 2);
+  for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; } fx = fx.filter((f) => f.t < f.l);
+  for (const w of words) w.t += dt; words = words.filter((w) => w.t < 1.3);
+  if (paused || phase === "idle" || phase === "end") return;
+  track(now, dt);
+  if (phase === "intro") { introT += dt; $("inCount").textContent = `${Math.max(0, Math.ceil(6 - introT))} 秒后自动开始`; if (introT >= 6) beginLevel(); return; }
+  if (phase === "calib") {
+    const fOK = !calNeed.face || faceOK(now), pOK = !calNeed.pose || poseOK(now);
+    if (!fOK || !pOK) { calib = { t: 0, ys: [], rs: [], ts: [], hx: [] }; chip(!fOK ? "看不到脸，往镜头前挪一挪" : "让镜头拍到两边肩膀", "手机竖着立好，人在画面中间"); return; }
+    calib.t += dt; calib.ys.push(D.yaw); calib.rs.push(D.roll); calib.ts.push(D.tilt); calib.hx.push(D.headX);
+    if (calib.ys.length > 8) { const ys = calib.ys.slice(-8), ts = calib.ts.slice(-8);
+      if ((calNeed.face && Math.max(...ys) - Math.min(...ys) > 6) || (calNeed.pose && Math.max(...ts) - Math.min(...ts) > 5)) { calib = { t: 0, ys: [], rs: [], ts: [], hx: [] }; } }
+    chip(`坐正，看着屏幕中间，别动 ${Math.max(0, Math.ceil(2 - calib.t))}`, "手放下，肩膀放松");
+    if (calib.t >= 2) finishCalib();
+    return;
+  }
+  if (phase === "bloom") {
+    bloomT += dt; chip("花开满了", isCombo && pi < playlist.length - 1 ? "下一关马上来" : "");
+    if (bloomT > 2.6) { pi++; if (pi < playlist.length) showIntro(); else endAll(); }
+    return;
+  }
+  // ---- play ----
+  const c = cur; if (!c) return;
+  c.t += dt;
+  const [a, b] = moveText(c);
+  if (!ready(c, now)) { chip(c.kind === "turn" || c.kind === "tilt" ? "看不到脸，往镜头前挪一挪" : "让镜头拍到两边肩膀和双手", "先等你"); return; }
+  if (needNeutral) {
+    const amt = amount(c), back = c.kind === "wing" ? D.down || !D.w : Math.abs(amt) < 0.45 && (c.kind !== "cross" || amt < 0.6);
+    chip(c.kind === "wing" ? "手先放下来" : "先回正，放松一下", "然后：" + a);
+    if (back || c.t > 2.5) { needNeutral = false; c.t = 0; } else return;
+  }
+  if (c.kind === "flap") {
+    // down, then W held a moment = one flap
+    if (c.fs === "down") { chip(a, D.down ? "举起来，举成 W" : "先把手放下来"); if (D.down) c.fs = "up"; }
+    else if (c.fs === "up") { chip(a, D.w ? "停一下……" : D.wHint); if (D.w) { c.hold += dt; stretchSec += dt; if (c.hold >= 0.9) { c.reps++; c.hold = 0; c.fs = "down"; sfx.rep(); flapKick(); } } else c.hold = Math.max(0, c.hold - dt); }
+    if (c.reps >= c.need) return stepDone();
+    return;
+  }
+  if (c.kind === "circle") {
+    // side 1 = clockwise on the screen (the angle grows with y pointing down)
+    const turns = Math.max((D.wr.L.acc - c.acc0.L) * c.side, (D.wr.R.acc - c.acc0.R) * c.side) / TAU;
+    const wrong = Math.max(-(D.wr.L.acc - c.acc0.L) * c.side, -(D.wr.R.acc - c.acc0.R) * c.side) / TAU;
+    const n = Math.floor(turns + 0.1);
+    if (n > c.reps) { c.reps = n; sfx.rep(); stretchSec += 1.5; burst(W / 2, H * 0.36, ["#ffd76b", "#8fd0ff", "#fff"], 8); }
+    chip(a, wrong > 1 && turns < 0.5 ? "反了，跟着箭头换个方向" : `转了 ${c.reps}/${c.need} 圈`);
+    if (c.reps >= c.need) return stepDone();
+    return;
+  }
+  const amt = amount(c);
+  if (amt >= 1) { const before = c.hold; c.hold += dt; stretchSec += dt; if (Math.floor(before) !== Math.floor(c.hold)) sfx.tick(); }
+  else { c.hold = Math.max(0, c.hold - dt * 0.5); if (amt > 0.6) c.tried += dt; }
+  ease(c);
+  const hint = amt >= 1 ? `停住 ${Math.max(0, Math.ceil(c.need - c.hold))}　慢慢呼吸` : c.kind === "wing" ? D.wHint : amt > 0.55 ? "再多一点点，慢慢来" : b;
+  chip(a, hint);
+  if (c.hold >= c.need) stepDone();
+}
+function ease(c) {
+  if (!(c.kind in assist)) return;
+  if (c.tried > 4 && assist[c.kind] > 0.6) { assist[c.kind] = Math.max(0.6, assist[c.kind] * 0.85); c.tried = 0; word(W / 2, H * 0.3, "到这里就算数", "#2f9e6e", 22); }
+}
+function stepDone() {
+  petalsDone++; sfx.petal(); flowerPulse = 1;
+  const f = flowerPos(); burst(f.x, f.y, [level().petal || "#ff8fa3", "#ffd76b", "#fff"], 18);
+  word(W / 2, H * 0.32, pick(["真好", "很稳", "就是这样", "舒服吧"]), "#2f9e6e", 26);
+  if (level() === LEVELS.owl) sfx.hoot(); if (level() === LEVELS.cat) sfx.meow();
+  si++;
+  if (si >= steps.length) { cur = null; phase = "bloom"; bloomT = 0; sfx.bloom(); const p = store.get("hall-plays", {}); p[playlist[pi]] = (p[playlist[pi]] || 0) + 1; store.set("hall-plays", p); say("花开满了"); burst(f.x, f.y, ["#ff8fa3", "#ffd76b", "#8fd0ff", "#6fd3a8"], 40, 260); return; }
+  startStep();
+}
+let flapV = 0, introMove = null; function flapKick() { flapV = 1; }
+function endAll() {
+  phase = "end"; $("hud").hidden = true; $("chip").hidden = true; stopPad();
+  let line = "";
+  if (isCombo) { const r = addStamp(); line = r.badge ? `集满 7 个章，换到一枚新印章 ${BADGES[(r.st.badges - 1) % BADGES.length]}` : r.fresh ? `今天的章盖好了，这张卡已经有 ${r.st.card.length} 个。` : "今天已经盖过章了，多做一遍也很好。"; }
+  $("endTitle").textContent = isCombo ? "今天的花开好了" : `${LEVELS[playlist[0]].name} 完成`;
+  $("endFlowers").textContent = playlist.map((id) => LEVELS[id].icon).join(" ");
+  $("endStats").innerHTML = `<div><b>${playlist.length}</b>关</div><div><b>${petalsDone}</b>片花瓣</div><div><b>${Math.round(stretchSec)}</b>秒在位上</div>`;
+  $("endLine").textContent = line || pick(["肩膀和脖子松一点了吧？", "坐久了就来转一转。", "慢慢做，效果最好。"]);
+  $("endScreen").hidden = false; say(isCombo ? "今天的花开好了" : "完成啦");
+}
+
+// ---------------- drawing ----------------
+function flowerPos() { return { x: W / 2, y: H - Math.min(150, H * 0.2), r: clamp(Math.min(W, H) * 0.08, 32, 56) }; }
+const PAL = {
+  owl: { sky: ["#6a5fb8", "#f0a68a"], ground: "#4b7a5a", petal: "#b9a6ff" },
+  reed: { sky: ["#9fd8ff", "#e8f8ff"], ground: "#8fd17a", petal: "#ffd76b" },
+  butterfly: { sky: ["#ffd3e4", "#fff6e0"], ground: "#9ee08a", petal: "#ff8fb8" },
+  cat: { sky: ["#ffe2b8", "#fff4e2"], ground: "#e7c39a", petal: "#ff9f6b" },
+  windmill: { sky: ["#8fcfff", "#e6f6ff"], ground: "#7fcf7a", petal: "#8fb8ff" },
+};
+for (const id of ORDER) LEVELS[id].petal = PAL[id].petal;
+function drawBG(id) {
+  const p = PAL[id] || PAL.reed;
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, p.sky[0]); g.addColorStop(0.75, p.sky[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  if (id === "owl") { ctx.fillStyle = "#fff6d6"; ctx.beginPath(); ctx.arc(W * 0.82, H * 0.12, Math.min(W, H) * 0.06, 0, TAU); ctx.fill();
+    for (let i = 0; i < 25; i++) { ctx.globalAlpha = 0.4 + 0.4 * Math.sin(T + i); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc((i * 97) % W, (i * 53) % (H * 0.35), 1.3, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1; }
+  else { ctx.fillStyle = "rgba(255,255,255,.85)"; for (const [x, y, s] of [[0.2, 0.12, 1], [0.75, 0.2, 0.8], [0.5, 0.06, 0.6]]) { const cx = ((x * W + T * 8 * s) % (W + 160)) - 80, cy = y * H, r = 22 * s; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.arc(cx + r, cy - r * 0.4, r * 1.2, 0, TAU); ctx.arc(cx + r * 2.2, cy, r, 0, TAU); ctx.fill(); } }
+  ctx.fillStyle = p.ground; ctx.beginPath(); ctx.moveTo(0, H * 0.7); ctx.quadraticCurveTo(W * 0.3, H * 0.64, W * 0.55, H * 0.69); ctx.quadraticCurveTo(W * 0.8, H * 0.74, W, H * 0.67); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.moveTo(0, H * 0.8); ctx.quadraticCurveTo(W * 0.5, H * 0.74, W, H * 0.82); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+}
+const S = () => clamp(Math.min(W, H * 0.6) * 0.22, 60, 150);
+const sceneY = () => H * 0.47;
+
+function drawOwlScene() {
+  const s = S() * 0.85, x = W / 2, y = sceneY(), live = phase === "play" || phase === "calib";
+  const yd = live ? D.yaw - base.yaw : 0, rd = live ? D.roll - base.roll : 0;
+  ctx.strokeStyle = "#6b4a32"; ctx.lineWidth = s * 0.16; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(0, y + s * 1.05); ctx.quadraticCurveTo(W / 2, y + s * 0.92, W, y + s * 1.1); ctx.stroke();
+  const c = cur, glow = c && phase === "play" ? curFrac() : 0;
+  if (c && phase === "play" && c.kind === "turn") drawThief(c, s, x, y);
+  ctx.save(); ctx.translate(x, y - (phase === "bloom" ? Math.abs(Math.sin(bloomT * 6)) * 10 : 0));
+  for (const side of [-1, 1]) { ctx.save(); ctx.translate(side * s * 0.52, -s * 0.05); ctx.rotate(side * (0.12 + (phase === "bloom" ? 0.6 : 0))); ctx.fillStyle = "#8a6244"; ctx.beginPath(); ctx.ellipse(side * s * 0.12, s * 0.25, s * 0.22, s * 0.55, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = "#9b7050"; ctx.beginPath(); ctx.ellipse(0, s * 0.25, s * 0.58, s * 0.72, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#f2dcb4"; ctx.beginPath(); ctx.ellipse(0, s * 0.38, s * 0.38, s * 0.5, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#f0a830"; for (const f of [-0.18, 0.18]) { ctx.beginPath(); ctx.ellipse(f * s, s * 0.95, s * 0.1, s * 0.06, 0, 0, TAU); ctx.fill(); }
+  ctx.save(); ctx.translate(0, -s * 0.5); ctx.rotate(-clamp(rd, -32, 32) * D2R);
+  const yk = clamp(yd / 40, -1, 1), off = -yk * s * 0.2;
+  ctx.fillStyle = "#9b7050";
+  ctx.beginPath(); ctx.moveTo(-s * 0.46, -s * 0.2); ctx.lineTo(-s * 0.4 + off * 0.3, -s * 0.62); ctx.lineTo(-s * 0.18, -s * 0.36); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(s * 0.46, -s * 0.2); ctx.lineTo(s * 0.4 + off * 0.3, -s * 0.62); ctx.lineTo(s * 0.18, -s * 0.36); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 0, s * 0.52, s * 0.44, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fbe8c4"; ctx.beginPath(); ctx.ellipse(off, s * 0.03, s * 0.42 * (1 - Math.abs(yk) * 0.15), s * 0.34, 0, 0, TAU); ctx.fill();
+  for (const side of [-1, 1]) {
+    const ex = off + side * s * 0.19 * (1 - Math.abs(yk) * 0.25), ey = -s * 0.02, er = s * 0.15;
+    if (glow > 0) { ctx.fillStyle = `rgba(255,220,100,${0.35 * glow})`; ctx.beginPath(); ctx.arc(ex, ey, er * 1.8, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex, ey, er, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#f0b030"; ctx.beginPath(); ctx.arc(ex - yk * er * 0.25, ey, er * 0.68, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#2a1c14"; ctx.beginPath(); ctx.arc(ex - yk * er * 0.35, ey, er * 0.38, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex - yk * er * 0.35 - er * 0.15, ey - er * 0.18, er * 0.12, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = "#f0a830"; ctx.beginPath(); ctx.moveTo(off - s * 0.06, s * 0.1); ctx.lineTo(off + s * 0.06, s * 0.1); ctx.lineTo(off - yk * s * 0.03, s * 0.24); ctx.fill();
+  ctx.restore(); ctx.restore();
+  if (c && phase === "play" && c.kind === "tilt") drawLeaf(c, s, x, y);
+}
+function drawThief(c, s0, ox, oy) {
+  const s = s0 * 0.7, dir = c.side, x = dir > 0 ? W * 0.15 : W * 0.85, y = oy + s0 * 0.55, prog = curFrac();
+  const tremble = prog > 0 ? Math.sin(T * 40) * 2.5 * prog : 0;
+  ctx.save(); ctx.translate(x + tremble - dir * prog * prog * W * 0.1, y);
+  ctx.fillStyle = "#3f8a4a"; ctx.beginPath(); ctx.arc(-dir * s * 0.2, s * 0.45, s * 0.55, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = "#c9a77a"; ctx.beginPath(); ctx.ellipse(-dir * s * 0.42, s * 0.05, s * 0.26, s * 0.32, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#7d8590"; ctx.beginPath(); ctx.ellipse(0, s * 0.15, s * 0.3, s * 0.4, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(dir * s * 0.05, -s * 0.32, s * 0.3, s * 0.26, 0, 0, TAU); ctx.fill();
+  for (const e of [-1, 1]) { ctx.beginPath(); ctx.moveTo(e * s * 0.22 + dir * s * 0.05, -s * 0.44); ctx.lineTo(e * s * 0.16 + dir * s * 0.05, -s * 0.66); ctx.lineTo(e * s * 0.04 + dir * s * 0.05, -s * 0.5); ctx.fill(); }
+  ctx.fillStyle = "#2b2f36"; ctx.beginPath(); ctx.ellipse(dir * s * 0.07, -s * 0.34, s * 0.27, s * 0.08, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff"; for (const ex of [-0.1, 0.12]) { ctx.beginPath(); ctx.arc(dir * s * 0.07 + ex * s, -s * 0.34, s * (prog > 0.2 ? 0.07 : 0.045), 0, TAU); ctx.fill(); }
+  if (prog > 0.2) { ctx.fillStyle = "#7cc6ff"; ctx.beginPath(); ctx.ellipse(-dir * s * 0.28, -s * 0.5, s * 0.04, s * 0.07, 0, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  ring(x, y - s * 0.05, s * 0.85, prog);
+}
+function drawLeaf(c, s0, ox, oy) {
+  const dir = c.side, s = s0 * 0.3, prog = curFrac();
+  const x = ox + dir * s0 * 0.35 + (-dir) * 0 + Math.sin(T * 1.6) * 6 + dir * prog * s0 * 0.4, y = oy - s0 * 1.25 + prog * s0 * 0.5;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(T * 2) * 0.5 + prog * 2);
+  ctx.fillStyle = "#f29a4a"; ctx.beginPath(); for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? s * 0.5 : s; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.9); } ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#b4632a"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, s * 1.2); ctx.lineTo(0, -s * 0.7); ctx.stroke(); ctx.restore();
+  arrow(ox - dir * s0 * 0.95, oy - s0 * 0.75, dir);
+  ring(x, y, s * 1.6, prog);
+}
+function arrow(x, y, dir, col = "rgba(47,158,110,.9)") {
+  const p = 1 + Math.sin(T * 5) * 0.08; ctx.save(); ctx.translate(x, y); ctx.scale(-p * dir, p);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-18, -8); ctx.lineTo(6, -8); ctx.lineTo(6, -18); ctx.lineTo(26, 0); ctx.lineTo(6, 18); ctx.lineTo(6, 8); ctx.lineTo(-18, 8); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function ring(x, y, r, k) {
+  ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.strokeStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+  if (k > 0) { ctx.strokeStyle = "#ffb547"; ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(k, 0, 1)); ctx.stroke(); }
+}
+function drawReedScene() {
+  const s = S(), cx = W / 2, by = H * 0.7, live = phase === "play" || phase === "calib";
+  const bend = live ? clamp(D.tilt - base.tilt, -35, 35) : Math.sin(T * 0.8) * 8;
+  ctx.fillStyle = "#7cc4ee"; ctx.beginPath(); ctx.ellipse(cx, by + s * 0.15, W * 0.45, s * 0.35, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.beginPath(); ctx.ellipse(cx - s * 0.6, by + s * 0.1, s * 0.5, s * 0.06, 0, 0, TAU); ctx.fill();
+  const reeds = [[-1.6, 0.7], [-1.0, 0.85], [0, 1.25], [1.0, 0.9], [1.7, 0.75]];
+  for (const [ox, hs] of reeds) {
+    const x0 = cx + ox * s * 0.55, h = s * 2.2 * hs, k = (ox === 0 ? 1 : 0.8) * (-bend * D2R) + Math.sin(T * 1.5 + ox) * 0.04;
+    const tipX = x0 + Math.sin(k) * h, tipY = by - Math.cos(k) * h;
+    ctx.strokeStyle = "#5a9b3c"; ctx.lineWidth = ox === 0 ? 7 : 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x0, by); ctx.quadraticCurveTo(x0, by - h * 0.55, tipX, tipY); ctx.stroke();
+    ctx.fillStyle = "#b8864f"; ctx.save(); ctx.translate(tipX, tipY); ctx.rotate(k); ctx.beginPath(); ctx.ellipse(0, s * 0.12, s * 0.07, s * 0.2, 0, 0, TAU); ctx.fill(); ctx.restore();
+    if (ox === 0) { // a ladybird on the big reed
+      ctx.save(); ctx.translate(tipX, tipY + s * 0.42); ctx.rotate(k); ctx.fillStyle = "#e8483a"; ctx.beginPath(); ctx.arc(0, 0, s * 0.1, 0, TAU); ctx.fill();
+      ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(0, -s * 0.09, s * 0.05, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(-s * 0.04, s * 0.02, s * 0.02, 0, TAU); ctx.arc(s * 0.04, s * 0.03, s * 0.02, 0, TAU); ctx.fill(); ctx.restore(); }
+  }
+  // wind
+  const c = cur;
+  if (c && phase === "play" && c.kind === "bend") {
+    const dir = c.side, n = c.big ? 7 : 4;
+    ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 3;
+    for (let i = 0; i < n; i++) { const ph = (T * 0.7 + i / n) % 1, wx = dir > 0 ? W * (1.05 - ph * 1.1) : W * (-0.05 + ph * 1.1), wy = H * (0.3 + (i * 0.37 % 1) * 0.3);
+      ctx.globalAlpha = Math.sin(ph * Math.PI); ctx.beginPath(); ctx.moveTo(wx, wy); ctx.quadraticCurveTo(wx + dir * 30, wy - 10, wx + dir * 60, wy); ctx.stroke(); }
+    ctx.globalAlpha = 1; arrow(cx - dir * s * 1.1, H * 0.3, dir); ring(cx, H * 0.3, s * 0.35, curFrac());
+  }
+}
+function drawButterflyScene() {
+  const s = S(), cx = W / 2, cy = sceneY(), live = phase === "play" || phase === "calib";
+  for (let i = 0; i < 7; i++) { const fx0 = W * (0.08 + i * 0.14), fy = H * (0.72 + (i % 3) * 0.04); ctx.fillStyle = ["#ff8fb8", "#ffd76b", "#b9a6ff", "#ff9f6b"][i % 4];
+    for (let p = 0; p < 5; p++) { const a = p * TAU / 5 + T * 0.2; ctx.beginPath(); ctx.arc(fx0 + Math.cos(a) * 7, fy + Math.sin(a) * 7, 6, 0, TAU); ctx.fill(); } ctx.fillStyle = "#fff6c2"; ctx.beginPath(); ctx.arc(fx0, fy, 5, 0, TAU); ctx.fill(); }
+  flapV = Math.max(0, flapV - 1 / 60 * 2);
+  let open = live ? (D.w ? 1 : D.down ? 0.15 : 0.5) : 0.6 + Math.sin(T * 2) * 0.3;
+  if (phase === "bloom") open = 0.5 + Math.sin(T * 12) * 0.5;
+  butterfly.o = lerp(butterfly.o, open, 0.12);
+  const o = butterfly.o, hover = Math.sin(T * 2) * 6;
+  ctx.save(); ctx.translate(cx, cy + hover);
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.scale(side * lerp(0.25, 1, o), 1);
+    const g = ctx.createRadialGradient(s * 0.5, -s * 0.3, 2, s * 0.5, -s * 0.3, s * 0.9); g.addColorStop(0, "#ffd0e6"); g.addColorStop(1, "#ff6fa8");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, -s * 0.1); ctx.bezierCurveTo(s * 0.3, -s * 1.1, s * 1.25, -s * 0.9, s * 0.95, -s * 0.05); ctx.bezierCurveTo(s * 0.8, s * 0.15, s * 0.3, s * 0.1, 0, 0); ctx.fill();
+    ctx.fillStyle = "#ffb3d4"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.bezierCurveTo(s * 0.6, s * 0.1, s * 0.8, s * 0.75, s * 0.35, s * 0.7); ctx.bezierCurveTo(s * 0.15, s * 0.65, s * 0.05, s * 0.3, 0, s * 0.1); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.beginPath(); ctx.arc(s * 0.62, -s * 0.45, s * 0.12, 0, TAU); ctx.arc(s * 0.42, s * 0.42, s * 0.08, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = "#5a3d5c"; ctx.beginPath(); ctx.ellipse(0, s * 0.05, s * 0.08, s * 0.5, 0, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -s * 0.5, s * 0.12, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#5a3d5c"; ctx.lineWidth = 3; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(0, -s * 0.58); ctx.quadraticCurveTo(sd * s * 0.15, -s * 0.85, sd * s * 0.25, -s * 0.9); ctx.stroke(); }
+  ctx.fillStyle = "#fff"; for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(sd * s * 0.05, -s * 0.52, s * 0.035, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  if (cur && phase === "play" && cur.kind === "wing" && D.w) { for (let i = 0; i < 2; i++) if (Math.random() < 0.3) fx.push({ x: cx + (Math.random() - 0.5) * s * 2, y: cy + (Math.random() - 0.5) * s, vx: 0, vy: -30, t: 0, l: 0.8, c: "#fff6c2", s: 2.5 }); }
+  if (cur && phase === "play") ring(cx, cy - s * 1.25, s * 0.25, curFrac());
+}
+const butterfly = { o: 0.5 };
+function drawCatScene() {
+  const s = S(), cx = W / 2, cy = sceneY() + s * 0.2, live = phase === "play" || phase === "calib";
+  ctx.fillStyle = "#d9a777"; ctx.fillRect(0, H * 0.7, W, H * 0.03);
+  const c = cur && phase === "play" && cur.kind === "cross" ? cur : null;
+  const ext = c ? clamp(amount(c), 0, 1.2) : 0, side = c ? c.side : 1, happy = c && amount(c) >= 1;
+  // yarn
+  ctx.fillStyle = "#7fb7ff"; ctx.beginPath(); ctx.arc(cx - side * s * 1.25, cy + s * 0.75, s * 0.22, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx - side * s * 1.25, cy + s * 0.75, s * 0.14, 0.5, 2.6); ctx.stroke();
+  ctx.save(); ctx.translate(cx, cy);
+  // tail
+  ctx.strokeStyle = "#f2a04a"; ctx.lineWidth = s * 0.13; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(s * 0.45, s * 0.75); ctx.quadraticCurveTo(s * 1.1, s * 0.7 + Math.sin(T * 2) * 10, s * 0.95, s * 0.1); ctx.stroke();
+  ctx.fillStyle = "#f5ad5c"; ctx.beginPath(); ctx.ellipse(0, s * 0.45, s * 0.62, s * 0.55, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff0dc"; ctx.beginPath(); ctx.ellipse(0, s * 0.55, s * 0.32, s * 0.38, 0, 0, TAU); ctx.fill();
+  // stretched paw goes across the chest toward the other side
+  const sx = side * s * 0.38, ex = lerp(side * s * 0.45, -side * s * 1.05, clamp(ext, 0, 1)), ey = lerp(s * 0.75, s * 0.2, clamp(ext, 0, 1));
+  ctx.strokeStyle = "#f5ad5c"; ctx.lineWidth = s * 0.2; ctx.beginPath(); ctx.moveTo(sx, s * 0.25); ctx.lineTo(ex, ey); ctx.stroke();
+  ctx.fillStyle = "#fff0dc"; ctx.beginPath(); ctx.arc(ex, ey, s * 0.12, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#f5ad5c"; ctx.lineWidth = s * 0.18; ctx.beginPath(); ctx.moveTo(-side * s * 0.38, s * 0.3); ctx.lineTo(lerp(-side * s * 0.35, (sx + ex) / 2, clamp(ext, 0, 1)), lerp(s * 0.8, (s * 0.25 + ey) / 2 + s * 0.08, clamp(ext, 0, 1))); ctx.stroke();
+  // head
+  const hy = -s * 0.2;
+  ctx.fillStyle = "#f5ad5c";
+  for (const e of [-1, 1]) { ctx.beginPath(); ctx.moveTo(e * s * 0.42, hy - s * 0.1); ctx.lineTo(e * s * 0.36, hy - s * 0.58); ctx.lineTo(e * s * 0.1, hy - s * 0.35); ctx.fill(); }
+  ctx.beginPath(); ctx.ellipse(0, hy, s * 0.48, s * 0.4, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#d9833a"; ctx.lineWidth = 3; for (const k of [-1, 0, 1]) { ctx.beginPath(); ctx.moveTo(k * s * 0.12, hy - s * 0.38); ctx.lineTo(k * s * 0.1, hy - s * 0.24); ctx.stroke(); }
+  ctx.strokeStyle = "#3b2b22"; ctx.lineWidth = 3; ctx.fillStyle = "#3b2b22";
+  for (const e of [-1, 1]) { if (happy || phase === "bloom") { ctx.beginPath(); ctx.arc(e * s * 0.18, hy, s * 0.07, Math.PI + 0.3, -0.3); ctx.stroke(); } else { ctx.beginPath(); ctx.ellipse(e * s * 0.18, hy, s * 0.05, s * 0.08, 0, 0, TAU); ctx.fill(); } }
+  ctx.fillStyle = "#ff8fa3"; ctx.beginPath(); ctx.moveTo(-s * 0.04, hy + s * 0.1); ctx.lineTo(s * 0.04, hy + s * 0.1); ctx.lineTo(0, hy + s * 0.15); ctx.fill();
+  ctx.strokeStyle = "#3b2b22"; ctx.lineWidth = 1.5; for (const e of [-1, 1]) for (const k of [-0.03, 0.03]) { ctx.beginPath(); ctx.moveTo(e * s * 0.15, hy + s * 0.15 + k * s); ctx.lineTo(e * s * 0.45, hy + s * 0.12 + k * s * 2); ctx.stroke(); }
+  ctx.restore();
+  if (happy) { ctx.font = `${s * 0.25}px sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#7d6a5d"; ctx.fillText("z", cx + s * 0.6, cy - s * 0.8 - (T * 20 % 20)); }
+  if (c) { arrow(cx - side * s * 0.2, cy - s * 1.05, -side); ring(cx, cy - s * 1.05, s * 0.32, curFrac()); }
+}
+function drawWindmillScene() {
+  const s = S(), cx = W / 2, cy = sceneY() - s * 0.2, live = phase === "play" || phase === "calib";
+  const target = live ? (Math.abs(D.wr.L.acc) > Math.abs(D.wr.R.acc) ? D.wr.L.acc : D.wr.R.acc) : T * 0.6;
+  spinVis = lerp(spinVis, target, 0.2);
+  ctx.fillStyle = "#fff6e6"; ctx.beginPath(); ctx.moveTo(cx - s * 0.32, H * 0.72); ctx.lineTo(cx - s * 0.18, cy); ctx.lineTo(cx + s * 0.18, cy); ctx.lineTo(cx + s * 0.32, H * 0.72); ctx.fill();
+  ctx.fillStyle = "#e86a4a"; ctx.beginPath(); ctx.moveTo(cx - s * 0.3, cy + 2); ctx.lineTo(cx, cy - s * 0.35); ctx.lineTo(cx + s * 0.3, cy + 2); ctx.fill();
+  ctx.fillStyle = "#8a5a3c"; ctx.beginPath(); ctx.roundRect(cx - s * 0.1, H * 0.72 - s * 0.3, s * 0.2, s * 0.3, 6); ctx.fill();
+  ctx.save(); ctx.translate(cx, cy - s * 0.05); ctx.rotate(spinVis);
+  for (let i = 0; i < 4; i++) { ctx.rotate(TAU / 4); ctx.fillStyle = ["#ff8fa3", "#ffd76b", "#8fd0ff", "#6fd3a8"][i]; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(s * 0.12, -s * 0.15); ctx.lineTo(s * 0.18, -s * 1.05); ctx.lineTo(0, -s * 1.0); ctx.closePath(); ctx.fill(); ctx.strokeStyle = "rgba(0,0,0,.08)"; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.fillStyle = "#3b2b22"; ctx.beginPath(); ctx.arc(0, 0, s * 0.08, 0, TAU); ctx.fill(); ctx.restore();
+  const c = cur; if (c && phase === "play" && c.kind === "circle") {
+    // a circular arrow showing the way to turn (side 1 = clockwise on screen)
+    const r = s * 1.35, a0 = T * 1.2 * (c.side > 0 ? 1 : -1);
+    ctx.strokeStyle = "rgba(47,158,110,.85)"; ctx.lineWidth = 5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(cx, cy, r, a0, a0 + (c.side > 0 ? 1.6 : -1.6), c.side < 0); ctx.stroke();
+    const ae = a0 + (c.side > 0 ? 1.6 : -1.6), hx = cx + Math.cos(ae) * r, hy = cy + Math.sin(ae) * r, tang = ae + (c.side > 0 ? Math.PI / 2 : -Math.PI / 2);
+    ctx.fillStyle = "rgba(47,158,110,.85)"; ctx.beginPath(); ctx.moveTo(hx + Math.cos(tang) * 14, hy + Math.sin(tang) * 14); ctx.lineTo(hx + Math.cos(tang + 2.4) * 12, hy + Math.sin(tang + 2.4) * 12); ctx.lineTo(hx + Math.cos(tang - 2.4) * 12, hy + Math.sin(tang - 2.4) * 12); ctx.fill();
+  }
+}
+function drawFlower(prog) {
+  const { x, y, r } = flowerPos(), id = playlist[pi] || "reed", col = PAL[id] ? PAL[id].petal : "#ff8fa3";
+  const n = Math.max(5, steps.length || 6), k = prog * n;
+  ctx.strokeStyle = "#4f9a46"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x, y + r * 0.4); ctx.lineTo(x, y + r * 2.2); ctx.stroke();
+  ctx.fillStyle = "#6fbf5a"; ctx.beginPath(); ctx.ellipse(x + r * 0.35, y + r * 1.5, r * 0.35, r * 0.15, -0.5, 0, TAU); ctx.fill();
+  const pulse = 1 + flowerPulse * 0.12 + (phase === "bloom" ? Math.sin(bloomT * 8) * 0.05 : 0);
+  for (let i = 0; i < n; i++) {
+    const open = clamp(k - i, 0, 1), a = -Math.PI / 2 + i * TAU / n;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.scale(pulse, pulse);
+    ctx.fillStyle = open > 0 ? col : "rgba(255,255,255,.55)"; ctx.globalAlpha = open > 0 ? 0.35 + open * 0.65 : 0.7;
+    const L = r * (0.35 + open * 0.65); ctx.beginPath(); ctx.ellipse(L * 0.6, 0, L * 0.6, r * 0.28 * (0.5 + open * 0.5), 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1; ctx.fillStyle = "#ffd24a"; ctx.beginPath(); ctx.arc(x, y, r * 0.3 * pulse, 0, TAU); ctx.fill();
+}
+function drawMeter(c) {
+  if (!c || !(c.kind in assist)) return;
+  const amt = clamp(amount(c), -0.3, 1.25), bw = Math.min(W * 0.55, 240), bx = W / 2 - bw / 2, f = flowerPos(), by = f.y - f.r - 30;
+  ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, 12, 6); ctx.fill();
+  ctx.fillStyle = amt >= 1 ? "#4fc28e" : "#ffb547"; ctx.beginPath(); ctx.roundRect(bx, by, bw * clamp(amt / 1.2, 0, 1), 12, 6); ctx.fill();
+  ctx.fillStyle = "#3b2b22"; ctx.fillRect(bx + bw / 1.2 - 1.5, by - 4, 3, 20);
+}
+
+// little person showing the move
+function drawDemo(c, x, y, sz, m, t) {
+  const kind = m.kind, side = m.side || 1;
+  const k = (Math.sin(t * 1.6 - Math.PI / 2) + 1) / 2, e = k * k * (3 - 2 * k), u = sz / 100;
+  c.save(); c.translate(x, y);
+  c.fillStyle = "rgba(255,255,255,.8)"; c.beginPath(); c.roundRect(-sz / 2, -sz / 2, sz, sz, sz * 0.18); c.fill();
+  c.strokeStyle = "#3b2b22"; c.fillStyle = "#3b2b22"; c.lineWidth = 4 * u; c.lineCap = "round"; c.lineJoin = "round";
+  const bendA = kind === "bend" ? side * 18 * e : 0;
+  c.save(); c.translate(0, 50 * u); c.rotate(-bendA * D2R); c.translate(0, -50 * u);
+  c.beginPath(); c.moveTo(-30 * u, 22 * u); c.quadraticCurveTo(0, 12 * u, 30 * u, 22 * u); c.lineTo(30 * u, 50 * u); c.moveTo(-30 * u, 22 * u); c.lineTo(-30 * u, 50 * u); c.stroke();
+  const arm = (sd, ex, ey, wx, wy) => { c.beginPath(); c.moveTo(sd * 30 * u, 22 * u); c.lineTo(ex * u, ey * u); c.lineTo(wx * u, wy * u); c.stroke(); };
+  if (kind === "wing" || kind === "flap") { const q = kind === "wing" ? Math.min(1, e * 1.4) : e; for (const sd of [-1, 1]) arm(sd, lerp(sd * 34, sd * 44, q), lerp(48, 28, q), lerp(sd * 34, sd * 42, q), lerp(70, -2, q)); }
+  if (kind === "bend") { const up = -side; arm(up, up * 34, -6 * e + 10 * (1 - e), up * lerp(34, 22, e), lerp(40, -40, e)); }
+  if (kind === "cross") { const sd = side; arm(sd, lerp(sd * 34, -sd * 4, e), lerp(48, 30, e), lerp(sd * 34, -sd * 40, e), lerp(70, 30, e)); arm(-sd, lerp(-sd * 34, -sd * 30, e), lerp(48, 46, e), lerp(-sd * 34, -sd * 6, e), lerp(70, 34, e)); }
+  if (kind === "circle") { const a = t * 3 * side; for (const sd of [-1, 1]) arm(sd, sd * 26, 46, sd * 18 + Math.cos(a) * 9, 32 + Math.sin(a) * 9); }
+  const roll = kind === "tilt" ? side * 22 * e : 0, yaw = kind === "turn" ? side * e : 0;
+  c.save(); c.translate(0, 8 * u); c.rotate(-roll * D2R); c.translate(0, -26 * u);
+  c.fillStyle = "#fff"; c.beginPath(); c.ellipse(0, 0, 17 * u * (1 - Math.abs(yaw) * 0.12), 20 * u, 0, 0, TAU); c.fill(); c.stroke();
+  c.fillStyle = "#3b2b22"; const fxo = -yaw * 10 * u;
+  for (const ex of [-6, 6]) { c.beginPath(); c.arc(fxo + ex * u * (1 - Math.abs(yaw) * 0.4), -3 * u, 2.4 * u, 0, TAU); c.fill(); }
+  c.beginPath(); c.arc(fxo, 6 * u, 4 * u, 0.2, Math.PI - 0.2); c.stroke();
+  c.restore(); c.restore();
+  c.strokeStyle = "#2f9e6e"; c.lineWidth = 3.5 * u;
+  if (kind === "turn" || kind === "tilt" || kind === "bend") { const d = -side, ay = -42 * u; c.beginPath(); c.moveTo(d * 6 * u, ay); c.lineTo(d * 30 * u, ay); c.moveTo(d * 22 * u, ay - 7 * u); c.lineTo(d * 30 * u, ay); c.lineTo(d * 22 * u, ay + 7 * u); c.stroke(); }
+  c.restore();
+}
+
+function drawCam() {
+  if (testMode || !stream || video.readyState < 2) return;
+  const w = clamp(W * 0.2, 64, 120), h = w * 4 / 3, x = W - w - 12, y = (parseFloat(getComputedStyle($("hud")).paddingTop) || 10) + 52;
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.clip();
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(w / vw, h / vh);
+  ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.globalAlpha = 0.85; ctx.drawImage(video, (w - vw * s) / 2, (h - vh * s) / 2, vw * s, vh * s); ctx.restore();
+  const L = level(), now = performance.now(), ok = L && L.uses === "face" ? faceOK(now) : poseOK(now);
+  ctx.lineWidth = 3; ctx.strokeStyle = ok ? "rgba(79,194,142,.95)" : "rgba(230,90,90,.95)"; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.stroke();
+}
+
+const SCENES = { owl: drawOwlScene, reed: drawReedScene, butterfly: drawButterflyScene, cat: drawCatScene, windmill: drawWindmillScene };
+function draw() {
+  const id = phase === "calib" || phase === "idle" || phase === "end" ? (playlist[pi] || "reed") : playlist[pi] || "reed";
+  drawBG(id);
+  if (phase !== "idle") { SCENES[id](); drawFlower(phase === "bloom" ? 1 : phase === "play" ? levelProg() : 0); }
+  if (phase === "play" && cur) {
+    const sz = clamp(Math.min(W, H) * 0.24, 80, 140), top = (parseFloat(getComputedStyle($("hud")).paddingTop) || 10) + (W < 560 ? 62 : 8);
+    drawDemo(ctx, W / 2, top + sz / 2, sz, cur, T);
+    if (!needNeutral) drawMeter(cur);
+  }
+  drawCam();
+  for (const f of fx) { ctx.globalAlpha = clamp(1 - f.t / f.l, 0, 1); ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, f.s, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  for (const w of words) { const k = w.t / 1.3; ctx.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3; ctx.font = `400 ${w.size}px KuaiLe, ${getComputedStyle(document.body).fontFamily}`;
+    ctx.lineWidth = 6; ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.strokeText(w.text, w.x, w.y - k * 24); ctx.fillStyle = w.c; ctx.fillText(w.text, w.x, w.y - k * 24); }
+  ctx.globalAlpha = 1;
+}
+const inDemo = $("inDemo").getContext("2d");
+let last = performance.now();
+function loop(n) {
+  const dt = Math.min(0.05, Math.max(0, (n - last) / 1000)); last = n;
+  update(dt, n); draw();
+  if (!$("intro").hidden && introMove) { const m = introMove; inDemo.clearRect(0, 0, 300, 300); drawDemo(inDemo, 150, 150, 290, Object.assign({}, m, { side: Math.sin(n / 1000 * 0.4) > 0 ? 1 : -1 }), n / 1000); }
+  requestAnimationFrame(loop);
+}
+
+// ---------------- controls ----------------
+function segInit(id, curV, set) { const bs = [...$(id).querySelectorAll("button")]; bs.forEach((b) => { b.classList.toggle("on", b.dataset.v === String(curV)); b.onclick = () => { bs.forEach((x) => x.classList.remove("on")); b.classList.add("on"); set(b.dataset.v); }; }); }
+segInit("lvSeg", intKey, (v) => { intKey = v; store.set("hall-int", v); });
+$("todayBtn").onclick = () => go(todayCombo(), true);
+$("inGo").onclick = () => beginLevel();
+$("muteBtn").onclick = () => setMuted(!muted);
+function pause(on) { if (on && !(phase === "calib" || phase === "play" || phase === "bloom")) return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => pause(false);
+$("skipLvBtn").onclick = () => { pause(false); if (phase !== "play") return; cur = null; pi++; if (pi < playlist.length) showIntro(); else endAll(); };
+$("recalBtn").onclick = () => { pause(false); const keep = { pi, si }; beginCalib(); finishAfter = keep; };
+let finishAfter = null;
+$("quitBtn").onclick = () => { pause(false); home(); };
+$("againBtn").onclick = () => go(playlist, isCombo);
+$("homeBtn").onclick = () => home();
+function home() { phase = "idle"; cur = null; stopPad(); stopCamera(); backToHall(""); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+setMuted(muted);
+// after a re-calibration from the pause screen, go back into the same room
+const _showIntro = showIntro;
+showIntro = function () { if (finishAfter && phase === "calib") { const k = finishAfter; finishAfter = null; pi = k.pi; $("hud").hidden = false; $("chip").hidden = false; phase = "play"; si = k.si; startStep(); return; } _showIntro(); };
+
+// test mode: no camera. ← → turn, A D tilt, Q E bend, Z C cross, W raise hands, R T circle, N next step
+if (testMode) {
+  const keys = new Set();
+  const apply = () => {
+    fake.yaw = keys.has("ArrowLeft") ? 42 : keys.has("ArrowRight") ? -42 : 0; fake.roll = keys.has("a") ? 22 : keys.has("d") ? -22 : 0;
+    fake.tilt = keys.has("q") ? 20 : keys.has("e") ? -20 : 0; fake.crossL = keys.has("z") ? 0.5 : -0.3; fake.crossR = keys.has("c") ? 0.5 : -0.3;
+    fake.w = keys.has("w"); fake.spin = keys.has("r") ? 1 : keys.has("t") ? -1 : 0;
+  };
+  addEventListener("keydown", (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === "n" && phase === "play" && cur) { stepDone(); return; } keys.add(k); apply(); });
+  addEventListener("keyup", (e) => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
+}
+addEventListener("resize", resize); resize(); renderHall();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
