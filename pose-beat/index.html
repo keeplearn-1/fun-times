@@ -14,8 +14,8 @@
   #startScreen .panel { margin-top:auto; }
   .lede { font-size:16px; line-height:1.6; color:var(--dim); margin:2px 0 10px; }
   .poseRow { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:min(420px,100%); margin:6px auto 4px; }
-  .poseRow div { background:rgba(255,255,255,.06); border-radius:14px; padding:6px 2px 6px; font-size:12px; color:var(--dim); }
-  .poseRow canvas { position:static; width:54px; height:54px; display:block; margin:0 auto 2px; }
+  .poseRow div { background:rgba(255,255,255,.06); border-radius:14px; padding:6px 2px 6px; font-size:12px; color:var(--dim); text-align:center; }
+  .poseRow canvas { position:static; width:64px; height:56px; display:block; margin:0 auto 2px; }
   .songs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:10px; }
   .songs button { border:0; border-radius:14px; background:rgba(255,255,255,.09); color:var(--text); padding:8px 2px; font-size:15px; min-height:56px; }
   .songs small { display:block; font-size:11px; color:var(--dim); margin-top:2px; }
@@ -270,7 +270,7 @@ let cal = null, lastHint = "", brTimer = 0, calDone = false;
 function hideAll() { ["startScreen", "loadScreen", "tutScreen", "breakScreen", "endScreen"].forEach((id) => ($(id).hidden = true)); $("chip").hidden = true; $("skipBtn").hidden = true; $("hud").hidden = true; }
 function backToStart(msg) { Beat.stop(); bot.on = false; mode = "idle"; hideAll(); $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; return false; }
 function chip(t) { const c = $("chip"); if (!t) { c.hidden = true; return; } c.hidden = false; if (c.textContent !== t) c.textContent = t;
-  const f = frameGeo(), top = mode === "play" ? f.y - f.s * 0.8 - 52 : H * 0.62; if (c._top !== top) { c._top = top; c.style.top = top + "px"; } }
+  const f = frameGeo(), top = mode === "play" ? f.y - f.s * 0.8 - 62 : H * 0.62; if (c._top !== top) { c._top = top; c.style.top = top + "px"; } }
 let zhVoice = null;
 function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
 try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
@@ -354,12 +354,12 @@ function judge(n, res) {
     const f = frameGeo();
     Kit.burst(f.x, f.y, res === "p" ? ["#ffd36b", "#fff6e6", "#ffb3d1"] : ["#8fe8c0", "#a9d8ff"], res === "p" ? 22 : 12, 260, 420);
     const word = song.kind === "hold" ? (res === "p" ? "很舒展" : "不错") : res === "p" ? "完美" : "不错";
-    Kit.word(f.x, f.y - f.s * 0.85, word, res === "p" ? "#ffd36b" : "#8fe8c0", res === "p" ? 38 : 32);
+    Kit.word(f.x, f.y - f.s * 0.15, word, res === "p" ? "#ffd36b" : "#8fe8c0", res === "p" ? 38 : 32);
   } else {
     if (song.kind === "hit") combo = 0;
     songTally.m++; if (!song.isTut) tally.m++;
     const f = frameGeo();
-    Kit.word(f.x, f.y - f.s * 0.85, song.kind === "hold" ? "下一个" : "没跟上", "#ff9fb2", 26);
+    Kit.word(f.x, f.y - f.s * 0.15, song.kind === "hold" ? "下一个" : "没跟上", "#ff9fb2", 26);
   }
 }
 function curNote(st) { return song.notes.find((n) => !n.judged && st < n.t + Math.max(song.late, n.dur)) || null; }
@@ -530,8 +530,6 @@ function drawTrack(g, st) {
     }
     g.restore();
   }
-  // 连击
-  if (combo >= 3) { g.save(); g.fillStyle = "#fff6e6"; g.font = `${Math.round(s * 0.26)}px ${FONT}`; g.textAlign = "center"; g.fillText(`${combo} 连击`, f.x, f.y - s * 1.05 - (cur && cur.kind === "hit" ? 0 : 0)); g.restore(); }
 }
 // 身上的指导小人
 function drawGuide(g, st) {
@@ -541,7 +539,7 @@ function drawGuide(g, st) {
   if (a <= 0) return;
   const sw = body.sw || fakeAnchor().sw, fa = fakeAnchor();
   const ls = body.ls || fa.ls, rs = body.rs || fa.rs;
-  const j = poseJoints(POSES[cur.id], ls, rs, sw);
+  const j = poseJoints(POSES[cur.id], ls, rs, sw); j.lh = j.rh = null;
   const ok = evalPose(cur.id, body).ok && seen();
   skeleton(g, j, ok ? `rgba(143,232,192,${0.85 * a})` : `rgba(169,216,255,${0.75 * a})`, Math.max(8, sw * 0.12), ok ? null : [sw * 0.18, sw * 0.12]);
 }
@@ -579,7 +577,7 @@ function draw(dt) {
     const st = Beat.now();
     drawBody(g); drawGuide(g, st); drawTop(g, st); drawTrack(g, st);
     chip(lastHint && !isDemo ? lastHint : isDemo ? "演示：小人自己跳，你看看怎么玩" : "");
-  } else if (mode === "cal") { drawBody(g); if (cal && cal.step > 0) { const id = cal.step === 1 ? "Y" : "T"; const sw = body.sw || fakeAnchor().sw, fa = fakeAnchor(); skeleton(g, poseJoints(POSES[id], body.ls || fa.ls, body.rs || fa.rs, sw), evalPose(id, body).ok ? "rgba(143,232,192,.85)" : "rgba(169,216,255,.7)", Math.max(8, sw * 0.12), [sw * 0.18, sw * 0.12]); } }
+  } else if (mode === "cal") { drawBody(g); if (cal && cal.step > 0) { const id = cal.step === 1 ? "Y" : "T"; const sw = body.sw || fakeAnchor().sw, fa = fakeAnchor(); skeleton(g, Object.assign(poseJoints(POSES[id], body.ls || fa.ls, body.rs || fa.rs, sw), { lh: null, rh: null }), evalPose(id, body).ok ? "rgba(143,232,192,.85)" : "rgba(169,216,255,.7)", Math.max(8, sw * 0.12), [sw * 0.18, sw * 0.12]); } }
   Kit.fx(dt);
 }
 
@@ -603,8 +601,8 @@ $("homeBtn").onclick = () => backToStart();
 
 // 开头的姿势图
 for (const id of ["Y", "T", "M", "L", "R", "F", "C", "SL"]) {
-  const d = document.createElement("div"), c = document.createElement("canvas"); c.width = 108; c.height = 108;
-  const g = c.getContext("2d"); g.scale(2, 2); figure(g, id, 27, 30, 46, FAM[POSES[id].fam], 3.2);
+  const d = document.createElement("div"), c = document.createElement("canvas"); c.width = 128; c.height = 112;
+  const g = c.getContext("2d"); g.scale(2, 2); figure(g, id, 32, 34, 52, FAM[POSES[id].fam], 3.4);
   d.append(c, POSES[id].name); $("poseRow").appendChild(d);
 }
 
