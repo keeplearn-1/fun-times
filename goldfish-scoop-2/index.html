@@ -66,6 +66,8 @@ video { display:none; }
       <button id="buyGold" aria-pressed="false"><span>带金网出门<small>开局 40 秒不会破，还会引来一条闪光的</small></span><b>80 币</b></button>
     </div>
     <div class="row"><button class="btn" id="startBtn">开摄像头，去捞鱼</button></div>
+    <div class="row"><button class="btn ghost" id="sportBtn">运动局 · 站着玩 90 秒</button></div>
+    <p class="dim" style="text-align:center;margin:6px 0 0">要蹲下、拉绳、踮脚。手机立在桌上，人往后站，让镜头看到头、肩膀和手。</p>
     <div class="row"><button class="btn ghost" id="learnBtn">先练一下</button><button class="btn ghost" id="dexBtn">图鉴</button><button class="btn ghost" id="tankBtn">我的鱼缸</button><button class="btn ghost" id="saveBtn">存档</button><button class="btn ghost" id="touchBtn">用手指玩</button></div>
     <p class="dim" id="msg">坐着站着都行，让摄像头看到你的手。第一次玩会先带你练一下。画面只留在你的设备里。</p>
   </div>
@@ -267,7 +269,7 @@ function stepNet(dt) {
     if (inNow) { net.y = Math.min(net.y, WL - netR() * 0.35); inNow = false; if ((cool.bonk ?? -9) < Kit.T - 1) { cool.bonk = Kit.T; bonk(); } once("ice", 8, 2); }
     else { net.y = Math.max(net.y, WL + netR() * 0.4); inNow = true; once("iceUp", 8, 2); }
   }
-  if (!inNow && phase === "play") for (const f of fish) if (f.state === "jump" && Math.hypot(f.x - net.x, f.y - net.y) < netR() * 1.1) { f.state = "fly"; Kit.burst(f.x, f.y, ["#ffe27a", "#fff", "#8fd0ff"], 22, 300, 400, 4); Kit.word(f.x, f.y - R, "空中接住！", "#ffe27a", 46); lines("air", 3); bank([f], 2); }
+  if (!inNow && phase === "play") for (const f of fish) if (f.state === "jump" && !f.sportJump && Math.hypot(f.x - net.x, f.y - net.y) < netR() * 1.1) { f.state = "fly"; Kit.burst(f.x, f.y, ["#ffe27a", "#fff", "#8fd0ff"], 22, 300, 400, 4); Kit.word(f.x, f.y - R, "空中接住！", "#ffe27a", 46); lines("air", 3); bank([f], 2); }
   if (inNow && !net.inW) { net.inW = true; ripple(net.x, 1); plop(); }
   else if (!inNow && net.inW) { net.inW = false; lift(); }
   if (!net.inW) return;
@@ -365,13 +367,19 @@ async function camera() {
   if (!lm) { $("loadText").textContent = "往盆里放鱼"; try { const base = new URL("../mp/", location.href).href, v = await import(base + "vision_bundle.mjs"), fs = await v.FilesetResolver.forVisionTasks(base.replace(/\/$/, "")), buf = new Uint8Array(await (await fetch(base + "hand_model.wasm")).arrayBuffer());
     const o = (d) => ({ baseOptions: { modelAssetBuffer: buf, delegate: d }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.45, minHandPresenceConfidence: 0.45, minTrackingConfidence: 0.45 });
     try { lm = await v.HandLandmarker.createFromOptions(fs, o("GPU")); } catch { lm = await v.HandLandmarker.createFromOptions(fs, o("CPU")); } } catch (e) { console.error(e); return id === loadId && back("手势识别没加载成功，刷新再试，或者用手指玩。"); } }
+  if (wantSport && !plm) { $("loadText").textContent = "准备看身体"; try { const base = new URL("../mp/", location.href).href, v = await import(base + "vision_bundle.mjs"), fs = await v.FilesetResolver.forVisionTasks(base.replace(/\/$/, "")), buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+    const o = (d) => ({ baseOptions: { modelAssetBuffer: buf, delegate: d }, runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+    try { plm = await v.PoseLandmarker.createFromOptions(fs, o("GPU")); } catch { plm = await v.PoseLandmarker.createFromOptions(fs, o("CPU")); } } catch (e) { console.error(e); wantSport = false; return id === loadId && back("身体识别没加载成功，刷新再试。"); } }
   if (id !== loadId) return; $("loadScreen").hidden = true; mode = "cam"; begin();
 }
 function stopCam() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
-function track() { if (!lm || !stream || video.readyState < 2 || video.currentTime === lastV) return; lastV = video.currentTime; let r; try { r = lm.detectForVideo(video, performance.now()); } catch { return; } if (r.landmarks && r.landmarks.length) ingest(r.landmarks); }
+function track() { if (!lm || !stream || video.readyState < 2 || video.currentTime === lastV) return; lastV = video.currentTime; let r;
+  // 运动局：身体和手轮流看，准备阶段只看身体
+  if (sport && plm) { poseFlip = !poseFlip; if (phase === "sport" || poseFlip) { try { r = plm.detectForVideo(video, performance.now()); } catch { return; } if (r.landmarks && r.landmarks.length) ingestPose(r.landmarks); return; } }
+  try { r = lm.detectForVideo(video, performance.now()); } catch { return; } if (r.landmarks && r.landmarks.length) ingest(r.landmarks); }
 // 手心 = 手腕和四个指根的平均；画面中间那一块放大到全屏，手不用伸太远。哪只手离网近就跟哪只，两只手靠在一起就是大网
 function ingest(hands) {
-  const { W, H } = Kit;
+  const { W, H } = Kit; if (sport) { body.hw = hands; body.hwT = Kit.T; if (sport.ev || phase === "sport") { net.seenT = Kit.T; return; } }
   const pts = hands.map((p) => { const q = [0, 5, 9, 13, 17].reduce((a, i) => ({ x: a.x + p[i].x / 5, y: a.y + p[i].y / 5 }), { x: 0, y: 0 }); return { x: W * (0.5 + (0.5 - q.x) * 1.5), y: H * (0.5 + (q.y - 0.5) * 1.5) }; });
   net.hands = pts;
   if (pts.length >= 2 && Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) < R * 3.2) return setNet((pts[0].x + pts[1].x) / 2, (pts[0].y + pts[1].y) / 2, true, Kit.T);
@@ -402,19 +410,19 @@ function stepLearn(dt) {
   function next() { L.step++; L.t = 0; if (ok()) I.bell(now(), 84, 0.08, 0.6, sfx()); }
 }
 function hideAll() { for (const id of ["startScreen", "endScreen", "dexScreen", "loadScreen", "tankScreen", "saveScreen"]) $(id).hidden = true; }
-function begin() { if (testPond) pond = testPond;
+function begin() { if (testPond) pond = testPond; sport = wantSport ? newSport() : null; lastSport = wantSport; wantSport = false;
   Beat.init(); layout(); hideAll();
   nets = PAPER; special = null;
   if (buy.extra && wallet >= 30) { wallet -= 30; nets++; } if (buy.gold && wallet >= 80) { wallet -= 80; special = { kind: "gold", left: 40 }; } buy = { extra: false, gold: false }; ST.set("scoop2-coins", wallet);
   score = 0; left = ROUND; nextIron = 80; ironN = 0; order = null; orderT = 6; jumpT = 5; riseT = 2; bubs = []; freshVar = []; fish = []; ripples = []; flyers = []; reveals = []; got = {}; fresh = []; count = 0; bucketN = 0; cool = {}; lowSaid = tenSaid = false; keliMood = 0; flash = 0;
   Object.assign(net, { inW: false, hp: 100, held: [], torn: 0, hist: [], sp: 0, hand: false, seenT: -9, tear: [], big: false, hands: null }); net.x = Kit.W / 2; net.y = Kit.H * 0.22;
-  spawnT = 0; learn = wantLearn || !ST.get("scoop2-learned", false) ? { step: mode === "cam" ? 0 : 1, t: 0, got: false } : null; wantLearn = false;
+  spawnT = 0; learn = !sport && (wantLearn || !ST.get("scoop2-learned", false)) ? { step: mode === "cam" ? 0 : 1, t: 0, got: false } : null; wantLearn = false;
   if (learn) { net.x = Kit.W * 0.25; net.y = WL - R * 1.5; const [a, b] = zoneY(0); fish.push({ sp: PRACTICE, practice: true, z: 0, x: Kit.W * 0.5, y: (a + b) / 2, ty: (a + b) / 2, dir: 1, v: 22, ph: 0, turnT: 99, state: "swim", flee: 0, tNet: 0, ox: 0, oy: 0 }); } else stock();
   Kit.clear(); $("hud").hidden = false;
   if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.05); } catch (e) {}
   mbus = Beat.bus(1); Beat.start(0.15); nextBar = 0; barIdx = 0;
   waitT = 0; $("skipBox").hidden = !learn;
-  phase = learn ? "learn" : mode === "cam" ? "wait" : "play"; if (phase === "play") startTalk();
+  phase = sport ? "sport" : learn ? "learn" : mode === "cam" ? "wait" : "play"; if (phase === "play") startTalk();
 }
 function finish() {
   if (phase === "learn") { net.torn = 0; nets = Math.max(nets, 1); net.hp = 100; return; }
@@ -427,21 +435,23 @@ function finish() {
   $("endNew").textContent = (fresh.length ? "图鉴新收录：" + fresh.map((id) => BYID[id].n).join("、") : `${PONDS[pond].n}图鉴 ${have} / ${inPond.length}`) + (freshVar.length ? "　新变色款：" + freshVar.map((id) => BYID[id].n).join("、") : "");
   const shiny = Object.keys(got).some((id) => BYID[id].t === 2);
   const tt = shiny ? ["闪光登场", "克里：（眼睛亮了）闪光的你都捞得到，明天请你吃冰淇淋。"] : count >= 12 ? ["满满一桶", "克里：浑水里还能捞这么多，你是闭着眼都能捞吧。"] : count >= 1 ? ["收摊啦", "克里：下次往深水里蹲一蹲，大影子里藏着好东西。"] : ["一条都没有？", "克里：（偷偷塞给你一条小金鱼）这条送你，别告诉别人。"];
+  if (sport) { const c = sport.cnt, tot = ST.get("scoop2-sportTotal", { squat: 0, pull: 0, tip: 0 }); for (const k of ["squat", "pull", "tip"]) tot[k] = (tot[k] || 0) + c[k]; ST.set("scoop2-sportTotal", tot); tt[0] = "运动局收摊"; tt[1] = `这局蹲了 ${c.squat} 次，拉绳 ${c.pull} 下，踮脚 ${c.tip} 次。一共蹲了 ${tot.squat} 次，拉了 ${tot.pull} 下，踮了 ${tot.tip} 次。`; }
   $("endTitle").textContent = tt[0]; $("endSay").textContent = tt[1]; setTimeout(() => { if (phase === "end") $("endScreen").hidden = false; }, 2200);
 }
-function home() { phase = "idle"; learn = null; $("skipBox").hidden = true; stopCam(); if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.1); } catch (e) {} Beat.stop(); $("hud").hidden = true; hideAll(); $("startScreen").hidden = false; shopUI(); pondUI(); }
+function home() { phase = "idle"; learn = null; sport = null; $("skipBox").hidden = true; stopCam(); if (mbus) try { mbus.gain.setTargetAtTime(0, Beat.t, 0.1); } catch (e) {} Beat.stop(); $("hud").hidden = true; hideAll(); $("startScreen").hidden = false; shopUI(); pondUI(); }
 
 function step(dt) {
   const T = Kit.T;
   if (phase === "wait") { const seen = T - net.seenT < 0.4; waitT = seen ? waitT + dt : Math.max(0, waitT - dt * 2); if (test || waitT > 0.8) { phase = "play"; startTalk(); } }
   if (phase === "learn") { stepNet(dt); if (learn) stepLearn(dt); }
+  if (phase === "sport") stepSport(dt);
   if (phase === "play") {
     stepNet(dt); if (phase !== "play") return;
-    if (!net.lost || mode === "touch") left -= dt;
+    if (sport ? !bodyLost() : !net.lost || mode === "touch") left -= dt;
     if (left <= 10 && !tenSaid) { tenSaid = true; lines("ten", 2); }
     if (left <= 0) { left = 0; for (const f of net.held.slice()) release(f); return finish(); }
     if (ROUND - left > 8) { const big = fish.find((f) => f.z === 2 && f.sp.s === 3 && f.state === "swim"); if (big) once("deep", 40, 1); }
-    spawner(dt); pondLife(dt); stepOrder(dt); Kit.hud(score, "币");
+    spawner(dt); if (sport) { if (test && mode === "touch") fakeBody(); sportPlay(dt); } if (!(sport && sport.ev)) pondLife(dt); if (!sport) stepOrder(dt); Kit.hud(score, "币");
   }
   if (phase !== "idle") updFish(dt, T);
   stepReveals(dt);
@@ -451,11 +461,157 @@ function step(dt) {
   keliMood = Math.max(0, keliMood - dt); flash = Math.max(0, flash - dt);
 }
 
+// ---------- 运动局：手机放近也行，只看头、肩膀和手腕 ----------
+// 下蹲 = 肩膀往下掉够深（或者蹲出了画面），再站回来；踮脚 = 肩膀和头一起往上；拉绳 = 手腕从头顶上方拉到胸口以下
+let plm = null, sport = null, wantSport = false, lastSport = false, poseFlip = false;
+const SPORT_ROUND = 90, SPORT_N = { easy: { squat: 4, pull: 8, tip: 6, dip: 0.45, rise: 0.08 }, normal: { squat: 6, pull: 12, tip: 8, dip: 0.6, rise: 0.1 } };
+const SPORT_PRAC = [{ k: "squat", n: 1, t: "练习：背挺直，蹲下去，再站起来" }, { k: "pull", n: 2, t: "练习：手举过头顶，往下拉到胸口，左右手各一次" }, { k: "tip", n: 1, t: "练习：踮一下脚尖，或者原地小跳一下" }];
+const body = { seenT: -9, sy: 0.5, ny: 0.3, sx: 0.5, sw: 0.3, wr: [null, null], hw: [], hwT: -9, lastDrop: 0 };
+const SN = () => SPORT_N[lv];
+function newSport() { return { phase: "calib", calT: 0, hist: [], base: null, step: 0, got: 0, ev: null, nextT: 4, order: [], cnt: { squat: 0, pull: 0, tip: 0 }, sq: "up", tipUp: false, arm: [false, false], lastW: [null, null], msg: "", fake: { drop: 0, rise: 0, wr: [null, null] } }; }
+const vAsp = () => (video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 4 / 3);
+const bodyLost = () => Kit.T - body.seenT > 0.6;
+function ingestPose(lms) {
+  const p = lms && lms[0]; if (!p || p.length < 17) return; const vis = (i) => p[i].visibility ?? 1;
+  if (vis(11) < 0.5 || vis(12) < 0.5) return;
+  const a = vAsp(), sy = (p[11].y + p[12].y) / 2, sx = (p[11].x + p[12].x) / 2, sw = Math.hypot((p[11].x - p[12].x) * a, p[11].y - p[12].y), ny = p[0].y;
+  const first = Kit.T - body.seenT > 0.5, k = first ? 1 : 0.55;
+  body.sy = lerp(body.sy, sy, k); body.sx = lerp(body.sx, sx, k); body.ny = lerp(body.ny, ny, k); body.sw = lerp(body.sw, sw, first ? 1 : 0.3); body.seenT = Kit.T;
+  body.wr = [15, 16].map((i) => (vis(i) >= 0.35 ? { x: p[i].x, y: p[i].y } : null));
+}
+function wristsNow() { const w = body.wr.slice(); if (Kit.T - body.hwT < 0.3) for (const h of body.hw) { const q = h[0]; w[q.x > body.sx ? 0 : 1] = { x: q.x, y: q.y }; } return w; }
+function sportDetect(dt) {
+  const s = sport, b = s.base, out = []; if (!b) return out; const n = SN(), seen = !bodyLost();
+  const drop = seen ? (body.sy - b.sy) / b.sw : body.lastDrop; if (seen) body.lastDrop = drop;
+  if (s.sq === "up") { if (seen ? drop >= n.dip : body.lastDrop >= n.dip * 0.6) { s.sq = "down"; out.push("down"); } }
+  else if (seen && drop <= n.dip * 0.4) { s.sq = "up"; out.push("squat"); }
+  const rise = -drop, nrise = (b.ny - body.ny) / b.sw;
+  if (!s.tipUp) { if (seen && s.sq === "up" && rise >= n.rise && nrise >= n.rise * 0.6) { s.tipUp = true; out.push("tip"); } }
+  else if (!seen || rise <= n.rise * 0.4) s.tipUp = false;
+  const wr = wristsNow(), top = body.sy - 0.3 * b.sw, low = body.sy + 0.2 * b.sw;
+  for (let i = 0; i < 2; i++) { const w = wr[i], o = s.lastW[i];
+    if (!w) { if (o && o.y < top) s.arm[i] = true; continue; } // 手举出画面上方也算举起来了
+    if (w.y <= top) s.arm[i] = true; else if (s.arm[i] && w.y >= low) { s.arm[i] = false; out.push("pull"); } }
+  s.lastW = wr;
+  if (seen && !s.ev && s.sq === "up" && Math.abs(drop) < 0.12) { const k = Math.min(1, dt * 0.3); b.sy = lerp(b.sy, body.sy, k); b.ny = lerp(b.ny, body.ny, k); }
+  return out;
+}
+function fakeBody() { const f = sport.fake; body.seenT = Kit.T; body.sw = 0.3; body.sx = 0.5; body.sy = 0.5 + (f.drop - f.rise) * 0.3; body.ny = body.sy - 0.18; body.wr = f.wr.slice(); }
+function stepSport(dt) {
+  const s = sport; if (test && mode === "touch") fakeBody(); const seen = !bodyLost();
+  if (s.phase === "calib") {
+    if (!seen) { s.calT = Math.max(0, s.calT - dt * 2); s.hist = []; s.msg = "让镜头看到你的头和两边肩膀"; return; }
+    if (body.sw > 0.55) { s.calT = Math.max(0, s.calT - dt * 2); s.msg = "离手机远一点"; return; }
+    if (body.ny < 0.08) { s.calT = Math.max(0, s.calT - dt * 2); s.msg = "头快出画面了，往后站一点"; return; }
+    if (body.sy > 0.62) { s.calT = Math.max(0, s.calT - dt * 2); s.msg = "手机放高一点，让肩膀在画面中间"; return; }
+    s.hist.push({ t: Kit.T, y: body.sy }); s.hist = s.hist.filter((h) => Kit.T - h.t < 1);
+    const ys = s.hist.map((h) => h.y), still = Math.max(...ys) - Math.min(...ys) < 0.06 * body.sw;
+    s.calT = still ? s.calT + dt : Math.max(0, s.calT - dt); s.msg = "站直，手放下，先别动";
+    if (s.calT >= 1.5) { s.base = { sy: body.sy, ny: body.ny, sw: body.sw }; if (ok()) [76, 81, 84].forEach((m, i) => I.bell(now() + i * 0.08, m, 0.1, 0.8, sfx()));
+      if (!ST.get("scoop2-sportLearned", false)) { s.phase = "practice"; s.step = 0; s.got = 0; $("skipBox").hidden = false; } else startSportPlay(); }
+    return;
+  }
+  if (s.phase === "practice") {
+    const P = SPORT_PRAC[s.step];
+    for (const e of sportDetect(dt)) { if (e === "down") s.downT = Kit.T; if (e !== P.k) continue; s.got++; s.cnt[e]++; Kit.word(Kit.W / 2, Kit.H * 0.5, s.got >= P.n ? "做对了！" : `${s.got} / ${P.n}`, "#ffe27a", 48); if (ok()) I.bell(now(), 84, 0.1, 0.6, sfx()); }
+    if (s.got >= P.n) { s.step++; s.got = 0; if (s.step >= SPORT_PRAC.length) { ST.set("scoop2-sportLearned", true); startSportPlay(); } }
+  }
+}
+function startSportPlay() { sport.phase = "play"; sport.nextT = 4; $("skipBox").hidden = true; phase = "play"; left = SPORT_ROUND; sayText("站好了！先捞鱼，大鱼来了就跟着小人做"); }
+function sportPlay(dt) {
+  const s = sport, evs = sportDetect(dt);
+  if (!s.ev) { s.nextT -= dt; if (s.nextT <= 0 && !net.held.length && !reveals.length && left > 8) startEv(); return; }
+  const e = s.ev; e.t += dt;
+  for (const x of evs) {
+    if (x === "down" && e.k === "squat") { e.downT = Kit.T; splash(0.1); ripple(e.x, 2); }
+    if (x !== e.k) continue; s.cnt[x]++;
+    if (e.k === "tip") { const f = fish.find((q) => q.sportJump && (q.state === "jump" || (q.state === "pre" && q.preT < 0.35)));
+      if (f) { f.state = "fly"; Kit.burst(f.x, f.y, ["#ffe27a", "#fff", "#8fd0ff"], 22, 300, 400, 4); Kit.word(f.x, f.y - R, "接住！", "#ffe27a", 46); bank([f], 2); e.got++; } else Kit.word(Kit.W / 2, WL - R * 0.6, "早了一点，等它跳出来", "#fff4d6", 34); }
+    else { e.got++; Kit.word(e.x, Math.max(WL, e.y - R * 1.6), `${e.got} / ${e.need}`, "#ffe27a", 50); if (ok()) I.bell(now(), 72 + Math.min(e.got, 12), 0.1, 0.5, sfx()); }
+  }
+  if (e.k === "tip") {
+    const flying = fish.some((q) => q.sportJump && (q.state === "pre" || q.state === "jump")); e.launchT -= dt;
+    if (!flying && e.launchT <= 0) { if (e.launched < e.need) launchJumper(e); else endEv(`跳跳鱼接住 ${e.got} / ${e.need}`); }
+    return;
+  }
+  e.y = lerp(e.y, lerp(e.y0, WL + R * 0.8, e.got / e.need), 1 - Math.exp(-dt * 4));
+  if (e.got >= e.need) { const f = { sp: e.sp, x: e.x, y: e.y, z: 2, state: "swim", dir: e.dir }; Kit.burst(e.x, WL, ["#8fd0c8", "#d8f1ff", "#ffe27a"], 30, 320, 700, 4); splash(0.14); bank([f], 2); endEv(e.k === "squat" ? "深水大鱼上来了！" : "鲤鱼拉上来了！"); }
+  else if (e.t > e.limit) endEv("大鱼挣脱跑了，下次再来");
+}
+function bigSp() { const pool = SP.filter((x) => x.p === pond && x.t !== 3); const big = pool.filter((x) => x.s === 3); return pick(big.length ? big : pool.filter((x) => x.s >= 2).length ? pool.filter((x) => x.s >= 2) : pool); }
+function startEv() {
+  const s = sport; if (!s.order.length) { s.order = ["squat", "pull", "tip"].sort(() => Math.random() - 0.5); if (s.order[0] === s.lastK) s.order.push(s.order.shift()); }
+  const k = s.order.shift(), n = SN(); s.lastK = k; for (const f of net.held.slice()) release(f); net.y = WL - R * 2.5; net.inW = false;
+  if (k === "tip") s.ev = { k, need: n.tip, got: 0, t: 0, launched: 0, launchT: 1.2 };
+  else { const y0 = tub.b - R * 1.4; s.ev = { k, need: n[k], got: 0, t: 0, limit: k === "squat" ? 40 : 30, sp: bigSp(), x: Kit.W * 0.55, y0, y: y0, dir: Math.random() < 0.5 ? 1 : -1, downT: -9 }; }
+  sayText(k === "squat" ? "深水里有条大鱼！蹲下去捞" : k === "pull" ? "鲤鱼咬钩了！拉绳子" : "跳跳鱼要来了，准备踮脚", 4);
+  if (ok()) [67, 72, 79].forEach((m, i) => I.bell(now() + i * 0.1, m, 0.1, 0.9, sfx()));
+}
+function launchJumper(e) {
+  let sp = roll(0); for (let i = 0; i < 6 && (sp.t === 3 || sp.s === 3); i++) sp = roll(0);
+  const hs = pond === "ice" ? holes() : null, x = hs ? pick(hs).x : lerp(tub.l + R * 3, tub.r - R * 3, Math.random()), dir = x > Kit.W / 2 ? -1 : 1;
+  fish.push({ sp, z: 0, x, y: WL + R, dir, v: 40, ph: Math.random() * 9, turnT: 3, ty: WL + R, state: "pre", preT: 1.0, flee: 0, tNet: 0, ox: 0, oy: 0, sportJump: true });
+  e.launched++; e.launchT = 0.7; if (ok()) I.bell(now(), 88, 0.08, 0.3, sfx());
+}
+function endEv(msg) { sport.ev = null; sport.nextT = 5; sayText(msg, 4); }
+// 小人示范：k 是动画进度 0..1
+function stick(g, x, y, s, kind, k) {
+  const c = "#fff4d6"; g.strokeStyle = c; g.fillStyle = c; g.lineWidth = Math.max(3, s * 0.09); g.lineCap = "round"; g.lineJoin = "round";
+  const bounce = Math.sin(k * Math.PI), sq = kind === "squat" ? bounce : 0, tip = kind === "tip" ? bounce : 0;
+  const lift = tip * s * 0.14, hipY = y - s * 1.0 + sq * s * 0.42 - lift, hipX = x - sq * s * 0.18, kneeX = x + sq * s * 0.28, kneeY = y - s * 0.5 + sq * s * 0.12 - lift * 0.6;
+  const shY = hipY - s * 0.62, shX = hipX + sq * s * 0.1, headY = shY - s * 0.24;
+  const ln = (pts) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.stroke(); };
+  for (const d of [-1, 1]) ln([[hipX, hipY], [kneeX + d * s * 0.06, kneeY], [x + d * s * 0.12, y - lift * 0.5], [x + d * s * 0.12 + s * 0.16, y - (tip ? 0 : 0)]]);
+  ln([[hipX, hipY], [shX, shY]]); g.beginPath(); g.arc(shX, headY, s * 0.16, 0, 7); g.fill();
+  if (kind === "pull") { for (const d of [-1, 1]) { const u = d < 0 ? k : (k + 0.5) % 1, up = u < 0.5 ? 1 - u * 2 : (u - 0.5) * 2, hy = lerp(shY + s * 0.25, shY - s * 0.62, up); ln([[shX, shY], [shX + d * s * 0.22, lerp(shY + s * 0.1, shY - s * 0.3, up)], [shX + d * s * 0.08, hy]]); }
+    g.strokeStyle = "#e9c98a"; g.lineWidth = Math.max(2, s * 0.05); ln([[shX, shY - s * 0.9], [shX, y]]); }
+  else if (kind === "squat") { for (const d of [-1, 1]) ln([[shX, shY], [shX + s * 0.42 * sq + d * s * 0.05, shY + s * 0.32 * (1 - sq)]]); }
+  else for (const d of [-1, 1]) ln([[shX, shY], [shX + d * s * 0.18, shY + s * 0.45]]);
+  g.lineCap = "butt";
+}
+function drawSport(g, W, H, T) {
+  const s = sport; if (!s) return;
+  let txt = "", sub = "", kind = "stand", prog = null;
+  const e = s.ev, lost = bodyLost();
+  if (s.phase === "calib") { txt = s.msg || "站好"; sub = "手机立起来放远一点，头、肩膀、手都要在画面里"; prog = s.calT / 1.5; }
+  else if (s.phase === "practice") { const P = SPORT_PRAC[s.step]; txt = P.t; sub = `练习 ${s.step + 1} / ${SPORT_PRAC.length} · ${s.got} / ${P.n}`; kind = P.k; }
+  else if (e) { kind = e.k; txt = e.k === "squat" ? (s.sq === "down" ? "好，站起来！" : "深水大鱼！背挺直蹲下去，再站起来") : e.k === "pull" ? "鲤鱼咬钩！两手轮流：举过头顶，往下拉到胸口" : "跳跳鱼！看到它跳出水面就踮脚"; sub = e.k === "tip" ? `接住 ${e.got} / ${e.need}` : `${e.got} / ${e.need}`; }
+  if (lost && s.phase !== "calib") { txt = "看不到你的肩膀了，往后站一点"; }
+  if (!txt) return;
+  const fs = clamp(W * 0.045, 22, 40); g.font = `${fs}px KuaiLe, "Noto Sans SC", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+  let ls = [txt]; if (g.measureText(txt).width > W * 0.84) { const m = Math.ceil(txt.length / 2); ls = [txt.slice(0, m), txt.slice(m)]; }
+  ls.forEach((l, i) => { const y = H * 0.13 + i * fs * 1.2; g.lineWidth = 9; g.strokeStyle = "rgba(10,14,30,.9)"; g.strokeText(l, W / 2, y); g.fillStyle = "#fff4d6"; g.fillText(l, W / 2, y); });
+  if (sub) { g.font = `800 ${fs * 0.9}px KuaiLe, sans-serif`; const y = H * 0.13 + ls.length * fs * 1.2 + 4; g.lineWidth = 7; g.strokeStyle = "rgba(10,14,30,.9)"; g.strokeText(sub, W / 2, y); g.fillStyle = "#ffe27a"; g.fillText(sub, W / 2, y); }
+  if (e && e.limit) { const bw = W * 0.24, x = W / 2 - bw / 2, y = H * 0.13 + ls.length * fs * 1.2 + fs * 0.75; g.fillStyle = "rgba(255,255,255,.2)"; rr(g, x, y, bw, 8, 4); g.fill(); g.fillStyle = "#7ee08a"; rr(g, x, y, bw * clamp(1 - e.t / e.limit, 0, 1), 8, 4); g.fill(); }
+  // 左下角：小人示范 + 身体高度刻度
+  const u = clamp(Math.min(W, H) * 0.1, 44, 78), bx = tub.l + u * 2.2 + 14, by = tub.b - u * 1.75 - 10, ground = by + u * 1.45;
+  g.fillStyle = "rgba(14,30,40,.85)"; rr(g, bx - u * 2.2, by - u * 1.65, u * 4.4, u * 3.4, 18); g.fill();
+  const period = kind === "pull" ? 1.2 : kind === "tip" ? 1.0 : 2.2; stick(g, bx - u * 0.6, ground, u * 1.0, kind, (T % period) / period);
+  if (s.base && kind !== "pull") { const n = SN(), gx = bx + u * 1.35, top = by - u * 1.35, bot = by + u * 1.25, toY = (d) => lerp(top, bot, clamp((d + 0.4) / (n.dip + 0.8), 0, 1));
+    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 6; g.beginPath(); g.moveTo(gx, top); g.lineTo(gx, bot); g.stroke();
+    const mark = (d, col, t) => { const y = toY(d); g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.moveTo(gx - 14, y); g.lineTo(gx + 14, y); g.stroke(); g.font = `${u * 0.24}px KuaiLe, sans-serif`; g.fillStyle = col; g.textAlign = "left"; g.fillText(t, gx + 17, y); };
+    mark(0, "#fff4d6", "站"); if (kind !== "tip") mark(n.dip, "#ffb35c", "蹲"); if (kind === "tip" || kind === "stand") mark(-n.rise, "#7ee08a", "踮");
+    if (!lost) { const d = (body.sy - s.base.sy) / s.base.sw; g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(gx, toY(d), 9, 0, 7); g.fill(); g.textAlign = "center"; } }
+  if (kind === "pull" && s.base) { const gx = bx + u * 1.35; s.arm.forEach((a, i) => { const y = by - u * 0.6 + i * u * 0.9; g.fillStyle = a ? "#7ee08a" : "rgba(255,255,255,.25)"; g.beginPath(); g.arc(gx, y, u * 0.2, 0, 7); g.fill(); g.font = `${u * 0.22}px KuaiLe, sans-serif`; g.fillStyle = "#fff4d6"; g.textAlign = "center"; g.fillText(i ? "右" : "左", gx, y + u * 0.36); }); }
+  if (prog != null) { const cx = W / 2, cy = H * 0.5, r = u * 0.9; g.strokeStyle = "rgba(255,255,255,.25)"; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); g.strokeStyle = "#7ee08a"; g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + clamp(prog, 0, 1) * 6.283); g.stroke(); }
+  g.textAlign = "center";
+}
+function drawSportEv(g, W, H, T) {
+  const e = sport && sport.ev; if (!e || e.k === "tip") return;
+  const L = lenOf(e.sp) * 1.35, sil = silhouette(e.sp, L), w = sil.width, h = sil.height, wig = Math.sin(T * (e.k === "pull" ? 11 : 3)) * (e.k === "pull" ? 0.12 : 0.05);
+  const gl = g.createRadialGradient(e.x, e.y, 4, e.x, e.y, L * 1.1); gl.addColorStop(0, `rgba(255,215,110,${0.4 + 0.15 * Math.sin(T * 5)})`); gl.addColorStop(1, "rgba(255,215,110,0)"); g.fillStyle = gl; g.fillRect(e.x - L * 1.1, e.y - L * 1.1, L * 2.2, L * 2.2);
+  if (e.k === "pull") { g.strokeStyle = "#e9c98a"; g.lineWidth = 6; g.beginPath(); g.moveTo(e.x, H * 0.02); g.quadraticCurveTo(e.x + Math.sin(T * 9) * 10, (e.y + H * 0.02) / 2, e.x + e.dir * L * 0.42, e.y); g.stroke(); }
+  g.save(); g.translate(e.x, e.y); g.rotate(wig); g.scale(e.dir, 1); g.globalAlpha = 0.85; g.drawImage(sil, -w / 2, -h / 2, w, h); g.globalAlpha = 0.3; creature(g, e.sp, 0, 0, L, 1, T, false, true); g.globalAlpha = 1; g.restore();
+  if (e.k === "squat") { const dip = clamp(1 - (Kit.T - e.downT) / 0.9, 0, 1), ny = lerp(e.y - L * 0.55, e.y + L * 0.2, dip), r = L * 0.75;
+    g.strokeStyle = "#ff9a2a"; g.lineWidth = 7; g.beginPath(); g.moveTo(e.x + r * 0.7, ny - r * 0.7); g.lineTo(e.x + r * 1.6, WL - R * 1.6); g.stroke();
+    g.fillStyle = "rgba(255,255,255,.18)"; g.beginPath(); g.ellipse(e.x, ny, r, r * 0.45, 0, 0, 7); g.fill(); g.stroke(); }
+}
+
 // ---------- 画面 ----------
 const BULBS = ["#ffd27a", "#ff8f8f", "#9fe3ff", "#c6ff9a", "#ffb3e6"];
 function draw(dt, T) {
   const { g, W, H } = Kit; if (!tub.r) layout();
-  if (mode === "cam" && (phase === "play" || phase === "wait" || phase === "learn")) track();
+  if (mode === "cam" && (phase === "play" || phase === "wait" || phase === "learn" || phase === "sport")) track();
   step(dt);
   if (phase === "tank") { drawTank(g, W, H, T, dt); Kit.fx(dt); return; }
   const sky = g.createLinearGradient(0, 0, 0, WL); sky.addColorStop(0, "#0c1430"); sky.addColorStop(1, "#2c2448"); g.fillStyle = sky; g.fillRect(0, 0, W, WL + 2);
@@ -489,18 +645,21 @@ function draw(dt, T) {
   for (const f of fish) if (f.state === "jump") { g.save(); g.translate(f.x, f.y); g.rotate(Math.atan2(f.vy, Math.abs(f.vx)) * (f.vx >= 0 ? 1 : -1)); creature(g, f.sp, 0, 0, lenOf(f.sp), f.vx >= 0 ? 1 : -1, T); g.restore(); }
   if (phase === "play" && order) drawOrder(g, W, H, T);
   for (const fl of flyers) { const u = fl.t, e = u * u * (3 - 2 * u), x = lerp(fl.x0, fl.x1, e), y = lerp(fl.y0, fl.y1, e) - Math.sin(u * Math.PI) * H * 0.16; g.globalAlpha = 0.9 - u * 0.4; creature(g, fl.f.sp, x, y, lenOf(fl.f.sp) * (1 - u * 0.4), fl.x1 > fl.x0 ? 1 : -1, T); g.globalAlpha = 1; }
-  if (phase === "play" || phase === "wait" || phase === "learn") drawNet(g, T);
+  if (sport) drawSportEv(g, W, H, T);
+  if ((phase === "play" || phase === "wait" || phase === "learn") && !(sport && sport.ev)) drawNet(g, T);
   if (phase === "learn") drawLearn(g, W, H, T);
   if (phase === "play" || phase === "wait") {
     hud(g, W, H);
     let msg = "", big = false;
     if (phase === "wait") msg = Kit.T - net.seenT < 0.4 ? "看到你的手了" : "张开一只手，手心对着镜头";
-    else if (mode === "cam" && net.lost) msg = "看不到你了，回到镜头里";
+    else if (sport && sport.ev) msg = "";
+    else if (mode === "cam" && (sport ? bodyLost() : net.lost)) msg = sport ? "看不到你的肩膀了，往后站一点" : "看不到你了，回到镜头里";
     else if (net.torn > 0) msg = nets > 0 ? `换网！还剩 ${nets} 张` : "网用完啦", big = true;
     else if (Kit.T - say.t < 2.6) msg = say.s;
     if (msg) banner(g, W, H, msg, big);
   }
-  if ((phase === "play" || phase === "wait" || phase === "learn") && mode === "cam" && stream && video.readyState >= 2) preview(g, W, H);
+  if (sport && (phase === "sport" || sport.ev)) drawSport(g, W, H, T);
+  if ((phase === "play" || phase === "wait" || phase === "learn" || phase === "sport") && mode === "cam" && stream && video.readyState >= 2) preview(g, W, H);
   revealCard(g, W, H, T);
   if (flash > 0) { g.fillStyle = `rgba(255,240,200,${flash * 0.5})`; g.fillRect(0, 0, W, H); }
   Kit.fx(dt); music();
@@ -576,7 +735,8 @@ function banner(g, W, H, s, big) {
   const y0 = reveals.length ? H * 0.52 : WL - fs * 0.8 - (ls.length - 1) * fs * 1.15 - H * 0.05;
   ls.forEach((l, i) => { const y = Math.max(H * 0.17, y0) + i * fs * 1.15; g.lineWidth = 9; g.lineJoin = "round"; g.strokeStyle = "rgba(10,14,30,.9)"; g.strokeText(l, W / 2, y); g.fillStyle = "#fff4d6"; g.fillText(l, W / 2, y); });
 }
-function preview(g, W, H) { const pw = clamp(W * 0.15, 90, 160), ph = pw * 0.75, x = W - pw - 12, y = Math.max(68, H * 0.1); g.save(); g.globalAlpha = 0.85; rr(g, x, y, pw, ph, 12); g.clip(); g.translate(x + pw, y); g.scale(-1, 1); g.drawImage(video, 0, 0, pw, ph); g.restore(); g.strokeStyle = net.lost ? "#ff7b7b" : "#7ee08a"; g.lineWidth = 3; rr(g, x, y, pw, ph, 12); g.stroke(); }
+function preview(g, W, H) { const pw = clamp(W * 0.15, 90, 160), ph = pw * 0.75, x = W - pw - 12, y = Math.max(68, H * 0.1); g.save(); g.globalAlpha = 0.85; rr(g, x, y, pw, ph, 12); g.clip(); g.translate(x + pw, y); g.scale(-1, 1); g.drawImage(video, 0, 0, pw, ph); g.restore(); g.strokeStyle = (sport ? bodyLost() : net.lost) ? "#ff7b7b" : "#7ee08a"; g.lineWidth = 3; rr(g, x, y, pw, ph, 12); g.stroke();
+  if (sport && sport.base) { const b = sport.base, n = SN(), hl = (yy, c) => { g.strokeStyle = c; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 4, y + ph * yy); g.lineTo(x + pw - 4, y + ph * yy); g.stroke(); }; hl(b.sy, "rgba(255,244,214,.8)"); hl(b.sy + n.dip * b.sw, "#ffb35c"); if (!bodyLost()) { g.fillStyle = "#ffe27a"; g.beginPath(); g.arc(x + pw * (1 - body.sx), y + ph * body.sy, 5, 0, 7); g.fill(); } } }
 function drawNet(g, T) {
   const R = netR(), x = net.x, y = net.y, k = clamp(net.hp / 100, 0, 1), torn = net.torn > 0, sp = special && special.left > 0 ? special.kind : null;
   if (mode === "cam" && (net.lost || phase === "wait")) g.globalAlpha = 0.35;
@@ -774,16 +934,16 @@ $("pondSeg").onclick = (e) => { const b = e.target.closest("button"); if (!b) re
 $("tankBtn").onclick = () => { Beat.init(); showTank(); }; $("tankClose").onclick = () => { phase = "idle"; home(); };
 $("buyExtra").onclick = () => { buy.extra = !buy.extra; shopUI(); }; $("buyGold").onclick = () => { buy.gold = !buy.gold; shopUI(); };
 
-Kit.init({ draw, active: () => phase === "play" || phase === "wait" || phase === "learn", quit: home });
+Kit.init({ draw, active: () => phase === "play" || phase === "wait" || phase === "learn" || phase === "sport", quit: home });
 Kit.onsize = () => { layout(); if (phase === "tank") buildTankFish(); }; layout(); shopUI(); pondUI();
 const pt = (e) => { if (mode !== "touch" || (phase !== "play" && phase !== "learn")) return; if (e.pointerType === "mouse" || e.buttons || e.type === "pointerdown") setNet(e.clientX, e.clientY - (e.pointerType === "touch" ? 30 : 0), false, Kit.T); };
 $("cv").addEventListener("pointerdown", (e) => { pt(e); try { $("cv").setPointerCapture(e.pointerId); } catch (x) {} });
 $("cv").addEventListener("pointermove", pt);
 const seg = () => document.querySelectorAll("#lvSeg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.l === lv)); seg();
 $("lvSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { lv = b.dataset.l; ST.set("scoop-lv", lv); seg(); } };
-$("startBtn").onclick = camera; $("learnBtn").onclick = () => { wantLearn = true; camera(); }; $("skipLearn").onclick = () => { if (phase === "learn") endLearn(); }; $("touchBtn").onclick = () => { mode = "touch"; begin(); };
-$("againBtn").onclick = () => (mode === "cam" ? camera() : begin()); $("homeBtn").onclick = home; $("loadCancel").onclick = () => { loadId++; $("loadScreen").hidden = true; home(); };
-const SAVE_KEYS = ["scoop2-coins", "scoop2-dex", "scoop2-var", "scoop2-ponds", "scoop2-pond", "scoop2-tank", "scoop2-learned", "best-scoop2-easy", "best-scoop2-normal"], SAVE_TAG = "捞金鱼存档";
+$("startBtn").onclick = camera; $("sportBtn").onclick = () => { wantSport = true; if (test && location.hash.includes("sport")) { mode = "touch"; begin(); } else camera(); }; $("learnBtn").onclick = () => { wantLearn = true; camera(); }; $("skipLearn").onclick = () => { if (phase === "learn") endLearn(); else if (sport && sport.phase === "practice") { ST.set("scoop2-sportLearned", true); startSportPlay(); } }; $("touchBtn").onclick = () => { mode = "touch"; begin(); };
+$("againBtn").onclick = () => { wantSport = lastSport; if (wantSport && test && location.hash.includes("sport")) { mode = "touch"; return begin(); } return mode === "cam" ? camera() : begin(); }; $("homeBtn").onclick = home; $("loadCancel").onclick = () => { loadId++; $("loadScreen").hidden = true; home(); };
+const SAVE_KEYS = ["scoop2-coins", "scoop2-dex", "scoop2-var", "scoop2-ponds", "scoop2-pond", "scoop2-tank", "scoop2-learned", "best-scoop2-easy", "best-scoop2-normal", "scoop2-sportLearned", "scoop2-sportTotal"], SAVE_TAG = "捞金鱼存档";
 function saveSum(t) { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 1679616; return h.toString(36).padStart(4, "0"); }
 function makeSaveCode() { const d = {}; for (const k of SAVE_KEYS) { const v = ST.get(k, null); if (v != null) d[k] = v; } const b = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, d })))); return `${SAVE_TAG}:${b}.${saveSum(b)}`; }
 function readSaveCode(txt) {
@@ -792,7 +952,7 @@ function readSaveCode(txt) {
   const d = o.d, num = (v) => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0, counts = (v) => { const r = {}; if (v && typeof v === "object") for (const [k, n] of Object.entries(v)) if (BYID[k] || k === "practice") r[k] = num(n); return r; };
   const pd = Array.isArray(d["scoop2-ponds"]) ? d["scoop2-ponds"].filter((p) => PONDS[p]) : []; if (!pd.includes("lotus")) pd.unshift("lotus");
   const tk = d["scoop2-tank"] || {}, tf = Array.isArray(tk.fish) ? tk.fish.filter((id) => typeof id === "string" && BYID[id.replace("*", "")]).slice(0, 12) : [], td = Array.isArray(tk.deco) ? tk.deco.filter((id) => DECO.some((x) => x.id === id)) : [];
-  return { "scoop2-coins": num(d["scoop2-coins"]), "scoop2-dex": counts(d["scoop2-dex"]), "scoop2-var": counts(d["scoop2-var"]), "scoop2-ponds": [...new Set(pd)], "scoop2-pond": pd.includes(d["scoop2-pond"]) ? d["scoop2-pond"] : "lotus", "scoop2-tank": { fish: [...new Set(tf)], deco: [...new Set(td)] }, "scoop2-learned": !!d["scoop2-learned"], "best-scoop2-easy": num(d["best-scoop2-easy"]), "best-scoop2-normal": num(d["best-scoop2-normal"]) };
+  return { "scoop2-coins": num(d["scoop2-coins"]), "scoop2-dex": counts(d["scoop2-dex"]), "scoop2-var": counts(d["scoop2-var"]), "scoop2-ponds": [...new Set(pd)], "scoop2-pond": pd.includes(d["scoop2-pond"]) ? d["scoop2-pond"] : "lotus", "scoop2-tank": { fish: [...new Set(tf)], deco: [...new Set(td)] }, "scoop2-learned": !!d["scoop2-learned"], "best-scoop2-easy": num(d["best-scoop2-easy"]), "best-scoop2-normal": num(d["best-scoop2-normal"]), "scoop2-sportLearned": !!d["scoop2-sportLearned"], "scoop2-sportTotal": { squat: num((d["scoop2-sportTotal"] || {}).squat), pull: num((d["scoop2-sportTotal"] || {}).pull), tip: num((d["scoop2-sportTotal"] || {}).tip) } };
 }
 function applySave(d) { for (const k of SAVE_KEYS) ST.set(k, d[k]); loadSaveState(); }
 function clearSave() { for (const k of SAVE_KEYS) try { localStorage.removeItem("ft-" + k); } catch (e) {} loadSaveState(); }
@@ -809,7 +969,9 @@ $("saveLoad").onclick = () => { const d = readSaveCode($("saveIn").value); if (!
   applySave(d); saveArm = null; saveUI(); $("saveIn").value = ""; saveMsg("saveInMsg", "读好了，存档换过来了", "ok"); };
 $("saveClear").onclick = () => { if (saveArm !== "clear") { saveArm = "clear"; saveUI(); saveMsg("saveClearMsg", ""); return; } clearSave(); saveArm = null; saveUI(); saveMsg("saveClearMsg", "清空了，回小摊从头开始", "ok"); };
 let dexFrom = "startScreen"; $("dexBtn").onclick = () => { dexFrom = "startScreen"; showDex(); }; $("dexBtn2").onclick = () => { dexFrom = "endScreen"; showDex(); }; $("dexClose").onclick = () => { hideAll(); $(dexFrom).hidden = false; if (dexFrom === "startScreen") shopUI(); };
-window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get learn() { return learn; }, endLearn, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, creature, setMode: (m) => (mode = m), get buy() { return buy; }, showDex, showTank, get order() { return order; }, set pond(v) { pond = v; }, get pond() { return pond; }, get tank() { return tank; }, varSprite, newOrder, get dexVar() { return dexVar; }, makeSaveCode, readSaveCode, applySave, clearSave, get tankSave() { return tank; }, get pondsSave() { return ponds; } };
+if (test) { addEventListener("keydown", (e) => { if (!sport) return; const f = sport.fake; if (e.key === "s") f.drop = 1; if (e.key === "t") f.rise = 0.25; if (e.key === "p") f.wr = [{ x: 0.6, y: 0.2 }, { x: 0.4, y: 0.2 }]; if (e.key === "e" && sport.phase === "play" && !sport.ev) startEv(); });
+  addEventListener("keyup", (e) => { if (!sport) return; const f = sport.fake; if (e.key === "s") f.drop = 0; if (e.key === "t") f.rise = 0; if (e.key === "p") f.wr = [{ x: 0.6, y: 0.8 }, { x: 0.4, y: 0.8 }]; }); }
+window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get learn() { return learn; }, endLearn, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, creature, setMode: (m) => (mode = m), get buy() { return buy; }, showDex, showTank, get order() { return order; }, set pond(v) { pond = v; }, get pond() { return pond; }, get tank() { return tank; }, varSprite, newOrder, get dexVar() { return dexVar; }, get sport() { return sport; }, body, ingestPose, startEv, sportDetect, setSport: (v) => (wantSport = v), get lastSport() { return lastSport; }, makeSaveCode, readSaveCode, applySave, clearSave, get tankSave() { return tank; }, get pondsSave() { return ponds; } };
 }
 </script>
 </body>
