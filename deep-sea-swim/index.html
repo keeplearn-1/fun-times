@@ -1,0 +1,1291 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self'">
+<meta name="theme-color" content="#0b3a63">
+<title>深海游泳</title>
+<style>
+  @font-face { font-family: "Kuaile"; src: url("../lib/kuaile.woff2") format("woff2"); font-display: swap; }
+  :root {
+    --ink: #e9f6ff; --gold: #ffd86b; --pearl: #fff3dc; --coral: #ff8f9c; --mint: #7ff0d0;
+    --panel: rgba(5, 28, 54, 0.86); --line: rgba(140, 220, 255, 0.32);
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #0b3a63; color: var(--ink); font-family: var(--font); overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { position: fixed; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .hud { position: fixed; left: 0; right: 0; top: 0; z-index: 3; padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 0;
+    display: flex; flex-direction: column; gap: 7px; pointer-events: none; }
+  .hud .r { display: flex; gap: 8px; align-items: center; }
+  .hud button { pointer-events: auto; }
+  .pill { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 14px;
+    display: flex; gap: 5px; align-items: baseline; white-space: nowrap; }
+  .pill b { color: var(--gold); font-size: 19px; font-variant-numeric: tabular-nums; }
+  .pill small { color: #a9d4ee; font-size: 12px; }
+  .oxy { flex: 1; background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px;
+    display: flex; gap: 8px; align-items: center; font-size: 13px; min-width: 0; }
+  .bar { flex: 1; height: 12px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, #7ff0d0, #8fd8ff); transition: background 0.3s; }
+  .bar i.low { background: linear-gradient(90deg, #ff6b6b, #ffb36b); }
+  .iconbtn { background: var(--panel); border: 1px solid var(--line); color: var(--ink); border-radius: 999px; width: 38px; height: 38px;
+    font-size: 15px; cursor: pointer; display: grid; place-items: center; padding: 0; flex: none; }
+  .iconbtn svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2.2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%) translateY(10px); z-index: 4;
+    background: #fff8ec; color: #23364d; border-radius: 14px; padding: 10px 16px; font-size: 15px; max-width: min(380px, 90vw);
+    text-align: center; box-shadow: 0 8px 28px rgba(0,0,0,0.35); opacity: 0; transition: opacity 0.3s, transform 0.3s; pointer-events: none; line-height: 1.45; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+  .screen { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; overflow-y: auto;
+    background: rgba(3, 20, 40, 0.45); }
+  .panel { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 22px 20px; text-align: center;
+    backdrop-filter: blur(6px); margin: auto; }
+  h1 { font-family: "Kuaile", var(--font); font-weight: 400; font-size: 42px; margin: 0 0 4px; color: var(--pearl); letter-spacing: 2px; }
+  h2 { font-family: "Kuaile", var(--font); font-weight: 400; font-size: 28px; margin: 0 0 10px; color: var(--pearl); }
+  h3 { font-size: 15px; margin: 16px 0 8px; color: var(--gold); text-align: left; }
+  .sub { margin: 0 0 14px; color: #bfe3f7; font-size: 14px; }
+  .how { list-style: none; padding: 0; margin: 0 0 14px; text-align: left; display: grid; gap: 7px; }
+  .how li { background: rgba(255,255,255,0.06); border-radius: 12px; padding: 8px 11px; font-size: 14px; line-height: 1.4; }
+  .how b { color: var(--gold); margin-right: 6px; }
+  .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; }
+  .lbl { font-size: 13px; color: #a9d4ee; align-self: center; }
+  .btn { background: linear-gradient(180deg, #ffe08a, #ffc24b); color: #3a2a12; border: 0; border-radius: 999px; padding: 12px 26px; font-size: 17px;
+    font-weight: 700; cursor: pointer; font-family: var(--font); }
+  .btn.wide { width: 100%; margin-top: 12px; }
+  .btn.ghost { background: rgba(255,255,255,0.1); color: var(--ink); border: 1px solid var(--line); font-weight: 500; font-size: 15px; padding: 10px 18px; }
+  .chip { background: rgba(255,255,255,0.08); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; font-size: 14px; cursor: pointer; font-family: var(--font); }
+  .chip.on { background: #8fd8ff; color: #0b2a44; border-color: #8fd8ff; font-weight: 700; }
+  .tip { font-size: 12.5px; color: #a9d4ee; margin: 14px 0 0; line-height: 1.5; }
+  .msg { color: #ffb3b3; font-size: 14px; margin: 10px 0 0; min-height: 1em; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 4px; }
+  .stats div { background: rgba(255,255,255,0.07); border-radius: 12px; padding: 9px 6px; font-size: 13px; color: #bfe3f7; }
+  .stats b { display: block; font-size: 22px; color: var(--gold); margin-bottom: 2px; font-variant-numeric: tabular-nums; }
+  .list { text-align: left; font-size: 14px; display: grid; gap: 6px; }
+  .list div { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 7px 10px; display: flex; justify-content: space-between; gap: 8px; }
+  .list span { color: #a9d4ee; font-size: 13px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips span { background: rgba(255,255,255,0.08); border-radius: 999px; padding: 5px 11px; font-size: 13px; }
+  .chips span.no { color: #6f8ea6; }
+  .tut { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 12px); transform: translateX(-50%); z-index: 4;
+    width: min(400px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px 16px; text-align: center; }
+  .tut .step { font-size: 12px; color: #a9d4ee; }
+  .tut .big { font-size: 19px; font-weight: 700; color: var(--pearl); margin: 4px 0; line-height: 1.35; }
+  .tut .small { font-size: 13.5px; color: #cfe9f9; line-height: 1.45; }
+  .tut .prog { font-size: 22px; color: var(--gold); font-weight: 800; margin-top: 4px; min-height: 1em; }
+  .skip { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); z-index: 4; }
+  .lost { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; pointer-events: none; }
+  .lost div { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 20px; font-size: 17px; text-align: center; line-height: 1.5; }
+  .letter { background: #fff6e4; color: #4a3424; border-radius: 16px; padding: 18px 16px; font-size: 16px; line-height: 1.8; text-align: left; margin: 8px 0 4px; }
+  .testkeys { position: fixed; right: 8px; bottom: 8px; z-index: 6; font-size: 11px; color: #cfe9f9; background: rgba(0,0,0,0.45); padding: 4px 8px; border-radius: 8px; pointer-events: none; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<video id="video" playsinline muted></video>
+
+<div class="hud" id="hud" hidden>
+  <div class="r">
+    <div class="oxy"><span>氧气</span><div class="bar"><i id="oxFill"></i></div></div>
+    <div class="pill"><b id="timeNum">4:00</b></div>
+    <button class="iconbtn" id="muteBtn" aria-label="声音"></button>
+    <button class="iconbtn" id="pauseBtn" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+  <div class="r">
+    <div class="pill"><b id="depthNum">0</b>米 <small id="zoneName">阳光浅海</small></div>
+    <div class="pill">珍珠 <b id="pearlNum">0</b><small id="walletNum"></small></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="screen" id="menu">
+  <div class="panel">
+    <h1>深海游泳</h1>
+    <p class="sub">蛙泳往下游，捡珍珠开宝箱，看看深海里住着谁</p>
+    <ul class="how">
+      <li><b>蛙泳划水</b>两手胸前合拢，往两边划开，再收回来。人往下游</li>
+      <li><b>身体左右歪</b>躲开水母，去捡珍珠</li>
+      <li><b>双手举过头顶</b>往上游，浮出水面换气</li>
+    </ul>
+    <div class="row" id="startRow" hidden><span class="lbl">从哪下潜</span><span id="startChips" class="row" style="margin:0"></span></div>
+    <div class="row"><span class="lbl">潜多久</span><span id="minChips" class="row" style="margin:0"></span></div>
+    <button class="btn wide" id="goBtn">开始潜水</button>
+    <div class="row">
+      <button class="btn ghost" id="tutBtn">先练一下</button>
+      <button class="btn ghost" id="bookBtn">图鉴和宝物</button>
+    </div>
+    <p class="tip">手机竖着立在面前，站着坐着都行。张开到最宽时肩胛骨往中间夹一下，练上背和肩膀；慢慢划比快快划游得远。哪里不舒服就停。</p>
+    <p class="msg" id="menuMsg"></p>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden><div class="panel"><h2>准备下水</h2><p class="sub" id="loadText">正在叫醒摄像头…</p></div></div>
+
+<div class="tut" id="tutBox" hidden>
+  <div class="step" id="tutStep"></div>
+  <div class="big" id="tutBig"></div>
+  <div class="small" id="tutSmall"></div>
+  <div class="prog" id="tutProg"></div>
+</div>
+<button class="btn ghost skip" id="skipBtn" hidden>跳过</button>
+
+<div class="lost" id="lost" hidden><div>看不到你了<br><small>回到画面里，头、肩膀和两只手都要拍到</small></div></div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <div class="panel">
+    <h2>歇一下</h2>
+    <button class="btn wide" id="resumeBtn">继续</button>
+    <button class="btn ghost wide" id="endBtn">结束这趟</button>
+  </div>
+</div>
+
+<div class="screen" id="tutDone" hidden>
+  <div class="panel">
+    <h2>练好啦</h2>
+    <p class="sub">划水往下，歪身体转向，举手往上换气。</p>
+    <button class="btn wide" id="tutGoBtn">去潜水</button>
+    <button class="btn ghost wide" id="tutHomeBtn">回主页</button>
+  </div>
+</div>
+
+<div class="screen" id="letterScreen" hidden>
+  <div class="panel">
+    <h2>海底的宝箱</h2>
+    <div class="letter">潜到这里的人，一定很勇敢。<br>海底很黑，但你一路都在发光。<br>上去的时候慢慢来，我在船上等你，毛巾已经准备好了。<br><span style="float:right">—— 克里</span><br></div>
+    <button class="btn wide" id="letterBtn">收好，继续游</button>
+  </div>
+</div>
+
+<div class="screen" id="summary" hidden>
+  <div class="panel">
+    <h2>这趟潜完啦</h2>
+    <div class="stats">
+      <div><b id="sDepth">0</b>最深（米）</div>
+      <div><b id="sPearl">0</b>带回的珍珠</div>
+      <div><b id="sStroke">0</b>蛙泳划水</div>
+      <div><b id="sRise">0</b>举手上浮</div>
+    </div>
+    <p class="sub" id="sNote" style="margin:10px 0 0"></p>
+    <p class="tip">收个尾：慢慢做 3 个大大的划水，张到最宽时停 2 秒，再把双手举过头顶伸个懒腰。</p>
+    <button class="btn wide" id="againBtn">再潜一次</button>
+    <button class="btn ghost wide" id="homeBtn">回主页</button>
+  </div>
+</div>
+
+<div class="screen" id="book" hidden>
+  <div class="panel">
+    <h2>图鉴和宝物</h2>
+    <h3>海区</h3>
+    <div class="list" id="bookZones"></div>
+    <h3 id="bookCrTitle">海里的朋友</h3>
+    <div class="chips" id="bookCr"></div>
+    <h3>宝物</h3>
+    <div class="chips" id="bookTr"></div>
+    <p class="tip" id="bookWallet"></p>
+    <button class="btn wide" id="bookClose">关上</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const TEST = /#test/.test(location.hash);
+  const cv = $("cv"), g = cv.getContext("2d"), video = $("video");
+  let W = 0, H = 0;
+  function size() { const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0); }
+  addEventListener("resize", size); size();
+  const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const ease = (t) => (t = clamp(t), t * t * (3 - 2 * t));
+  const hash = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const TAU = Math.PI * 2;
+
+  // ---------- save ----------
+  const SKEY = "keli-deepsea-v1" + (TEST ? "-test" : "");
+  const S = Object.assign({ unlocked: 0, wallet: 0, seen: {}, treasures: {}, best: 0, tut: false, mins: 4, mute: false, start: 0, finale: false, hints: {}, visited: {} },
+    (() => { try { return JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) { return {}; } })());
+  const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} };
+
+  // ---------- world ----------
+  const ZONES = [
+    { name: "阳光浅海", top: 0, bottom: 40, cost: 0, jelly: 0.13 },
+    { name: "珊瑚花园", top: 40, bottom: 95, cost: 12, jelly: 0.2, treasure: "贝壳风铃" },
+    { name: "海藻森林", top: 95, bottom: 155, cost: 25, jelly: 0.24, treasure: "绿色海玻璃" },
+    { name: "暮光带", top: 155, bottom: 230, cost: 40, jelly: 0.28, treasure: "老船长的罗盘" },
+    { name: "午夜区", top: 230, bottom: 320, cost: 60, jelly: 0.31, treasure: "会发光的珍珠灯" },
+    { name: "深渊沉船", top: 320, bottom: 420, cost: 90, jelly: 0.33, treasure: "沉船的铜钥匙" },
+  ];
+  const FLOOR = 420, FINAL_COST = 120;
+  const JELLY_COL = ["#ffb3d9", "#c9a6ff", "#9fe3ff", "#7fffd4", "#ff7af6", "#c4ff7a"];
+  const zoneAt = (d) => { for (let i = ZONES.length - 1; i >= 0; i--) if (d >= ZONES[i].top) return i; return 0; };
+  const hex = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+  const STOPS = [[0, "#72d3ee"], [40, "#3a9fd0"], [95, "#2273a8"], [155, "#165480"], [230, "#0c2f56"], [320, "#06172e"], [420, "#030915"]].map(([d, c]) => [d, hex(c)]);
+  function colAt(d) {
+    d = clamp(d, 0, FLOOR);
+    for (let i = 1; i < STOPS.length; i++) if (d <= STOPS[i][0]) {
+      const [d0, c0] = STOPS[i - 1], [d1, c1] = STOPS[i], t = (d - d0) / (d1 - d0);
+      return `rgb(${c0.map((v, k) => Math.round(lerp(v, c1[k], t))).join(",")})`;
+    }
+    return "rgb(3,9,21)";
+  }
+  const CREATURES = [
+    { id: "school", name: "银光小鱼群", zone: 0, kind: "school", col: "#dff4ff", size: 9, speed: 0.12 },
+    { id: "turtle", name: "慢吞吞海龟", zone: 0, kind: "turtle", col: "#6fbf73", size: 28, speed: 0.05 },
+    { id: "clown", name: "条纹小丑鱼", zone: 1, kind: "fish", col: "#ff8c3a", stripe: "#ffffff", size: 14, speed: 0.1 },
+    { id: "seahorse", name: "小海马", zone: 1, kind: "seahorse", col: "#ffc857", size: 18, speed: 0.04 },
+    { id: "tang", name: "蓝色刺尾鱼", zone: 1, kind: "fish", col: "#3c7dff", stripe: "#ffe14d", size: 16, speed: 0.11 },
+    { id: "grouper", name: "斑点石斑鱼", zone: 2, kind: "fish", col: "#b08f5c", dots: "#5a4630", size: 26, speed: 0.06 },
+    { id: "seal", name: "潜水的小海豹", zone: 2, kind: "seal", col: "#9aa7b3", size: 32, speed: 0.12 },
+    { id: "lantern", name: "灯笼小鱼", zone: 3, kind: "fish", col: "#4a6d8c", glow: "#9ff6ff", size: 12, speed: 0.09 },
+    { id: "squid", name: "红色乌贼", zone: 3, kind: "squid", col: "#e0525b", size: 22, speed: 0.08 },
+    { id: "angler", name: "提灯鮟鱇", zone: 4, kind: "angler", col: "#2f3550", glow: "#fff6a8", size: 26, speed: 0.04 },
+    { id: "shrimp", name: "发光小虾", zone: 4, kind: "shrimp", col: "#ff6f91", glow: "#ffa6c6", size: 11, speed: 0.07 },
+    { id: "octo", name: "沉船章鱼", zone: 5, kind: "octo", col: "#c7607a", size: 26, speed: 0.035 },
+    { id: "whale", name: "路过的抹香鲸", zone: 5, kind: "whale", col: "#2a3a52", size: 150, speed: 0.03 },
+  ];
+
+  // ---------- audio ----------
+  const AU = { ctx: null, master: null, amb: null, lp: null, noise: null };
+  function initAudio() {
+    if (AU.ctx) { if (AU.ctx.state === "suspended") AU.ctx.resume(); return; }
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; const ctx = AU.ctx = new C();
+      AU.master = ctx.createGain(); AU.master.gain.value = S.mute ? 0 : 0.8; AU.master.connect(ctx.destination);
+      const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), dd = buf.getChannelData(0);
+      let lastV = 0; for (let i = 0; i < len; i++) { lastV = (lastV + 0.02 * (Math.random() * 2 - 1)) / 1.02; dd[i] = lastV * 3.5; }
+      AU.noise = buf;
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      AU.lp = ctx.createBiquadFilter(); AU.lp.type = "lowpass"; AU.lp.frequency.value = 700;
+      AU.amb = ctx.createGain(); AU.amb.gain.value = 0;
+      src.connect(AU.lp).connect(AU.amb).connect(AU.master); src.start();
+    } catch (e) { AU.ctx = null; }
+  }
+  function tone(f, dur, type = "sine", vol = 0.2, when = 0, slide = 0) {
+    const c = AU.ctx; if (!c) return;
+    const t0 = c.currentTime + when, o = c.createOscillator(), gn = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.linearRampToValueAtTime(Math.max(30, f + slide), t0 + dur);
+    gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime(vol, t0 + 0.015); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(gn).connect(AU.master); o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function whoosh(dur, f, vol, when = 0) {
+    const c = AU.ctx; if (!c || !AU.noise) return;
+    const t0 = c.currentTime + when, s = c.createBufferSource(), bp = c.createBiquadFilter(), gn = c.createGain();
+    s.buffer = AU.noise; bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = 0.8;
+    gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime(vol, t0 + dur * 0.35); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    s.connect(bp).connect(gn).connect(AU.master); s.start(t0, Math.random()); s.stop(t0 + dur + 0.05);
+  }
+  const SFX = {
+    stroke: () => { whoosh(0.5, 700, 0.5); [0, 1, 2].forEach((i) => tone(520 + i * 170, 0.07, "sine", 0.05, 0.08 + i * 0.06, 260)); },
+    weak: () => whoosh(0.3, 600, 0.25),
+    pearl: () => { tone(1320, 0.12, "sine", 0.16); tone(1760, 0.2, "sine", 0.1, 0.06); },
+    gold: () => [1046, 1318, 1568, 2093].forEach((f, i) => tone(f, 0.18, "triangle", 0.12, i * 0.06)),
+    sting: () => { tone(160, 0.3, "sawtooth", 0.1, 0, -70); tone(240, 0.15, "square", 0.05); },
+    warn: () => { tone(880, 0.12, "square", 0.06); tone(880, 0.12, "square", 0.06, 0.22); },
+    breath: () => { whoosh(0.9, 1400, 0.6); whoosh(1.2, 900, 0.35, 0.8); },
+    splash: () => whoosh(0.6, 2400, 0.7),
+    chest: () => [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.35, "triangle", 0.13, i * 0.11)),
+    found: () => { tone(988, 0.15, "sine", 0.1); tone(1480, 0.3, "sine", 0.08, 0.1); },
+    tick: () => tone(660, 0.08, "sine", 0.08),
+    ok: () => { tone(784, 0.1, "triangle", 0.12); tone(1175, 0.18, "triangle", 0.1, 0.08); },
+  };
+  const ICON_SOUND = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></svg>';
+  const ICON_MUTE = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l4 5M21 9.5l-4 5"/></svg>';
+  const muteIcon = () => ($("muteBtn").innerHTML = S.mute ? ICON_MUTE : ICON_SOUND);
+  muteIcon();
+  $("muteBtn").onclick = () => { S.mute = !S.mute; save(); muteIcon(); if (AU.master) AU.master.gain.value = S.mute ? 0 : 0.8; };
+
+  // ---------- toast ----------
+  const toastQ = []; let toastBusy = false;
+  function toast(text, ms = 2600) { if (toastQ.length > 3) toastQ.shift(); toastQ.push([text, ms]); if (!toastBusy) nextToast(); }
+  function nextToast() {
+    const it = toastQ.shift(); const el = $("toast");
+    if (!it) { toastBusy = false; el.classList.remove("show"); return; }
+    toastBusy = true; el.textContent = it[0]; el.classList.add("show");
+    setTimeout(() => { el.classList.remove("show"); setTimeout(nextToast, 280); }, it[1]);
+  }
+
+  // ---------- pose detection ----------
+  // Works in camera pixel space, mirrored so "left on screen" is the player's left.
+  let camW = 720, camH = 1280;
+  const Det = { cal: null, vis: false, lastSeen: 0, sw: 0, cx: 0, sy: 0, pts: null, out: [-0.5, -0.5], outT: [0, 0], open: 0,
+    raised: false, raiseSince: 0, lean: 0, closed: false, state: "idle", tLeave: 0, pk: [-1, -1], wristsOK: false };
+  function detect(lm, now) {
+    const ev = [];
+    const P = (i) => { const p = lm[i]; return { x: (1 - p.x) * camW, y: p.y * camH, v: p.visibility == null ? 1 : p.visibility, off: p.x < -0.02 || p.x > 1.02 || p.y < -0.02 || p.y > 1.02 }; };
+    const a = P(11), b = P(12), nose = P(0);
+    if (a.v < 0.5 || b.v < 0.5) { Det.vis = false; return ev; }
+    const sh = [a, b], el = [P(13), P(14)], wr = [P(15), P(16)];
+    const sw = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), cx = (a.x + b.x) / 2, sy = (a.y + b.y) / 2;
+    const first = !Det.vis && now - Det.lastSeen > 1000;
+    Det.vis = true; Det.lastSeen = now;
+    Det.sw = first || !Det.sw ? sw : lerp(Det.sw, sw, 0.2);
+    Det.cx = first || !Det.cx ? cx : lerp(Det.cx, cx, 0.35);
+    Det.sy = first || !Det.sy ? sy : lerp(Det.sy, sy, 0.35);
+    Det.pts = { sh, el, wr, nose };
+    const s = Det.sw;
+    const hi = [false, false];
+    for (let k = 0; k < 2; k++) {
+      const dir = Math.sign(sh[k].x - cx) || (k ? 1 : -1);
+      let o = null;
+      if (wr[k].v > 0.3) o = dir * (wr[k].x - sh[k].x) / s;
+      else if (el[k].v > 0.3) o = dir * (el[k].x - sh[k].x) / s * 1.8;
+      else if (wr[k].off && dir * (wr[k].x - sh[k].x) > 0) o = dir * (wr[k].x - sh[k].x) / s;
+      if (o != null) { Det.out[k] = o; Det.outT[k] = now; }
+      else if (now - Det.outT[k] > 500) Det.out[k] = lerp(Det.out[k], -0.5, 0.1);
+      hi[k] = (wr[k].v > 0.3 && wr[k].y < nose.y - 0.1 * s) || (wr[k].off && wr[k].y < 0) || (el[k].v > 0.3 && el[k].y < sy - 0.45 * s);
+    }
+    // arms over the head = swim up
+    if (hi[0] && hi[1]) { if (!Det.raiseSince) Det.raiseSince = now; } else Det.raiseSince = 0;
+    const wasR = Det.raised;
+    Det.raised = !!Det.raiseSince && now - Det.raiseSince > 150;
+    if (Det.raised && !wasR) ev.push({ t: "raise" });
+    if (!Det.raised && wasR) ev.push({ t: "lower" });
+    const avg = (Det.out[0] + Det.out[1]) / 2;
+    Det.open = lerp(Det.open, clamp((avg + 0.45) / 1.35), 0.5);
+    // hands together in front of the chest
+    const bothW = wr[0].v > 0.3 && wr[1].v > 0.3;
+    Det.wristsOK = bothW;
+    const gap = bothW ? Math.abs(wr[0].x - wr[1].x) / s : 9;
+    const mid = bothW ? (wr[0].x + wr[1].x) / 2 : 0;
+    const closed = bothW && gap < 1.0 && Math.abs(mid - cx) < 0.8 * s && !hi[0] && !hi[1] && wr[0].y > nose.y - 0.2 * s && wr[1].y > nose.y - 0.2 * s;
+    Det.closed = closed;
+    // breaststroke: together -> both sweep out past the shoulders -> back together
+    if (Det.raised) Det.state = "idle";
+    else if (Det.state === "idle") { if (closed) Det.state = "ready"; }
+    else if (Det.state === "ready") { if (!closed) { Det.state = "moving"; Det.tLeave = now; Det.pk = [-1, -1]; } }
+    else if (Det.state === "moving") {
+      Det.pk[0] = Math.max(Det.pk[0], Det.out[0]); Det.pk[1] = Math.max(Det.pk[1], Det.out[1]);
+      if (closed) {
+        const mn = Math.min(Det.pk[0], Det.pk[1]), mx = Math.max(Det.pk[0], Det.pk[1]), dur = now - Det.tLeave;
+        if (mn >= 0.45) ev.push({ t: "stroke", width: clamp((mn - 0.45) / 0.4), dur });
+        else if (mx >= 0.5 && mn < 0.25) ev.push({ t: "onesided" });
+        else if (mx >= 0.2) ev.push({ t: "small" });
+        Det.state = "ready";
+      } else if (now - Det.tLeave > 7000) Det.state = "idle";
+    }
+    // lean: shoulders slide sideways and tilt
+    if (Det.cal) {
+      const L = sh[0].x < sh[1].x ? sh[0] : sh[1], R = L === sh[0] ? sh[1] : sh[0];
+      const raw = (Det.cx - Det.cal.cx) / Det.cal.sw + 0.7 * (R.y - L.y) / s;
+      const dz = Math.sign(raw) * Math.max(0, Math.abs(raw) - 0.05);
+      Det.lean = lerp(Det.lean, clamp(dz / 0.4, -1, 1), 0.3);
+    }
+    return ev;
+  }
+  function calibrate() {
+    Det.cal = { cx: Det.cx, sw: Det.sw, ns: Det.pts ? (Det.sy - Det.pts.nose.y) / Det.sw : 0.6 };
+    Det.lean = 0;
+  }
+
+  // ---------- puppet (for the guide figure and the no-camera test) ----------
+  function puppet(o, r, l) {
+    const lm = []; for (let i = 0; i < 33; i++) lm.push({ x: 0.5, y: 0.5, visibility: 0 });
+    const cx = 0.5 + l * 0.08, sy = 0.56, half = 0.17, t = l * 0.025;
+    const SH = [{ x: cx - half, y: sy - t }, { x: cx + half, y: sy + t }];
+    const out = [];
+    out[0] = { x: cx + l * 0.04, y: sy - 0.13 };
+    for (let k = 0; k < 2; k++) {
+      const dir = k ? 1 : -1, sh = SH[k];
+      const wC = { x: cx + dir * 0.035, y: sy + 0.11 }, wO = { x: sh.x + dir * 0.3, y: sy + 0.06 };
+      const eC = { x: sh.x + dir * 0.02, y: sy + 0.13 }, eO = { x: sh.x + dir * 0.17, y: sy + 0.06 };
+      let w = { x: lerp(wC.x, wO.x, o), y: lerp(wC.y, wO.y, o) }, e = { x: lerp(eC.x, eO.x, o), y: lerp(eC.y, eO.y, o) };
+      const wR = { x: sh.x + dir * 0.02, y: sy - 0.3 }, eR = { x: sh.x + dir * 0.06, y: sy - 0.14 };
+      w = { x: lerp(w.x, wR.x, r), y: lerp(w.y, wR.y, r) }; e = { x: lerp(e.x, eR.x, r), y: lerp(e.y, eR.y, r) };
+      out[11 + k] = sh; out[13 + k] = e; out[15 + k] = w;
+    }
+    for (const i of [0, 11, 12, 13, 14, 15, 16]) lm[i] = { x: 1 - out[i].x, y: out[i].y, visibility: 0.99 };
+    return lm;
+  }
+  const SIM = { o: 0, r: 0, l: 0, st: -1, dur: 1.6, max: 1, keys: {} };
+  function simStroke(dur, max) { if (SIM.st < 0) { SIM.st = 0; SIM.dur = dur; SIM.max = max; } }
+  function simLm(dt) {
+    if (SIM.st >= 0) {
+      SIM.st += dt; const p = SIM.st / SIM.dur;
+      SIM.o = (p < 0.45 ? ease(p / 0.45) : p < 0.55 ? 1 : p < 1 ? 1 - ease((p - 0.55) / 0.45) : 0) * SIM.max;
+      if (p >= 1.15) SIM.st = -1;
+    }
+    const K = SIM.keys;
+    SIM.r += ((K.w || K.arrowup ? 1 : 0) - SIM.r) * Math.min(1, dt * 8);
+    const lt = (K.a || K.arrowleft ? -1 : 0) + (K.d || K.arrowright ? 1 : 0);
+    SIM.l += (lt - SIM.l) * Math.min(1, dt * 6);
+    return puppet(SIM.o, SIM.r, SIM.l);
+  }
+  if (TEST) {
+    addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase(); SIM.keys[k] = true;
+      if (k === " " || k === "s") simStroke(1.6, 1);
+      if (k === "f") simStroke(0.55, 1);
+      if (k === "g") simStroke(1.6, 0.55);
+      if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+    });
+    addEventListener("keyup", (e) => { SIM.keys[e.key.toLowerCase()] = false; });
+    const tk = document.createElement("div"); tk.className = "testkeys";
+    tk.textContent = "测试：空格=划水 F=太快 G=太小 A/D=左右歪 W=举手";
+    document.body.appendChild(tk);
+  }
+
+  // ---------- camera ----------
+  let landmarker = null, lastVT = -1, stream = null, wakeLock = null;
+  async function startCamera() {
+    if (TEST || landmarker) return true;
+    $("menu").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("menu").hidden = false;
+      $("menuMsg").textContent = "没能打开摄像头。在浏览器里允许摄像头之后再点一次吧。";
+      return false;
+    }
+    $("loadText").textContent = "正在加载身体识别…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch (e) { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e); stopCamera();
+      $("loadScreen").hidden = true; $("menu").hidden = false;
+      $("menuMsg").textContent = "身体识别没加载成功，刷新一下再试试。";
+      return false;
+    }
+    $("loadScreen").hidden = true;
+    return true;
+  }
+  function stopCamera() {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null; landmarker = null; video.srcObject = null;
+  }
+  async function keepAwake(on) {
+    try { if (on && "wakeLock" in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request("screen"); else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (e) {}
+  }
+
+  // ---------- game state ----------
+  let phase = "menu"; // menu tutorial calib dive chest breathe slide rescue ending summary
+  let paused = false, lost = false;
+  const G = { d: 6, vd: 0, x: 0.5, ox: 100, carried: 0, deepZone: 0, curZone: 0, timeLeft: 240, items: [], gen: 0, crs: [], crT: 2,
+    stung: 0, ang: 0, kick: 0, armO: 0, bub: [], fx: [], cd: {}, breathT: 0, slideFrom: 0, slideTo: 0, slideT: 0, chest: null,
+    dived: false, banner: null, shrugT: 0, oxWarned: false, stats: null, fromTut: false, guideMode: "stroke", blocked: false };
+  const snow = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), z: rand(0.3, 1), s: rand(0.6, 2) }));
+
+  const gateDepth = () => (S.unlocked < ZONES.length - 1 ? ZONES[S.unlocked + 1].top : FLOOR);
+  const gateCost = () => (S.unlocked < ZONES.length - 1 ? ZONES[S.unlocked + 1].cost : (S.finale ? 0 : FINAL_COST));
+  const cdOK = (k, ms) => { const n = performance.now(); if ((G.cd[k] || 0) > n) return false; G.cd[k] = n + ms; return true; };
+
+  function resetItems(from) { G.items = []; G.gen = from + 5; G.crs = G.crs.filter((c) => c.c.kind === "whale"); }
+  function addPearl(dep, x, z) {
+    const gold = z >= 2 && Math.random() < 0.1;
+    G.items.push({ type: "pearl", gold, depth: dep, x: clamp(x, 0.12, 0.88), ph: rand(0, TAU) });
+  }
+  function genItems() {
+    const limit = Math.min(G.d + 30, gateDepth() - 2.5);
+    while (G.gen < limit) {
+      const dep = G.gen; G.gen += 3;
+      const z = zoneAt(dep), Z = ZONES[z];
+      if (Math.random() < 0.72) {
+        if (Math.random() < 0.55) addPearl(dep, rand(0.14, 0.86), z);
+        else {
+          const x0 = rand(0.2, 0.8), dx = (Math.random() < 0.5 ? -1 : 1) * rand(0.09, 0.14);
+          for (let i = 0; i < 3; i++) { const x = x0 + dx * i; if (x > 0.12 && x < 0.88 && dep + i < limit) addPearl(dep + i, x, z); }
+        }
+      }
+      if (Math.random() < Z.jelly + (dep > Z.top + 3 ? 0 : -0.1)) {
+        const dj = dep + rand(0.8, 2.2); let x = rand(0.14, 0.86);
+        for (let t = 0; t < 8; t++) {
+          if (!G.items.some((it) => it.type === "pearl" && Math.abs(it.depth - dj) < 1.8 && Math.abs(it.x - x) < 0.15)) break;
+          x = rand(0.14, 0.86);
+        }
+        G.items.push({ type: "jelly", depth: dj, x, vx: rand(-0.035, 0.035), ph: rand(0, TAU), z });
+      }
+    }
+    G.items = G.items.filter((it) => it.depth > G.d - 14 && !it.gone);
+  }
+
+  function newStats() { return { strokes: 0, good: 0, rises: 0, maxD: 0, pearls: 0, newSeen: [], unlocked: [], stings: 0 }; }
+
+  function startRound() {
+    const sz = clamp(S.start | 0, 0, S.unlocked);
+    G.d = 0; G.vd = 0; G.x = 0.5; G.ox = 100; G.carried = 0; G.deepZone = sz; G.curZone = sz; G.timeLeft = S.mins * 60;
+    G.items = []; G.crs = []; G.bub = []; G.fx = []; G.stung = 0; G.dived = false; G.oxWarned = false; G.stats = newStats(); G.blocked = false;
+    paused = false; showHud(true); keepAwake(true);
+    if (AU.amb) AU.amb.gain.setTargetAtTime(0.22, AU.ctx.currentTime, 0.5);
+    if (sz > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[sz].top + 1; G.slideT = 0; toast(`顺着下潜绳滑到「${ZONES[sz].name}」`); }
+    else { phase = "dive"; resetItems(1); hintOnce("start", "两手胸前合拢，往两边划开再收回，就往下游了"); }
+  }
+  function hintOnce(k, text) { if (!S.hints[k]) { S.hints[k] = 1; save(); toast(text, 3600); } }
+  function showHud(on) { $("hud").hidden = !on; }
+
+  // ---------- events from the body ----------
+  function onStroke(e) {
+    const tempo = e.dur < 600 ? 0.55 : e.dur < 950 ? 0.85 : e.dur <= 4500 ? 1 : 0.9;
+    const wf = 0.55 + 0.45 * e.width;
+    const imp = 3.9 * wf * tempo;
+    G.vd = Math.max(G.vd, 0) + imp; G.kick = 1;
+    G.stats.strokes++;
+    let txt = "划得好", col = "#bfeaff";
+    if (tempo < 0.7) { txt = "慢一点更有劲"; col = "#ffd3a6"; }
+    else if (wf < 0.75) { txt = "再张开一点"; col = "#ffd3a6"; }
+    else if (tempo === 1 && wf > 0.85) { txt = "漂亮！"; col = "#ffe58a"; G.stats.good++; }
+    floatText(txt, col);
+    SFX.stroke();
+    for (let i = 0; i < 6; i++) G.bub.push({ depth: G.d - 0.8 + rand(-0.4, 0.4), x: G.x * W + rand(-14, 14), r: rand(2, 5), vy: rand(1.2, 2.4) });
+  }
+  function floatText(t, col) { G.fx.push({ t, col, x: G.x * W, y: H * 0.38 - 70, age: 0 }); }
+  function bodyEvents(evs) {
+    for (const e of evs) {
+      if (phase === "tutorial") { tutEvent(e); continue; }
+      if (phase !== "dive") continue;
+      if (e.t === "stroke") onStroke(e);
+      else if (e.t === "small" && cdOK("small", 2500)) { floatText("再张开一点，划到肩膀外面", "#ffd3a6"); SFX.weak(); }
+      else if (e.t === "onesided" && cdOK("one", 3000)) { floatText("两只手一起划", "#ffd3a6"); SFX.weak(); }
+      else if (e.t === "raise" && G.d > 2) G.stats.rises++;
+    }
+  }
+
+  // ---------- update ----------
+  function update(dt, now) {
+    G.kick = Math.max(0, G.kick - dt * 1.6);
+    G.stung = Math.max(0, G.stung - dt);
+    G.armO = lerp(G.armO, Det.raised ? 0 : Det.open, 1 - Math.exp(-12 * dt));
+    // bubbles & floating text
+    for (const b of G.bub) { b.depth -= b.vy * dt; b.x += Math.sin(now / 300 + b.r) * 0.3; }
+    G.bub = G.bub.filter((b) => b.depth > G.d - 12 && b.depth > -0.2);
+    for (const f of G.fx) f.age += dt;
+    G.fx = G.fx.filter((f) => f.age < 1.4);
+    if (G.banner) { G.banner.age += dt; if (G.banner.age > 3.2) G.banner = null; }
+
+    if (phase === "menu") { G.d = 6 + Math.sin(now / 4000) * 2; G.x = 0.5 + Math.sin(now / 2600) * 0.15; updCreatures(dt); return; }
+    if (phase === "tutorial" || phase === "calib") { updTut(dt, now); return; }
+    if (phase === "summary") return;
+    const inRound = ["dive", "breathe", "slide", "rescue", "ending", "chest"].includes(phase);
+    if (!inRound) return;
+    if (phase === "dive" || phase === "breathe" || phase === "slide") {
+      G.timeLeft = Math.max(0, G.timeLeft - dt);
+      if (G.timeLeft <= 0 && phase === "dive") { phase = "ending"; toast("时间到啦，慢慢浮上去"); }
+    }
+    if (AU.lp) AU.lp.frequency.setTargetAtTime(lerp(900, 220, clamp(G.d / 300)), AU.ctx.currentTime, 0.3);
+
+    if (phase === "dive") updDive(dt, now);
+    else if (phase === "rescue" || phase === "ending") {
+      const v = -Math.max(phase === "rescue" ? 6 : 4, G.d / (phase === "rescue" ? 2 : 2.6));
+      G.vd += (v - G.vd) * (1 - Math.exp(-3 * dt)); G.d += G.vd * dt;
+      if (Math.random() < dt * 30) G.bub.push({ depth: G.d + rand(-0.5, 0.5), x: G.x * W + rand(-16, 16), r: rand(2, 4), vy: rand(1, 2) });
+      if (G.d <= 0) { G.d = 0; if (phase === "ending") finishRound(); else startBreathe(); }
+    } else if (phase === "breathe") {
+      G.breathT += dt; G.ox = Math.min(100, G.ox + dt * 55);
+      if (G.breathT >= 2.8) {
+        if (Det.cal && Det.vis) { Det.cal.cx = Det.cx; Det.cal.sw = lerp(Det.cal.sw, Det.sw, 0.5); }
+        G.ox = 100; G.oxWarned = false;
+        if (G.timeLeft <= 0) { finishRound(); return; }
+        if (G.deepZone > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[G.deepZone].top + 1; G.slideT = 0; toast(`抓着下潜绳，滑回「${ZONES[G.deepZone].name}」`, 2000); }
+        else { phase = "dive"; resetItems(0.5); }
+      }
+    } else if (phase === "slide") {
+      G.slideT += dt / 2.0; G.d = lerp(G.slideFrom, G.slideTo, ease(G.slideT)); G.x = lerp(G.x, 0.5, 1 - Math.exp(-4 * dt));
+      if (G.slideT >= 1) { phase = "dive"; G.vd = 0.5; G.dived = true; G.curZone = zoneAt(G.d); resetItems(G.d); }
+    } else if (phase === "chest") updChest(dt);
+    updCreatures(dt);
+    G.stats.maxD = Math.max(G.stats.maxD, G.d);
+  }
+
+  function updDive(dt, now) {
+    const raised = Det.raised;
+    // steering
+    const tx = 0.5 + Det.lean * 0.4;
+    G.x += (tx - G.x) * (1 - Math.exp(-6 * dt));
+    if (raised) { const vUp = -Math.max(5, G.d / 2.2); G.vd += (vUp - G.vd) * (1 - Math.exp(-3 * dt)); if (Math.random() < dt * 25) G.bub.push({ depth: G.d + 0.5, x: G.x * W + rand(-14, 14), r: rand(2, 4), vy: rand(1, 2) }); }
+    else G.vd += (-0.35 - 1.1 * G.vd) * dt;
+    G.d += G.vd * dt;
+    if (G.d > 3) G.dived = true;
+    const gd = gateDepth();
+    G.blocked = false;
+    if (G.d > gd - 1.4) { G.d = gd - 1.4; if (G.vd > 0) G.vd = 0; G.blocked = true; tryGate(now); }
+    if (G.d <= 0) { G.d = 0; if (G.vd < 0) G.vd = 0; if (G.dived) { startBreathe(); return; } }
+    // zones
+    const z = zoneAt(G.d);
+    G.deepZone = Math.max(G.deepZone, z);
+    if (z !== G.curZone) {
+      if (z > G.curZone) { const firstTime = !S.visited[z]; S.visited[z] = 1; save(); G.banner = { text: ZONES[z].name, sub: firstTime ? "第一次游到这里" : `${ZONES[z].top} 米以下`, age: 0 }; }
+      G.curZone = z;
+    }
+    S.best = Math.max(S.best, Math.round(G.d));
+    // oxygen
+    if (G.d > 0.5) G.ox -= dt * (100 / 45) * (1 + 0.08 * z);
+    if (G.ox < 30 && !G.oxWarned) { G.oxWarned = true; SFX.warn(); toast("氧气不多了！双手举过头顶，往上游换气", 3200); }
+    if (G.ox < 30 && cdOK("warnbeep", 4000)) SFX.warn();
+    if (G.ox <= 0) {
+      G.ox = 0; phase = "rescue";
+      const lostP = Math.ceil(G.carried / 2); G.carried -= lostP;
+      toast(lostP ? `克里把你拉上来啦，掉了 ${lostP} 颗珍珠。氧气快没的时候，记得举手往上游` : "克里把你拉上来啦。氧气快没的时候，记得举手往上游", 3600);
+      return;
+    }
+    // shoulders creeping up while stroking
+    if (Det.cal && Det.pts && Det.state === "moving" && !raised) {
+      const ns = (Det.sy - Det.pts.nose.y) / Det.sw;
+      G.shrugT = ns < Det.cal.ns * 0.78 ? G.shrugT + dt : 0;
+      if (G.shrugT > 0.6 && cdOK("shrug", 15000)) toast("肩膀往下沉，别耸着划");
+    } else G.shrugT = 0;
+    // items
+    genItems();
+    const pxm = PXM(), dy0 = H * 0.38, R = Math.max(26, W * 0.05);
+    let nearJelly = false;
+    for (const it of G.items) {
+      if (it.gone) continue;
+      if (it.type === "jelly") { it.x += it.vx * dt; if (it.x < 0.1 || it.x > 0.9) it.vx *= -1; }
+      const dx = it.x * W - G.x * W, dy = dy0 + (it.depth - G.d) * pxm - dy0;
+      const dist = Math.hypot(dx, dy);
+      if (it.type === "pearl" && dist < R + 10) {
+        it.gone = true; const v = it.gold ? 3 : 1; G.carried += v;
+        floatText(it.gold ? "+3 金珍珠" : "+1", it.gold ? "#ffe066" : "#fff3dc");
+        it.gold ? SFX.gold() : SFX.pearl();
+      } else if (it.type === "jelly") {
+        if (dist < 150 && it.depth > G.d) nearJelly = true;
+        if (dist < 30 && G.stung <= 0) {
+          G.stung = 1.6; G.ox = Math.max(0, G.ox - 12); G.stats.stings++;
+          if (G.carried > 0) { G.carried--; floatText("被蛰了 -1 珍珠", "#ffb3b3"); } else floatText("被蛰了一下", "#ffb3b3");
+          SFX.sting(); try { navigator.vibrate && navigator.vibrate(80); } catch (e) {}
+        }
+      }
+    }
+    if (nearJelly) hintOnce("jelly", "前面有水母！身体往旁边歪一点，就能躲开");
+  }
+
+  function tryGate(now) {
+    const final = S.unlocked >= ZONES.length - 1;
+    if (final && S.finale) return;
+    const cost = gateCost(), have = G.carried + S.wallet;
+    if (have >= cost) {
+      const fromC = Math.min(G.carried, cost); G.carried -= fromC; S.wallet -= cost - fromC;
+      phase = "chest"; G.chest = { t: 0, final, zone: S.unlocked + 1 }; G.vd = 0; SFX.chest(); save();
+    } else if (cdOK("gate", 8000)) {
+      toast(`宝箱要 ${cost} 颗珍珠，还差 ${cost - have} 颗。举手浮上去换口气，再下来多捡点`, 3800);
+    }
+  }
+  function updChest(dt) {
+    const c = G.chest; c.t += dt;
+    if (c.t >= 3.2) {
+      if (c.final) {
+        S.finale = true; save(); phase = "dive"; G.chest = null; paused = true; $("letterScreen").hidden = false;
+      } else {
+        S.unlocked = c.zone; S.treasures[c.zone] = 1; save();
+        G.stats.unlocked.push(ZONES[c.zone].name);
+        toast(`宝箱开啦！得到「${ZONES[c.zone].treasure}」，「${ZONES[c.zone].name}」的门打开了`, 3800);
+        phase = "dive"; G.chest = null; G.gen = Math.max(G.gen, G.d + 3);
+      }
+    }
+  }
+  function startBreathe() {
+    phase = "breathe"; G.breathT = 0; G.vd = 0; G.d = 0; G.dived = false;
+    SFX.splash(); setTimeout(() => SFX.breath(), 350);
+    if (G.carried) { S.wallet += G.carried; G.stats.pearls += G.carried; toast(`呼——换好气了，存好 ${G.carried} 颗珍珠`); G.carried = 0; save(); }
+    else toast("呼——换好气了");
+  }
+  function finishRound() {
+    if (G.carried) { S.wallet += G.carried; G.stats.pearls += G.carried; G.carried = 0; }
+    save(); phase = "summary"; showHud(false); keepAwake(false);
+    if (AU.amb) AU.amb.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.4);
+    const st = G.stats;
+    $("sDepth").textContent = Math.round(st.maxD); $("sPearl").textContent = st.pearls;
+    $("sStroke").textContent = st.strokes; $("sRise").textContent = st.rises;
+    const notes = [];
+    if (st.good) notes.push(`其中 ${st.good} 下划得又慢又开，很标准`);
+    if (st.unlocked.length) notes.push(`打开了：${st.unlocked.join("、")}`);
+    if (st.newSeen.length) notes.push(`新认识：${st.newSeen.join("、")}`);
+    notes.push(`珍珠一共存了 ${S.wallet} 颗`);
+    $("sNote").textContent = notes.join("。") + "。";
+    $("summary").hidden = false;
+  }
+
+  // creatures drift past; first sighting goes into the book
+  function updCreatures(dt) {
+    G.crT -= dt;
+    const z = zoneAt(G.d);
+    if (G.crT <= 0) {
+      G.crT = rand(3, 6);
+      const pool = CREATURES.filter((c) => c.zone === z && (c.kind !== "whale" || !G.crs.some((o) => o.c.kind === "whale")));
+      if (pool.length) {
+        const c = pool[Math.floor(Math.random() * pool.length)], fromL = Math.random() < 0.5;
+        G.crs.push({ c, depth: G.d + (c.kind === "whale" ? rand(2, 6) : rand(-2, 8)), x: fromL ? -0.25 : 1.25, vx: (fromL ? 1 : -1) * c.speed * rand(0.8, 1.25), ph: rand(0, TAU) });
+      }
+    }
+    const pxm = PXM();
+    for (const o of G.crs) {
+      o.x += o.vx * dt; o.ph += dt;
+      if (phase === "menu" || phase === "tutorial" || phase === "calib") continue;
+      const y = H * 0.38 + (o.depth - G.d) * pxm;
+      if (!S.seen[o.c.id] && o.x > 0.08 && o.x < 0.92 && y > 60 && y < H - 40) {
+        S.seen[o.c.id] = 1; save(); G.stats && G.stats.newSeen.push(o.c.name); SFX.found(); toast(`新发现：${o.c.name}`);
+      }
+    }
+    G.crs = G.crs.filter((o) => o.x > -0.4 && o.x < 1.4 && Math.abs(o.depth - G.d) < 40);
+  }
+
+  // ---------- tutorial ----------
+  const T = { step: 0, hold: 0, count: 0, sub: 0, t: 0, quick: false };
+  const TUT = [
+    { big: "手机竖着立好，退到画面里", small: "头、肩膀和两只手都要拍到。站着坐着都可以", guide: "closed" },
+    { big: "两手在胸前合拢，停一下", small: "手举高一点，镜头才看得到", guide: "closed" },
+    { big: "跟着小人做蛙泳划水", small: "两手往前推，再往两边划开，划到肩膀外面；最宽的时候肩胛骨往中间夹一下，再收回胸前", guide: "stroke" },
+    { big: "身体往左歪一点", small: "像要躲开左边的水母", guide: "left" },
+    { big: "双手举过头顶，停 2 秒", small: "这是往上游，浮出水面换气", guide: "rise" },
+  ];
+  function startTutorial(quick) {
+    phase = quick ? "calib" : "tutorial"; T.quick = quick;
+    T.step = quick ? 1 : 0; T.hold = 0; T.count = 0; T.sub = 0; T.t = 0;
+    G.d = 4; G.x = 0.5; G.items = []; G.crs = []; G.fx = [];
+    $("tutBox").hidden = false; $("skipBtn").hidden = false; $("skipBtn").textContent = quick ? "直接开始" : "跳过";
+    tutShow();
+  }
+  function tutShow() {
+    const s = TUT[T.step];
+    $("tutStep").textContent = T.quick ? "下水前" : `第 ${T.step + 1} / ${TUT.length} 步`;
+    $("tutBig").textContent = T.step === 3 && T.sub === 1 ? "再往右歪一点" : s.big;
+    $("tutSmall").textContent = T.step === 3 && T.sub === 1 ? "像要躲开右边的水母" : s.small;
+    $("tutProg").textContent = T.step === 2 ? `${T.count} / 3` : "";
+  }
+  function tutNext() {
+    SFX.ok(); T.step++; T.hold = 0; T.sub = 0; T.t = 0;
+    if (T.quick || T.step >= TUT.length) { endTutorial(false); return; }
+    tutShow();
+  }
+  function endTutorial(skipped) {
+    $("tutBox").hidden = true; $("skipBtn").hidden = true;
+    if (!Det.cal) { if (Det.vis) calibrate(); else Det.cal = null; }
+    if (T.quick) { startRound(); return; }
+    if (!skipped) { S.tut = true; save(); }
+    if (G.fromTut) { S.tut = true; save(); startRound(); return; }
+    phase = "menu"; $("tutDone").hidden = false;
+  }
+  function tutEvent(e) {
+    if (T.step !== 2) return;
+    if (e.t === "stroke") {
+      const tempo = e.dur < 600 ? 0.55 : 1, wf = 0.55 + 0.45 * e.width;
+      G.kick = 1; SFX.stroke();
+      if (tempo < 1) { floatText("太快啦，慢一点", "#ffd3a6"); return; }
+      T.count++; floatText(wf > 0.85 ? "漂亮！" : "好！", "#ffe58a"); tutShow();
+      if (T.count >= 3) setTimeout(tutNext, 500);
+    } else if (e.t === "small") floatText("再张开一点，划到肩膀外面", "#ffd3a6");
+    else if (e.t === "onesided") floatText("两只手一起划", "#ffd3a6");
+  }
+  function updTut(dt, now) {
+    T.t += dt;
+    G.x += (0.5 + Det.lean * 0.4 - G.x) * (1 - Math.exp(-6 * dt));
+    if (Det.raised) G.d = Math.max(1, G.d - dt * 2); else G.d = lerp(G.d, 4, dt * 0.5);
+    updCreatures(dt);
+    const vis = Det.vis && now - Det.lastSeen < 500;
+    if (T.step === 0) {
+      let msg = TUT[0].small;
+      if (vis && Det.sw / camW > 0.55) msg = "离手机再远一点点";
+      else if (vis && !Det.wristsOK) msg = "把两只手也放进画面里";
+      $("tutSmall").textContent = msg;
+      T.hold = vis && Det.wristsOK ? T.hold + dt : 0;
+      if (T.hold > 1) tutNext();
+    } else if (T.step === 1) {
+      T.hold = vis && Det.closed ? T.hold + dt : 0;
+      $("tutProg").textContent = T.hold > 0 ? "停住…" : "";
+      if (T.hold > 1.2) { calibrate(); tutNext(); }
+      else if (T.quick && T.t > 8 && vis) { calibrate(); tutNext(); }
+    } else if (T.step === 2) {
+      if (T.t > 25 && T.count === 0) $("tutSmall").textContent = "两只手都要划到肩膀外面，再合拢回胸前，才算一下";
+    } else if (T.step === 3) {
+      const ok = T.sub === 0 ? Det.lean < -0.55 : Det.lean > 0.55;
+      T.hold = vis && ok ? T.hold + dt : 0;
+      if (T.hold > 0.6) { if (T.sub === 0) { T.sub = 1; T.hold = 0; SFX.tick(); tutShow(); } else tutNext(); }
+    } else if (T.step === 4) {
+      T.hold = vis && Det.raised ? T.hold + dt : 0;
+      $("tutProg").textContent = T.hold > 0 ? `${Math.min(2, T.hold).toFixed(1)} 秒` : "";
+      if (T.hold > 2) tutNext();
+    }
+  }
+  $("skipBtn").onclick = () => {
+    if (T.quick) { if (Det.vis) calibrate(); endTutorial(true); return; }
+    if (Det.vis && !Det.cal) calibrate();
+    endTutorial(true);
+  };
+
+  // ---------- drawing ----------
+  const PXM = () => clamp(H / 20, 28, 46);
+  function rr(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+  function circle(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, TAU); }
+
+  function draw(now) {
+    const t = now / 1000, pxm = PXM(), dY = H * 0.38, d = G.d;
+    const wy = (dep) => dY + (dep - d) * pxm;
+    const dTop = d - dY / pxm, dBot = d + (H - dY) / pxm;
+    // water
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, colAt(Math.max(0, dTop))); gr.addColorStop(1, colAt(Math.max(0, dBot)));
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // surface & sky
+    const y0 = wy(0);
+    if (y0 > -60) {
+      const sk = g.createLinearGradient(0, 0, 0, Math.max(1, y0)); sk.addColorStop(0, "#cdeeff"); sk.addColorStop(1, "#f3fbff");
+      g.fillStyle = sk; g.fillRect(0, 0, W, Math.max(0, y0));
+      g.fillStyle = "rgba(255,255,255,0.55)"; g.beginPath(); g.moveTo(0, y0);
+      for (let x = 0; x <= W; x += 12) g.lineTo(x, y0 + Math.sin(x / 26 + t * 2) * 3);
+      g.lineTo(W, y0 + 8); g.lineTo(0, y0 + 8); g.closePath(); g.fill();
+      drawBoat(W * 0.5, y0, t);
+    }
+    // sun rays
+    const rayA = clamp(1 - d / 70) * 0.16;
+    if (rayA > 0.005) {
+      g.save(); g.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 5; i++) {
+        const x = W * (0.12 + i * 0.2) + Math.sin(t * 0.3 + i) * 30;
+        const rg = g.createLinearGradient(0, Math.max(0, y0), 0, H);
+        rg.addColorStop(0, `rgba(255,255,230,${rayA})`); rg.addColorStop(1, "rgba(255,255,230,0)");
+        g.fillStyle = rg; g.beginPath(); g.moveTo(x - 18, Math.max(0, y0)); g.lineTo(x + 18, Math.max(0, y0)); g.lineTo(x + 90, H); g.lineTo(x - 10, H); g.closePath(); g.fill();
+      }
+      g.restore();
+    }
+    // whale far away
+    for (const o of G.crs) if (o.c.kind === "whale") drawCreature(o, wy(o.depth), t);
+    // marine snow
+    const snowA = clamp((d - 50) / 80) * 0.6;
+    if (snowA > 0.01) {
+      g.fillStyle = `rgba(220,235,255,${snowA})`;
+      for (const p of snow) { let y = (p.y * H - d * pxm * p.z * 0.6) % H; if (y < 0) y += H; g.fillRect(p.x * W, y, p.s, p.s); }
+    }
+    drawDecor(dTop, dBot, wy, t);
+    // descent line
+    if (phase === "slide" || y0 > -60) {
+      g.strokeStyle = "rgba(255,240,200,0.7)"; g.lineWidth = 2; g.beginPath(); g.moveTo(W * 0.5, Math.max(y0, -10));
+      g.lineTo(W * 0.5, phase === "slide" ? dY - 20 : Math.min(H, y0 + pxm * 3)); g.stroke();
+    }
+    // gate / floor
+    drawGate(wy, t);
+    // darkness of the deep, the diver's lamp keeps a pool of light
+    const dark = clamp((d - 130) / 220) * 0.8;
+    if (dark > 0.01) {
+      const rg = g.createRadialGradient(G.x * W, dY, 40, G.x * W, dY, Math.max(W, H) * 0.75);
+      rg.addColorStop(0, "rgba(0,4,12,0)"); rg.addColorStop(0.35, `rgba(0,4,12,${dark * 0.35})`); rg.addColorStop(1, `rgba(0,4,12,${dark})`);
+      g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    }
+    // items
+    for (const it of G.items) {
+      if (it.gone) continue; const y = wy(it.depth); if (y < -40 || y > H + 40) continue;
+      if (it.type === "pearl") drawPearl(it.x * W, y, it.gold, t + it.ph);
+      else drawJelly(it.x * W, y, JELLY_COL[it.z], t + it.ph, it.z >= 3);
+    }
+    for (const o of G.crs) if (o.c.kind !== "whale") drawCreature(o, wy(o.depth), t);
+    // bubbles
+    g.strokeStyle = "rgba(230,248,255,0.75)"; g.lineWidth = 1.2;
+    for (const b of G.bub) { const y = wy(b.depth); circle(b.x, y, b.r); g.stroke(); }
+    // diver
+    const up = Det.raised || G.vd < -1.5 || phase === "rescue" || phase === "ending" || phase === "breathe";
+    G.ang = lerp(G.ang, up ? Math.PI : 0, 0.12);
+    if (phase !== "summary") drawDiver(G.x * W, phase === "breathe" ? Math.max(dY, y0 - 10) : dY, G.ang, G.armO, G.kick, t, G.stung);
+    // floating words
+    g.textAlign = "center"; g.font = "700 18px " + getComputedStyle(document.body).fontFamily;
+    for (const f of G.fx) { g.globalAlpha = clamp(1.4 - f.age); g.fillStyle = f.col; g.fillText(f.t, f.x, f.y - f.age * 30); }
+    g.globalAlpha = 1;
+    // low oxygen glow
+    if ((phase === "dive" || phase === "rescue") && G.ox < 30) {
+      const a = (0.25 + 0.2 * Math.sin(t * 6)) * (1 - G.ox / 30 * 0.6);
+      const rg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+      rg.addColorStop(0, "rgba(255,60,60,0)"); rg.addColorStop(1, `rgba(255,60,60,${a})`); g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    }
+    if (phase === "chest" && G.chest) {
+      const a = clamp(G.chest.t / 0.5) * clamp((3.2 - G.chest.t) / 0.5);
+      g.fillStyle = `rgba(255,236,170,${a * 0.18})`; g.fillRect(0, 0, W, H);
+    }
+    // zone banner
+    if (G.banner) {
+      const a = clamp(G.banner.age / 0.4) * clamp((3.2 - G.banner.age) / 0.6);
+      g.globalAlpha = a; g.textAlign = "center"; g.fillStyle = "#fff3dc";
+      g.font = "34px Kuaile, " + getComputedStyle(document.body).fontFamily; g.fillText(G.banner.text, W / 2, H * 0.6);
+      g.font = "15px " + getComputedStyle(document.body).fontFamily; g.fillStyle = "#bfe3f7"; g.fillText(G.banner.sub, W / 2, H * 0.6 + 26);
+      g.globalAlpha = 1;
+    }
+    // guide figure + camera picture
+    if (phase === "dive" || phase === "breathe" || phase === "slide" || phase === "rescue") {
+      let mode = "stroke";
+      if (phase === "dive" && (G.ox < 30 || G.blocked && gateCost() > G.carried + S.wallet)) mode = "rise";
+      if (phase !== "dive") mode = "none";
+      if (mode !== "none") {
+        const big = mode === "rise";
+        const gw = big ? Math.min(150, W * 0.36) : Math.min(104, W * 0.26);
+        drawGuide(W - gw - 10, 102, gw, gw * 1.15, mode, t, big ? (G.ox < 30 ? "举过头顶往上游" : "浮上去换气") : "蛙泳往下", big);
+      }
+      drawPip(10, H - 10, Math.min(110, W * 0.26), false);
+    }
+    if (phase === "tutorial" || phase === "calib") {
+      const st = TUT[T.step];
+      const mode = st.guide === "left" && T.sub === 1 ? "right" : st.guide;
+      const gw = Math.min(170, W * 0.42);
+      drawGuide(W - gw - 12, H - gw * 1.2 - 70, gw, gw * 1.2, mode, t, "", true);
+      drawPip(12, H - 70, Math.min(170, W * 0.42), true);
+    }
+  }
+
+  function drawBoat(x, y, t) {
+    g.save(); g.translate(x, y + Math.sin(t * 1.5) * 2); g.rotate(Math.sin(t * 1.2) * 0.03);
+    g.fillStyle = "#f6f0e2"; g.beginPath(); g.moveTo(-60, -14); g.lineTo(60, -14); g.lineTo(44, 8); g.lineTo(-44, 8); g.closePath(); g.fill();
+    g.fillStyle = "#e66a5c"; g.fillRect(-56, -14, 112, 5);
+    g.fillStyle = "#fffaf0"; rr(-22, -38, 40, 24, 5); g.fill();
+    g.fillStyle = "#8fd8ff"; g.fillRect(-14, -32, 10, 8); g.fillRect(2, -32, 10, 8);
+    g.strokeStyle = "#7a5c3c"; g.lineWidth = 2; g.beginPath(); g.moveTo(26, -14); g.lineTo(26, -54); g.stroke();
+    g.fillStyle = "#ffcf4d"; g.beginPath(); g.moveTo(26, -54); g.lineTo(44, -48); g.lineTo(26, -42); g.closePath(); g.fill();
+    g.restore();
+  }
+
+  function drawDecor(dTop, dBot, wy, t) {
+    const step = 2.2;
+    for (let i = Math.floor(Math.max(0, dTop) / step) - 1; i * step < dBot + 3; i++) {
+      const dep = i * step; if (dep < 1) continue;
+      const z = zoneAt(dep), y = wy(dep);
+      for (let s = 0; s < 2; s++) {
+        const h = hash(i * 7 + s * 31), h2 = hash(i * 13 + s * 17 + 5);
+        const x = s === 0 ? h2 * W * 0.09 : W - h2 * W * 0.09, dir = s === 0 ? 1 : -1;
+        if (z === 0 && h < 0.3) { g.fillStyle = "rgba(60,110,140,0.55)"; g.beginPath(); g.ellipse(x, y, 26, 14, 0, 0, TAU); g.fill(); if (h < 0.1) drawStar(x + dir * 8, y - 10, "#ff9d6e"); }
+        else if (z === 1 && h < 0.6) drawCoral(x, y, ["#ff7a9a", "#ffb35c", "#c58bff", "#ff6f6f"][Math.floor(h2 * 4)], dir, t, h);
+        else if (z === 2 && h < 0.7) drawKelp(x, y, t, h);
+        else if (z === 3 && h < 0.35) { g.fillStyle = "rgba(30,60,90,0.8)"; g.beginPath(); g.ellipse(x, y, 30, 16, 0, 0, TAU); g.fill(); g.fillStyle = "rgba(200,120,90,0.6)"; rr(x - 5, y - 26, 10, 16, 4); g.fill(); }
+        else if (z === 4 && h < 0.3) { g.fillStyle = "rgba(20,30,50,0.9)"; g.beginPath(); g.ellipse(x, y, 30, 15, 0, 0, TAU); g.fill(); g.fillStyle = `rgba(150,255,240,${0.4 + 0.4 * Math.sin(t * 2 + i)})`; circle(x + dir * 6, y - 8, 2.5); g.fill(); circle(x - dir * 4, y - 4, 2); g.fill(); }
+        else if (z === 5 && h < 0.35) { g.fillStyle = "rgba(60,45,35,0.9)"; g.save(); g.translate(x, y); g.rotate(dir * (h - 0.15)); g.fillRect(-36, -4, 72, 8); g.restore(); }
+      }
+    }
+  }
+  function drawStar(x, y, c) { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 3 : 8, a = k * Math.PI / 5 - Math.PI / 2; g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } g.closePath(); g.fill(); }
+  function drawCoral(x, y, c, dir, t, h) {
+    g.strokeStyle = c; g.lineCap = "round"; g.lineWidth = 6;
+    const br = (x0, y0, a, len, depth) => {
+      if (depth <= 0) return; const sw = Math.sin(t + x0 * 0.05) * 0.04;
+      const x1 = x0 + Math.cos(a + sw) * len, y1 = y0 + Math.sin(a + sw) * len;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      br(x1, y1, a - 0.45, len * 0.72, depth - 1); br(x1, y1, a + 0.45, len * 0.72, depth - 1);
+    };
+    g.lineWidth = 5; br(x, y + 10, -Math.PI / 2 + dir * 0.5, 16 + h * 10, 3);
+  }
+  function drawKelp(x, y, t, h) {
+    g.strokeStyle = "rgba(60,150,80,0.85)"; g.lineWidth = 7; g.lineCap = "round";
+    g.beginPath(); g.moveTo(x, y + 40);
+    for (let k = 1; k <= 6; k++) g.lineTo(x + Math.sin(t * 1.3 + k * 0.7 + h * 6) * 8 * k / 3, y + 40 - k * 16);
+    g.stroke();
+  }
+  function drawPearl(x, y, gold, t) {
+    const pulse = 1 + Math.sin(t * 3) * 0.08, r = (gold ? 11 : 9) * pulse;
+    const gl = g.createRadialGradient(x, y, 2, x, y, r * 2.6);
+    gl.addColorStop(0, gold ? "rgba(255,220,90,0.55)" : "rgba(255,250,230,0.5)"); gl.addColorStop(1, "rgba(255,250,230,0)");
+    g.fillStyle = gl; circle(x, y, r * 2.6); g.fill();
+    const pg = g.createRadialGradient(x - r * 0.35, y - r * 0.35, 1, x, y, r);
+    pg.addColorStop(0, "#ffffff"); pg.addColorStop(1, gold ? "#f2b630" : "#e8dccb");
+    g.fillStyle = pg; circle(x, y, r); g.fill();
+  }
+  function drawJelly(x, y, c, t, glow) {
+    const p = Math.sin(t * 2.4), s = 1 + p * 0.08;
+    g.save(); g.translate(x, y + p * 4);
+    if (glow) { const gl = g.createRadialGradient(0, 0, 4, 0, 0, 46); gl.addColorStop(0, c + "88"); gl.addColorStop(1, c + "00"); g.fillStyle = gl; circle(0, 0, 46); g.fill(); }
+    g.strokeStyle = c; g.lineWidth = 2.4; g.globalAlpha = 0.85;
+    for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(k * 6, 4); for (let j = 1; j <= 5; j++) g.lineTo(k * 6 + Math.sin(t * 3 + j + k) * 3, 4 + j * 6); g.stroke(); }
+    g.globalAlpha = 0.9; g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 20 * s, 16 / s, 0, Math.PI, 0); g.closePath(); g.fill();
+    g.fillStyle = "rgba(255,255,255,0.45)"; g.beginPath(); g.ellipse(-6, -8, 5, 3, -0.4, 0, TAU); g.fill();
+    g.restore(); g.globalAlpha = 1;
+  }
+
+  function drawCreature(o, y, t) {
+    const c = o.c, x = o.x * W, sc = c.size / 20;
+    if (y < -c.size * 3 || y > H + c.size * 3) return;
+    g.save(); g.translate(x, y + Math.sin(o.ph * 1.5) * 4); g.scale(o.vx >= 0 ? 1 : -1, 1);
+    const k = c.kind;
+    if (k === "school") { for (let i = 0; i < 7; i++) { g.save(); g.translate(((i * 37) % 60) - 30, ((i * 23) % 36) - 18 + Math.sin(o.ph * 3 + i) * 2); fishShape(c.col, 9, null, null, null, o.ph + i); g.restore(); } }
+    else if (k === "fish") fishShape(c.col, c.size, c.stripe, c.dots, c.glow, o.ph);
+    else if (k === "turtle") {
+      g.fillStyle = "#a6d39a"; const fl = Math.sin(o.ph * 3) * 0.4;
+      for (const [fx, fy, a] of [[12, -14, -0.6 + fl], [12, 14, 0.6 - fl], [-14, -10, -0.3], [-14, 10, 0.3]]) { g.save(); g.translate(fx * sc, fy * sc); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 10 * sc, 4 * sc, 0, 0, TAU); g.fill(); g.restore(); }
+      g.beginPath(); g.ellipse(26 * sc, 0, 7 * sc, 6 * sc, 0, 0, TAU); g.fill();
+      g.fillStyle = c.col; g.beginPath(); g.ellipse(0, 0, 22 * sc, 16 * sc, 0, 0, TAU); g.fill();
+      g.fillStyle = "rgba(40,90,50,0.5)"; for (const [a, b] of [[-8, -5], [6, -5], [-1, 6], [-10, 7], [10, 6]]) { circle(a * sc, b * sc, 4 * sc); g.fill(); }
+      g.fillStyle = "#1d2a33"; circle(29 * sc, -2 * sc, 1.6 * sc); g.fill();
+    } else if (k === "seahorse") {
+      g.scale(o.vx >= 0 ? 1 : -1, 1);
+      g.strokeStyle = c.col; g.lineCap = "round"; g.lineWidth = 8;
+      g.beginPath(); g.moveTo(0, -14); g.quadraticCurveTo(10, 0, 2, 12); g.quadraticCurveTo(-6, 20, 2, 22); g.stroke();
+      g.fillStyle = c.col; circle(0, -18, 7); g.fill(); g.fillRect(4, -20, 10, 4);
+      g.fillStyle = "#33261a"; circle(1, -19, 1.6); g.fill();
+    } else if (k === "seal") {
+      g.fillStyle = c.col; g.beginPath(); g.ellipse(0, 0, 32 * sc, 13 * sc, 0, 0, TAU); g.fill();
+      circle(30 * sc, -2 * sc, 11 * sc); g.fill();
+      g.beginPath(); g.moveTo(-30 * sc, 0); g.lineTo(-44 * sc, -9 * sc + Math.sin(o.ph * 4) * 4); g.lineTo(-44 * sc, 9 * sc - Math.sin(o.ph * 4) * 4); g.closePath(); g.fill();
+      g.fillStyle = "#1d2a33"; circle(33 * sc, -5 * sc, 2 * sc); g.fill(); circle(40 * sc, 0, 1.6 * sc); g.fill();
+    } else if (k === "squid") {
+      g.fillStyle = c.col; g.beginPath(); g.moveTo(26 * sc, 0); g.lineTo(-4 * sc, -10 * sc); g.lineTo(-4 * sc, 10 * sc); g.closePath(); g.fill();
+      g.strokeStyle = c.col; g.lineWidth = 2.5;
+      for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(-4 * sc, i * 3 * sc); for (let j = 1; j <= 4; j++) g.lineTo((-4 - j * 6) * sc, (i * 3 + Math.sin(o.ph * 5 + j + i) * 2) * sc); g.stroke(); }
+      g.fillStyle = "#fff"; circle(4 * sc, -3 * sc, 2.5 * sc); g.fill();
+    } else if (k === "angler") {
+      const gl = g.createRadialGradient(30 * sc, -22 * sc, 1, 30 * sc, -22 * sc, 30 * sc); gl.addColorStop(0, c.glow); gl.addColorStop(1, "rgba(255,246,168,0)");
+      g.fillStyle = gl; circle(30 * sc, -22 * sc, 30 * sc); g.fill();
+      g.strokeStyle = "#6f7899"; g.lineWidth = 2; g.beginPath(); g.moveTo(8 * sc, -14 * sc); g.quadraticCurveTo(24 * sc, -34 * sc, 30 * sc, -22 * sc); g.stroke();
+      g.fillStyle = c.glow; circle(30 * sc, -22 * sc, 4 * sc); g.fill();
+      g.fillStyle = c.col; circle(0, 0, 18 * sc); g.fill();
+      g.beginPath(); g.moveTo(-16 * sc, 0); g.lineTo(-30 * sc, -10 * sc); g.lineTo(-30 * sc, 10 * sc); g.closePath(); g.fill();
+      g.strokeStyle = "#e9eef9"; g.lineWidth = 1.5; g.beginPath(); for (let i = 0; i < 6; i++) { g.lineTo((8 + i * 1.6) * sc, (6 + (i % 2 ? 4 : 0)) * sc); } g.stroke();
+      g.fillStyle = "#dfe6ff"; circle(6 * sc, -6 * sc, 3 * sc); g.fill();
+    } else if (k === "shrimp") {
+      g.fillStyle = c.col; g.shadowColor = c.glow; g.shadowBlur = 12;
+      for (let i = 0; i < 5; i++) { circle(-i * 5, Math.sin(i * 0.6) * 4, 5 - i * 0.6); g.fill(); }
+      g.shadowBlur = 0; g.strokeStyle = c.glow; g.lineWidth = 1; g.beginPath(); g.moveTo(4, -2); g.lineTo(16, -8); g.moveTo(4, 0); g.lineTo(16, 2); g.stroke();
+    } else if (k === "octo") {
+      g.scale(o.vx >= 0 ? 1 : -1, 1);
+      g.strokeStyle = c.col; g.lineWidth = 6 * sc; g.lineCap = "round";
+      for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo((i - 2.5) * 6 * sc, 8 * sc); for (let j = 1; j <= 4; j++) g.lineTo(((i - 2.5) * 8 + Math.sin(o.ph * 2 + i + j) * 4) * sc, (8 + j * 7) * sc); g.stroke(); }
+      g.fillStyle = c.col; g.beginPath(); g.ellipse(0, -2 * sc, 18 * sc, 16 * sc, 0, 0, TAU); g.fill();
+      g.fillStyle = "#fff"; circle(-6 * sc, 0, 4 * sc); g.fill(); circle(6 * sc, 0, 4 * sc); g.fill();
+      g.fillStyle = "#222"; circle(-5 * sc, 1 * sc, 2 * sc); g.fill(); circle(7 * sc, 1 * sc, 2 * sc); g.fill();
+    } else if (k === "whale") {
+      g.globalAlpha = 0.55; g.fillStyle = c.col;
+      g.beginPath(); g.moveTo(80 * sc, -6 * sc); g.quadraticCurveTo(80 * sc, -30 * sc, 30 * sc, -30 * sc); g.quadraticCurveTo(-50 * sc, -26 * sc, -80 * sc, -2 * sc); g.quadraticCurveTo(-40 * sc, 22 * sc, 40 * sc, 22 * sc); g.quadraticCurveTo(80 * sc, 20 * sc, 80 * sc, -6 * sc); g.fill();
+      const fl = Math.sin(o.ph * 0.8) * 8 * sc;
+      g.beginPath(); g.moveTo(-78 * sc, -2 * sc); g.lineTo(-104 * sc, -20 * sc + fl); g.lineTo(-96 * sc, 0); g.lineTo(-104 * sc, 18 * sc + fl); g.closePath(); g.fill();
+      g.globalAlpha = 1;
+    }
+    g.restore();
+  }
+  function fishShape(col, size, stripe, dots, glow, ph) {
+    const s = size / 14, w = Math.sin(ph * 6) * 0.25;
+    g.fillStyle = col;
+    g.save(); g.translate(-12 * s, 0); g.rotate(w); g.beginPath(); g.moveTo(2 * s, 0); g.lineTo(-9 * s, -7 * s); g.lineTo(-9 * s, 7 * s); g.closePath(); g.fill(); g.restore();
+    g.beginPath(); g.ellipse(0, 0, 14 * s, 8 * s, 0, 0, TAU); g.fill();
+    if (stripe) { g.save(); g.beginPath(); g.ellipse(0, 0, 14 * s, 8 * s, 0, 0, TAU); g.clip(); g.fillStyle = stripe; g.fillRect(3 * s, -9 * s, 3 * s, 18 * s); g.fillRect(-6 * s, -9 * s, 3 * s, 18 * s); g.restore(); }
+    if (dots) { g.fillStyle = dots; for (const [a, b] of [[-4, -3], [2, 2], [-7, 3], [5, -3], [-1, -1]]) { circle(a * s, b * s, 1.4 * s); g.fill(); } }
+    if (glow) { g.fillStyle = glow; g.shadowColor = glow; g.shadowBlur = 8; for (let i = 0; i < 4; i++) { circle((-8 + i * 5) * s, 5 * s, 1.5 * s); g.fill(); } g.shadowBlur = 0; }
+    g.fillStyle = "#fff"; circle(8 * s, -2 * s, 2.4 * s); g.fill(); g.fillStyle = "#14202b"; circle(8.6 * s, -2 * s, 1.3 * s); g.fill();
+  }
+
+  function drawDiver(x, y, ang, open, kick, t, stung) {
+    g.save(); g.translate(x, y); g.rotate(ang);
+    const s = clamp(W / 400, 0.85, 1.3); g.scale(s, s);
+    if (stung > 0 && Math.floor(t * 12) % 2 === 0) g.globalAlpha = 0.45;
+    // lamp glow in the dark
+    if (G.d > 120) { const gl = g.createRadialGradient(0, 50, 4, 0, 90, 90); gl.addColorStop(0, "rgba(255,250,210,0.35)"); gl.addColorStop(1, "rgba(255,250,210,0)"); g.fillStyle = gl; circle(0, 80, 90); g.fill(); }
+    const kk = Math.sin(clamp(kick) * Math.PI), spread = 3 + kk * 13 + Math.sin(t * 3) * 1.5;
+    g.lineCap = "round";
+    for (const sd of [-1, 1]) {
+      g.strokeStyle = "#2b4c7e"; g.lineWidth = 9;
+      g.beginPath(); g.moveTo(sd * 6, -20); g.quadraticCurveTo(sd * (8 + spread), -36, sd * (4 + spread * 0.5), -50); g.stroke();
+      g.fillStyle = "#ffd34d"; g.beginPath(); g.ellipse(sd * (4 + spread * 0.5), -58, 5.5, 10, sd * 0.25, 0, TAU); g.fill();
+    }
+    g.fillStyle = "#ff7f8f"; rr(-13, -26, 26, 46, 12); g.fill();
+    g.fillStyle = "#3ec9c1"; g.fillRect(-13, -4, 26, 5);
+    g.fillStyle = "#5a6b7d"; rr(-9, -22, 18, 14, 4); g.fill();
+    const th = lerp(0.14, 1.75, clamp(open));
+    for (const sd of [-1, 1]) {
+      const sx = sd * 11, sy0 = 14;
+      const ex = sx + sd * Math.sin(th * 0.8) * 15, ey = sy0 + Math.cos(th * 0.8) * 15;
+      const hx = ex + sd * Math.sin(th) * 16, hy = ey + Math.cos(th) * 16;
+      g.strokeStyle = "#ff9aa6"; g.lineWidth = 7.5;
+      g.beginPath(); g.moveTo(sx, sy0); g.lineTo(ex, ey); g.lineTo(hx, hy); g.stroke();
+      g.fillStyle = "#ffd9c2"; circle(hx, hy, 4.8); g.fill();
+    }
+    g.fillStyle = "#ffcf4d"; circle(0, 30, 13.5); g.fill();
+    g.strokeStyle = "#1d3557"; g.lineWidth = 3; g.beginPath(); g.moveTo(-13, 26); g.lineTo(13, 26); g.stroke();
+    g.fillStyle = "rgba(255,255,255,0.5)"; g.beginPath(); g.ellipse(-4, 35, 4, 2.5, 0.3, 0, TAU); g.fill();
+    g.restore(); g.globalAlpha = 1;
+  }
+
+  function drawGate(wy, t) {
+    const final = S.unlocked >= ZONES.length - 1;
+    const gd = gateDepth(), y = wy(gd);
+    // opened gates higher up: broken pillars
+    for (let z = 1; z <= S.unlocked; z++) {
+      const yy = wy(ZONES[z].top); if (yy < -80 || yy > H + 80) continue;
+      g.fillStyle = "rgba(40,40,55,0.6)"; rr(-10, yy - 30, W * 0.14, 46, 12); g.fill(); rr(W * 0.86 + 10, yy - 26, W * 0.14, 40, 12); g.fill();
+    }
+    if (y > H + 60 || y < -200) return;
+    if (final) {
+      // sea floor
+      const fg = g.createLinearGradient(0, y - 10, 0, y + 120); fg.addColorStop(0, "#5c5036"); fg.addColorStop(1, "#1e1a12");
+      g.fillStyle = fg; g.beginPath(); g.moveTo(0, y);
+      for (let x = 0; x <= W; x += 16) g.lineTo(x, y + Math.sin(x * 0.05) * 5 + hash(x) * 4);
+      g.lineTo(W, H + 10); g.lineTo(0, H + 10); g.closePath(); g.fill();
+      if (gd >= FLOOR) drawShip(W * 0.18, y, t);
+      const opening = phase === "chest" && G.chest && G.chest.final ? G.chest.t : S.finale ? 9 : 0;
+      drawChest(W / 2, y + 2, 1.3, clamp(opening / 1.2), opening > 0 ? clamp(opening / 1) : 0, t);
+      if (!S.finale && !(phase === "chest")) gateLabel(y, FINAL_COST, "海底的宝箱");
+      return;
+    }
+    const rg = g.createLinearGradient(0, y - 10, 0, y + 160); rg.addColorStop(0, "#3d4656"); rg.addColorStop(1, "#151a24");
+    g.fillStyle = rg; g.beginPath(); g.moveTo(0, y - 18);
+    for (let x = 0; x <= W; x += 14) g.lineTo(x, y + Math.sin(x * 0.04 + gd) * 8 + hash(x + gd) * 6 - (Math.abs(x - W / 2) < 60 ? 0 : 4));
+    g.lineTo(W, H + 10); g.lineTo(0, H + 10); g.closePath(); g.fill();
+    const opening = phase === "chest" && G.chest ? G.chest.t : 0;
+    if (opening > 1.6) { g.globalAlpha = clamp((opening - 1.6) / 1.4); g.fillStyle = colAt(gd + 2); g.fillRect(W / 2 - 50, y - 6, 100, H); g.globalAlpha = 1; }
+    drawChest(W / 2, y + 2, 1.15, clamp(opening / 1.2), opening > 0 ? clamp(opening) : 0, t);
+    if (!opening) gateLabel(y, ZONES[S.unlocked + 1].cost, `通往「${ZONES[S.unlocked + 1].name}」`);
+  }
+  function gateLabel(y, cost, title) {
+    const have = G.carried + S.wallet, ok = have >= cost;
+    const fam = getComputedStyle(document.body).fontFamily;
+    g.textAlign = "center"; g.fillStyle = "rgba(5,28,54,0.8)"; rr(W / 2 - 110, y - 112, 220, 56, 14); g.fill();
+    g.fillStyle = "#fff3dc"; g.font = "700 15px " + fam; g.fillText(title, W / 2, y - 90);
+    g.fillStyle = ok ? "#7ff0d0" : "#ffd86b"; g.font = "14px " + fam;
+    g.fillText(ok ? `宝箱要 ${cost} 颗珍珠，够啦，游过去打开` : `宝箱要 ${cost} 颗珍珠，你有 ${have} 颗`, W / 2, y - 68);
+  }
+  function drawChest(x, y, s, lid, glow, t) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    if (glow > 0) {
+      g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = glow * 0.6; g.fillStyle = "#ffe9a0";
+      for (let i = 0; i < 9; i++) { const a = -Math.PI / 2 + (i - 4) * 0.22 + Math.sin(t * 2 + i) * 0.04; g.beginPath(); g.moveTo(0, -30); g.lineTo(Math.cos(a - 0.05) * 160, -30 + Math.sin(a - 0.05) * 160); g.lineTo(Math.cos(a + 0.05) * 160, -30 + Math.sin(a + 0.05) * 160); g.closePath(); g.fill(); }
+      g.restore();
+    }
+    g.fillStyle = "#8a5a2b"; rr(-28, -30, 56, 30, 5); g.fill();
+    g.fillStyle = "#e3b341"; g.fillRect(-28, -18, 56, 4); g.fillRect(-4, -30, 8, 30);
+    g.save(); g.translate(-28, -30); g.rotate(-lid * 1.9);
+    g.fillStyle = "#9b6733"; rr(0, -14, 56, 14, 6); g.fill(); g.fillStyle = "#e3b341"; g.fillRect(24, -14, 8, 14);
+    g.restore();
+    if (lid < 0.1) { g.fillStyle = "#ffe08a"; rr(-5, -24, 10, 10, 2); g.fill(); }
+    g.restore();
+  }
+  function drawShip(x, y, t) {
+    g.save(); g.translate(x, y); g.rotate(-0.12);
+    g.fillStyle = "rgba(70,50,36,0.95)"; g.beginPath(); g.moveTo(-70, -10); g.lineTo(70, -26); g.lineTo(56, 10); g.lineTo(-60, 14); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(90,70,50,0.95)"; g.lineWidth = 5; g.beginPath(); g.moveTo(0, -18); g.lineTo(-8, -90); g.stroke();
+    g.restore();
+  }
+
+  // the little figure shows the move to copy (as in a mirror)
+  function drawGuide(x, y, w, h, mode, t, label, big) {
+    g.save();
+    g.fillStyle = big ? "rgba(5,28,54,0.85)" : "rgba(5,28,54,0.6)"; rr(x, y, w, h, 14); g.fill();
+    if (big && mode === "rise") { g.strokeStyle = `rgba(255,216,107,${0.5 + 0.4 * Math.sin(t * 6)})`; g.lineWidth = 3; rr(x, y, w, h, 14); g.stroke(); }
+    let o = 0, r = 0, l = 0, tag = "";
+    if (mode === "stroke") {
+      const p = (t % 2.4) / 2.4;
+      o = p < 0.15 ? 0 : p < 0.5 ? ease((p - 0.15) / 0.35) : p < 0.64 ? 1 : p < 0.92 ? 1 - ease((p - 0.64) / 0.28) : 0;
+      tag = p < 0.15 ? "合拢" : p < 0.5 ? "往两边划" : p < 0.64 ? "夹背" : p < 0.92 ? "收回" : "合拢";
+    } else if (mode === "rise") { const p = (t % 2.6) / 2.6; r = p < 0.3 ? ease(p / 0.3) : p < 0.85 ? 1 : 1 - ease((p - 0.85) / 0.15); tag = "举高"; }
+    else if (mode === "left") { l = -0.9 * ease((t % 2) / 0.6); tag = "往左歪"; }
+    else if (mode === "right") { l = 0.9 * ease((t % 2) / 0.6); tag = "往右歪"; }
+    else if (mode === "closed") tag = "合拢";
+    const lm = puppet(o, r, l);
+    const k = (w * 0.86) / 720, cx = x + w / 2, cy = y + h * 0.5;
+    const P = (i) => ({ x: cx + ((1 - lm[i].x) - 0.5) * 720 * k, y: cy + (lm[i].y - 0.52) * 1280 * k });
+    const nose = P(0), a = P(11), b = P(12);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    g.strokeStyle = "#cfe9f9"; g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(3, w * 0.045);
+    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.moveTo(mx, my); g.lineTo(mx + (mx - nose.x) * 0.2, my + h * 0.3); g.stroke();
+    g.fillStyle = "#cfe9f9"; circle(nose.x, nose.y - w * 0.02, w * 0.085); g.fill();
+    g.strokeStyle = "#ffd86b"; g.lineWidth = Math.max(3.5, w * 0.05);
+    for (const [s0, e0, w0] of [[11, 13, 15], [12, 14, 16]]) { const p0 = P(s0), p1 = P(e0), p2 = P(w0); g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.stroke(); g.fillStyle = "#ffd86b"; circle(p2.x, p2.y, w * 0.035); g.fill(); }
+    if (mode === "rise") { g.strokeStyle = "#7ff0d0"; g.lineWidth = 3; const ax = x + w * 0.9, ay = y + h * 0.45; g.beginPath(); g.moveTo(ax, ay + 20); g.lineTo(ax, ay - 20); g.moveTo(ax - 7, ay - 12); g.lineTo(ax, ay - 20); g.lineTo(ax + 7, ay - 12); g.stroke(); }
+    const fam = getComputedStyle(document.body).fontFamily;
+    g.textAlign = "center"; g.fillStyle = "#ffd86b"; g.font = `700 ${Math.round(clamp(w * 0.11, 11, 16))}px ${fam}`;
+    g.fillText(tag, cx, y + h - (label ? 26 : 10));
+    if (label) { g.fillStyle = "#e9f6ff"; g.font = `${Math.round(clamp(w * 0.1, 11, 15))}px ${fam}`; g.fillText(label, cx, y + h - 9); }
+    g.restore();
+  }
+  function drawPip(x, yBottom, w, big) {
+    const h = clamp(w * camH / camW, w * 0.6, H * (big ? 0.34 : 0.24)), y = yBottom - h;
+    g.save(); rr(x, y, w, h, 12); g.clip();
+    g.fillStyle = "rgba(0,0,0,0.45)"; g.fillRect(x, y, w, h);
+    if (!TEST && video.readyState >= 2) { g.save(); g.translate(x + w, y); g.scale(-1, 1); g.globalAlpha = 0.8; g.drawImage(video, 0, 0, w, h); g.restore(); }
+    if (Det.pts && Det.vis && performance.now() - Det.lastSeen < 500) {
+      const M = (p) => ({ x: x + (p.x / camW) * w, y: y + (p.y / camH) * h });
+      const { sh, el, wr, nose } = Det.pts;
+      g.strokeStyle = "#7ff0d0"; g.lineWidth = 3; g.lineCap = "round";
+      const A = M(sh[0]), B = M(sh[1]); g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.stroke();
+      for (let k2 = 0; k2 < 2; k2++) { const s0 = M(sh[k2]), e = M(el[k2]), ww = M(wr[k2]); g.strokeStyle = "#ffd86b"; g.beginPath(); g.moveTo(s0.x, s0.y); g.lineTo(e.x, e.y); g.lineTo(ww.x, ww.y); g.stroke(); }
+      const N = M(nose); g.fillStyle = "#7ff0d0"; circle(N.x, N.y, 4); g.fill();
+    }
+    g.restore();
+    g.strokeStyle = "rgba(140,220,255,0.5)"; g.lineWidth = 1.5; rr(x, y, w, h, 12); g.stroke();
+  }
+
+  // ---------- HUD ----------
+  let hudCache = "";
+  function hud() {
+    if ($("hud").hidden) return;
+    const m = Math.floor(G.timeLeft / 60), s = Math.floor(G.timeLeft % 60);
+    const key = [Math.round(G.d), Math.round(G.ox), G.carried, S.wallet, m, s, G.curZone].join(",");
+    if (key === hudCache) return; hudCache = key;
+    $("depthNum").textContent = Math.round(G.d); $("zoneName").textContent = ZONES[zoneAt(G.d)].name;
+    $("pearlNum").textContent = G.carried; $("walletNum").textContent = S.wallet ? `存着 ${S.wallet}` : "";
+    $("timeNum").textContent = `${m}:${String(s).padStart(2, "0")}`;
+    const f = $("oxFill"); f.style.width = clamp(G.ox / 100) * 100 + "%"; f.classList.toggle("low", G.ox < 30);
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+    let evs = [];
+    if (TEST) { if (phase !== "menu") evs = detect(simLm(dt), now); }
+    else if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
+      lastVT = video.currentTime; camW = video.videoWidth || camW; camH = video.videoHeight || camH;
+      try { const r = landmarker.detectForVideo(video, now); const lm = r.landmarks && r.landmarks[0]; if (lm) evs = detect(lm, now); else Det.vis = false; } catch (e) {}
+    }
+    const playing = ["dive", "chest", "breathe", "slide", "rescue", "ending"].includes(phase);
+    lost = playing && !TEST && now - Det.lastSeen > 900;
+    $("lost").hidden = !lost || paused;
+    if (!paused && !lost) { bodyEvents(evs); update(dt, now); }
+    draw(now); hud();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- menu ----------
+  function renderMenu() {
+    const mc = $("minChips"); mc.innerHTML = "";
+    for (const m of [2, 4, 6]) { const b = document.createElement("button"); b.className = "chip" + (S.mins === m ? " on" : ""); b.textContent = `${m} 分钟`; b.onclick = () => { S.mins = m; save(); renderMenu(); }; mc.appendChild(b); }
+    $("startRow").hidden = S.unlocked < 1;
+    const sc = $("startChips"); sc.innerHTML = "";
+    for (let z = 0; z <= S.unlocked; z++) { const b = document.createElement("button"); b.className = "chip" + ((S.start | 0) === z ? " on" : ""); b.textContent = ZONES[z].name; b.onclick = () => { S.start = z; save(); renderMenu(); }; sc.appendChild(b); }
+  }
+  renderMenu();
+  function toMenu() {
+    phase = "menu"; paused = false; showHud(false); keepAwake(false);
+    ["summary", "pauseScreen", "tutDone", "book", "letterScreen"].forEach((id) => ($(id).hidden = true));
+    $("tutBox").hidden = true; $("skipBtn").hidden = true;
+    $("menu").hidden = false; renderMenu(); G.items = []; G.crs = []; G.fx = [];
+    if (AU.amb) AU.amb.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.4);
+    stopCamera(); Det.cal = null;
+  }
+  async function begin(tutorialFirst) {
+    initAudio(); $("menuMsg").textContent = "";
+    const ok = await startCamera(); if (!ok) return;
+    $("menu").hidden = true; $("tutDone").hidden = true; $("summary").hidden = true;
+    keepAwake(true);
+    G.fromTut = tutorialFirst === "auto";
+    if (tutorialFirst) startTutorial(false); else startTutorial(true);
+  }
+  $("goBtn").onclick = () => begin(S.tut ? false : "auto");
+  $("tutBtn").onclick = () => begin(true);
+  $("tutGoBtn").onclick = () => { $("tutDone").hidden = true; startTutorial(true); };
+  $("tutHomeBtn").onclick = toMenu;
+  $("againBtn").onclick = () => { $("summary").hidden = true; initAudio(); if (TEST || landmarker) startTutorial(true); else begin(false); };
+  $("homeBtn").onclick = toMenu;
+  $("pauseBtn").onclick = () => { if (phase === "summary" || phase === "menu") return; paused = true; $("pauseScreen").hidden = false; if (AU.ctx) AU.ctx.suspend(); };
+  $("resumeBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; if (AU.ctx) AU.ctx.resume(); last = performance.now(); };
+  $("endBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; if (AU.ctx) AU.ctx.resume(); finishRound(); };
+  $("letterBtn").onclick = () => { $("letterScreen").hidden = true; paused = false; last = performance.now(); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden && ["dive", "chest", "breathe", "slide", "rescue", "ending"].includes(phase) && !paused) $("pauseBtn").onclick(); });
+  $("bookBtn").onclick = () => {
+    const bz = $("bookZones"); bz.innerHTML = "";
+    ZONES.forEach((z, i) => { const d = document.createElement("div"); d.innerHTML = "<b></b><span></span>"; d.querySelector("b").textContent = z.name; d.querySelector("span").textContent = i <= S.unlocked ? `${z.top}–${z.bottom} 米 · 已打开` : `要 ${z.cost} 颗珍珠开宝箱`; bz.appendChild(d); });
+    const bc = $("bookCr"); bc.innerHTML = ""; let n = 0;
+    for (const c of CREATURES) { const s = document.createElement("span"); if (S.seen[c.id]) { s.textContent = c.name; n++; } else { s.textContent = "？？？"; s.className = "no"; } bc.appendChild(s); }
+    $("bookCrTitle").textContent = `海里的朋友（${n} / ${CREATURES.length}）`;
+    const bt = $("bookTr"); bt.innerHTML = "";
+    ZONES.forEach((z, i) => { if (!z.treasure) return; const s = document.createElement("span"); if (S.treasures[i]) s.textContent = z.treasure; else { s.textContent = "？？？"; s.className = "no"; } bt.appendChild(s); });
+    const fin = document.createElement("span"); if (S.finale) fin.textContent = "克里的信"; else { fin.textContent = "？？？"; fin.className = "no"; } bt.appendChild(fin);
+    $("bookWallet").textContent = `存着 ${S.wallet} 颗珍珠 · 最深到过 ${S.best} 米`;
+    $("book").hidden = false;
+  };
+  $("bookClose").onclick = () => ($("book").hidden = true);
+  if (TEST) window.__deep = { G, S, Det, SIM, ZONES, save, setPhase: (p) => (phase = p), getPhase: () => phase };
+})();
+</script>
+</body>
+</html>
