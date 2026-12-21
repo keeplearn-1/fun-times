@@ -170,8 +170,8 @@ function noise(d, f, v, q = 1, delay = 0) {
   const t = ac.currentTime + delay, s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = noiseBuf; s.loop = true; bp.type = "bandpass"; bp.frequency.value = f; bp.Q.value = q;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.08);
-  if (d > 0) { g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.stop(t + d + 0.1); }
   s.connect(bp).connect(g).connect(ac.destination); s.start(t);
+  if (d > 0) { g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.stop(t + d + 0.1); }
   return { s, g };
 }
 function burnerSound(on) {
@@ -1238,7 +1238,8 @@ function drawHazard() {
     }
   } else {
     ctx.save(); ctx.translate(sx, sy);
-    for (let i = 0; i < 4; i++) { ctx.strokeStyle = `rgba(255,255,255,${0.6 - i * 0.1})`; ctx.lineWidth = Math.max(2, 0.4 * s); ctx.beginPath(); const r0 = (1.2 + i * 1.2) * s, a0 = T * 5 * -h.side + i; ctx.arc(0, 0, r0, a0, a0 + 4.2); ctx.stroke(); }
+    const gg = ctx.createRadialGradient(0, 0, 1, 0, 0, 6.5 * s); gg.addColorStop(0, "rgba(120,140,200,.45)"); gg.addColorStop(1, "rgba(120,140,200,0)"); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(0, 0, 6.5 * s, 0, 7); ctx.fill();
+    for (let i = 0; i < 4; i++) { ctx.strokeStyle = i % 2 ? `rgba(255,255,255,${0.9 - i * 0.12})` : `rgba(90,110,180,${0.85 - i * 0.12})`; ctx.lineWidth = Math.max(2.5, 0.5 * s); ctx.lineCap = "round"; ctx.beginPath(); const r0 = (1.2 + i * 1.3) * s, a0 = T * 5 * -h.side + i; ctx.arc(0, 0, r0, a0, a0 + 4.2); ctx.stroke(); }
     for (let i = 0; i < 6; i++) { const a = T * 4 + i, r = (2 + (i % 3) * 1.6) * s; ctx.fillStyle = M.id === "snow" ? "#fff" : i % 2 ? "#8fd16a" : "#ffb347"; ctx.beginPath(); ctx.ellipse(Math.cos(a) * r, Math.sin(a) * r * 0.7, 0.45 * s, 0.22 * s, a, 0, 7); ctx.fill(); }
     ctx.restore();
     ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = 2;
