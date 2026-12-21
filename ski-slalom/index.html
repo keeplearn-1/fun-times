@@ -280,7 +280,7 @@ function framingHint(f) {
   return "";
 }
 function waitPanel(title, text) {
-  const tt = $("tut"); tt.hidden = false; tt.style.top = ""; tt.style.bottom = ""; $("skipBtn").hidden = true;
+  const tt = $("tut"); tt.hidden = false; tt.style.top = "40%"; tt.style.bottom = "auto"; $("skipBtn").hidden = true;
   if ($("tutStep").textContent !== "站位") $("tutStep").textContent = "站位";
   if ($("tutTitle").textContent !== title) $("tutTitle").textContent = title;
   if ($("tutText").textContent !== text) $("tutText").textContent = text;
