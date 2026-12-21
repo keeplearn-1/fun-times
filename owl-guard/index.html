@@ -338,7 +338,13 @@ function pickSide(kind) {
   let s = nL > nR ? -1 : nR > nL ? 1 : pick([1, -1]);
   l.push(s); if (l.length > 6) l.shift(); return s;
 }
+let forceNext = null;
 function nextEvent() {
+  if (forceNext) { const f = forceNext; forceNext = null; const LV = LEVELS[lvKey];
+    if (f === "thief") return mkEv(f, { kind: "turn", side: pickSide("turn") }, LV.hold.turn, 8);
+    if (f === "leaf") return mkEv(f, { kind: "tilt", side: pickSide("tilt") }, LV.hold.tilt, 8);
+    if (f === "wolf") return mkEv(f, { kind: "wing", side: 0 }, LV.hold.wing, 9);
+    return { type: "rest", move: { kind: "rest" }, t: 0, dur: 7 }; }
   const prog = clamp(clock / roundLen, 0, 1);
   if (sinceRest >= 5) { sinceRest = 0; return { type: "rest", move: { kind: "rest" }, t: 0, dur: 7 }; }
   const pool = queueN < 2 ? ["thief"] : queueN < 4 ? ["thief", "leaf"] : ["thief", "thief", "leaf", "leaf", "wolf"];
@@ -445,7 +451,8 @@ function update(dt, now) {
       const hint = amt >= 1 ? `停住 ${Math.max(0, Math.ceil(e.need - e.hold))}` : e.move.kind === "wing" ? arms.hint : amt > 0.5 ? "再多一点点，慢慢来" : b;
       chip(a, hint);
       if (e.hold >= e.need) return winEvent(e);
-      if (e.live >= e.window) return loseEvent(e);
+      // never take a fruit while she is still holding the move
+      if (e.live >= e.window && !(amt >= 0.6 && e.live < e.window + 4)) return loseEvent(e);
     }
   }
   if (e.state === "win" || e.state === "lose") {
@@ -803,11 +810,11 @@ function home() { phase = "idle"; ev = null; stopPad(); ["hud", "chip", "skipBtn
 document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
 setMuted(muted);
 
-// test mode: no camera. ← → turn, A D tilt, W raise both hands, keys up = back to centre
+// test mode: no camera. ← → turn, A D tilt, W raise both hands, keys up = back to centre; 1 2 3 4 = next is thief, leaf, wolf, rest
 if (testMode) {
   const keys = new Set();
   const apply = () => { fake.yaw = keys.has("ArrowLeft") ? 42 : keys.has("ArrowRight") ? -42 : 0; fake.roll = keys.has("a") ? 22 : keys.has("d") ? -22 : 0; fake.w = keys.has("w"); };
-  addEventListener("keydown", (e) => { keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
+  addEventListener("keydown", (e) => { const f = { 1: "thief", 2: "leaf", 3: "wolf", 4: "rest" }[e.key]; if (f) { forceNext = f; if (!ev) gapT = 0; return; } keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
   addEventListener("keyup", (e) => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
   window.__owl = { fake, get phase() { return phase; }, get ev() { return ev; }, get score() { return score; }, setLen(s) { roundLen = s; }, end: () => endGame(true) };
 }
