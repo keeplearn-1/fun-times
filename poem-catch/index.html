@@ -1,0 +1,904 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<title>接字成诗</title>
+<style>
+  :root {
+    --paper: #f4ecdb; --paper2: #e8dbc0; --ink: #2a2019; --ink2: #5b4a3b;
+    --ochre: #a5452c; --gold: #b8862b; --line: rgba(165, 69, 44, .55);
+    --serif: "Songti SC", "STSong", "Noto Serif SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", "STKaiti", "KaiTi", serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--paper); color: var(--ink); font-family: var(--serif); -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #game { z-index: 0; touch-action: none; }
+  #fx { z-index: 6; pointer-events: none; }
+  #cam { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); width: 116px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; transform: scaleX(-1); filter: sepia(.55) saturate(.8); opacity: .85; z-index: 3; border: 1px solid rgba(91, 74, 59, .35); box-shadow: 0 2px 10px rgba(60, 40, 20, .18); }
+  #cam[hidden] { display: none; }
+  .screen { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .screen[hidden] { display: none; }
+  .card { width: min(520px, 100%); max-height: 100%; overflow: auto; background: rgba(251, 246, 234, .94); border: 1px solid rgba(91, 74, 59, .25); border-radius: 6px; padding: 28px 26px 24px; box-shadow: 0 10px 40px rgba(60, 40, 20, .18); text-align: center; }
+  h1 { font-size: 40px; letter-spacing: .35em; margin: 0 0 6px; padding-left: .35em; font-weight: 600; }
+  .sub { color: var(--ink2); font-size: 15px; letter-spacing: .15em; margin-bottom: 18px; }
+  .steps { text-align: left; font-size: 15.5px; line-height: 1.8; color: var(--ink); margin: 0 0 18px; padding-left: 1.3em; }
+  .steps b { color: var(--ochre); font-weight: 600; }
+  .small { font-size: 13px; color: var(--ink2); line-height: 1.6; margin-top: 12px; }
+  .btn { position: relative; overflow: hidden; display: inline-block; min-width: 150px; margin: 6px; padding: 12px 22px; font: inherit; font-size: 17px; letter-spacing: .12em; color: #fbf6ea; background: var(--ochre); border: none; border-radius: 4px; cursor: pointer; box-shadow: 0 3px 10px rgba(165, 69, 44, .25); }
+  .btn.ghost { background: transparent; color: var(--ochre); border: 1px solid var(--ochre); box-shadow: none; }
+  .btn .fill { position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--p, 0) * 100%); background: #f3d48a; }
+  #msg { color: var(--ochre); font-size: 14px; min-height: 1.4em; margin-top: 8px; }
+  #skip { position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 5; font: inherit; font-size: 13px; color: var(--ink2); background: rgba(251, 246, 234, .7); border: 1px solid rgba(91, 74, 59, .25); border-radius: 14px; padding: 5px 12px; cursor: pointer; }
+  #mute { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 12px; z-index: 5; font: inherit; font-size: 13px; color: var(--ink2); background: rgba(251, 246, 234, .7); border: 1px solid rgba(91, 74, 59, .25); border-radius: 14px; padding: 5px 12px; cursor: pointer; }
+  #skip[hidden], #mute[hidden] { display: none; }
+  .note { width: min(420px, 100%); background: #fbf6ea; border: 1px solid rgba(91, 74, 59, .25); border-radius: 3px; padding: 30px 28px 22px; box-shadow: 0 10px 34px rgba(60, 40, 20, .22); text-align: center; transform: scaleY(.04); opacity: 0; transition: transform .7s cubic-bezier(.2, .8, .2, 1), opacity .3s; background-image: repeating-linear-gradient(transparent 0 33px, rgba(165, 69, 44, .12) 33px 34px); }
+  .note.open { transform: scaleY(1); opacity: 1; }
+  .note p { font-size: 20px; line-height: 34px; margin: 0 0 18px; min-height: 68px; color: var(--ink); }
+  .letter { width: min(560px, 100%); max-height: calc(100% - 20px); overflow: auto; background: #fbf6ea; border-top: 10px solid #8a5a3c; border-bottom: 10px solid #8a5a3c; border-radius: 2px; padding: 30px 30px 22px; box-shadow: 0 16px 50px rgba(0, 0, 0, .35); transform: scaleY(.02); opacity: .2; transition: transform 1.6s cubic-bezier(.2, .7, .2, 1), opacity .6s; }
+  .letter.open { transform: scaleY(1); opacity: 1; }
+  .letter .inner { opacity: 0; transition: opacity 1.2s 1.2s; }
+  .letter.open .inner { opacity: 1; }
+  .letter h2 { text-align: center; font-size: 30px; letter-spacing: .4em; padding-left: .4em; margin: 0 0 18px; color: var(--ochre); font-weight: 600; }
+  .letter p { font-size: 18px; line-height: 1.9; margin: 0 0 12px; text-indent: 2em; }
+  .letter .sign { text-align: right; text-indent: 0; color: var(--ink2); }
+  .letter .end { text-align: center; margin-top: 16px; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<video id="cam" playsinline muted hidden></video>
+<canvas id="fx"></canvas>
+
+<button id="mute" hidden>声音：开</button>
+<button id="skip" hidden>跳过这一关</button>
+
+<div class="screen" id="startScreen">
+  <div class="card">
+    <h1>接字成诗</h1>
+    <div class="sub">一份小小的生日礼物</div>
+    <ol class="steps">
+      <li>把手机或电脑立好，人往后退一点，让摄像头<b>看得到你的手</b>。</li>
+      <li>举起手，屏幕上会有一点<b>墨光</b>跟着你的手走。</li>
+      <li>天上会飘下写着字的纸条。看上面的空格，<b>按诗句的顺序</b>用手去接，接齐一句，诗就亮了。</li>
+      <li>最后一关，<b>双手往上托</b>。</li>
+    </ol>
+    <button class="btn" id="btnCam">打开摄像头开始</button>
+    <button class="btn ghost" id="btnTouch">用手指或鼠标玩</button>
+    <div id="msg"></div>
+    <div class="small">摄像头画面只在你自己的设备上用来认手，不会上传。安安静静的，没有背景音乐。</div>
+  </div>
+</div>
+
+<div class="screen" id="loadScreen" hidden>
+  <div class="card"><div class="sub" id="loadText" style="margin:0">正在准备…</div></div>
+</div>
+
+<div class="screen" id="noteScreen" hidden>
+  <div class="note" id="note">
+    <p id="noteText"></p>
+    <button class="btn" id="noteNext"><span class="fill"></span>继续</button>
+  </div>
+</div>
+
+<div class="screen" id="letterScreen" hidden>
+  <div class="letter" id="letter">
+    <div class="inner">
+      <h2>生日快乐</h2>
+      <p>（这里放你写给他的生日信。可以写几段，长一点也没关系。）</p>
+      <p>（第二段，比如这些年的事，或者想对他说的祝福。）</p>
+      <p class="sign">（落款）</p>
+      <div class="end"><button class="btn ghost" id="again"><span class="fill"></span>再玩一次</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- content (placeholders only) ----------
+  const POEMS = [
+    { line: "床前明月光", title: "静夜思", poet: "李白", pair: ["床前明月光", "疑是地上霜"], idx: 0, decoys: "窗霜夜思白" },
+    { line: "海上生明月", title: "望月怀远", poet: "张九龄", pair: ["海上生明月", "天涯共此时"], idx: 0, decoys: "山升日风江" },
+    { line: "天涯共此时", title: "望月怀远", poet: "张九龄", pair: ["海上生明月", "天涯共此时"], idx: 1, decoys: "崖同今宵地" },
+    { line: "海内存知己", title: "送杜少府之任蜀州", poet: "王勃", pair: ["海内存知己", "天涯若比邻"], idx: 0, decoys: "外在故人已" },
+    { line: "天涯若比邻", title: "送杜少府之任蜀州", poet: "王勃", pair: ["海内存知己", "天涯若比邻"], idx: 1, decoys: "如近远亲林" },
+    { line: "一片冰心在玉壶", title: "芙蓉楼送辛渐", poet: "王昌龄", pair: ["洛阳亲友如相问", "一片冰心在玉壶"], idx: 1, decoys: "颗清金瓶冷" },
+  ];
+  // a note appears after these rounds (0-based)
+  const NOTES = {
+    0: "（这里放你想对他说的第一句话）",
+    2: "（这里放你想对他说的第二句话）",
+    4: "（这里放你想对他说的第三句话）",
+  };
+  const NUM = ["一", "二", "三", "四", "五", "六"];
+
+  // ---------- canvas ----------
+  const cv = $("game"), ctx = cv.getContext("2d");
+  const fx = $("fx"), fctx = fx.getContext("2d");
+  const video = $("cam");
+  let W = 0, H = 0, DPR = 1, SC = 1;
+  let bgCanvas = null;
+
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    SC = Math.min(W, H) / 700;
+    for (const c of [cv, fx]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    buildBackground();
+  }
+
+  function buildBackground() {
+    bgCanvas = document.createElement("canvas");
+    bgCanvas.width = Math.round(W * DPR); bgCanvas.height = Math.round(H * DPR);
+    const b = bgCanvas.getContext("2d");
+    b.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const g = b.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#f6efe0"); g.addColorStop(1, "#e9dcc1");
+    b.fillStyle = g; b.fillRect(0, 0, W, H);
+    // paper fibres
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    b.globalAlpha = 0.05;
+    for (let i = 0; i < W * H / 900; i++) {
+      b.fillStyle = rnd() < 0.5 ? "#7a6248" : "#ffffff";
+      b.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1);
+    }
+    b.globalAlpha = 1;
+    // distant ink-wash hills
+    const layers = [
+      { y: 0.80, a: 0.07, amp: 0.07, f: 1.3 },
+      { y: 0.87, a: 0.10, amp: 0.05, f: 2.1 },
+      { y: 0.93, a: 0.13, amp: 0.04, f: 3.0 },
+    ];
+    layers.forEach((L, li) => {
+      b.beginPath();
+      b.moveTo(0, H);
+      for (let x = 0; x <= W; x += 6) {
+        const t = x / W;
+        const y = H * L.y - H * L.amp * (0.55 * Math.sin(t * Math.PI * L.f + li * 1.7) + 0.35 * Math.sin(t * Math.PI * L.f * 2.7 + li) + 0.25);
+        b.lineTo(x, y);
+      }
+      b.lineTo(W, H); b.closePath();
+      b.fillStyle = `rgba(70, 58, 48, ${L.a})`;
+      b.fill();
+    });
+    // soft vignette
+    const v = b.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.3, W / 2, H * 0.5, Math.max(W, H) * 0.8);
+    v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(80,55,30,0.18)");
+    b.fillStyle = v; b.fillRect(0, 0, W, H);
+  }
+
+  // ---------- sound (soft, synthesized, no music) ----------
+  let ac = null, master = null, muted = false;
+  function audio() {
+    if (!ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ac = new AC(); master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+    }
+    if (ac.state === "suspended") ac.resume();
+    return ac;
+  }
+  function bell(freq, vol = 0.16, dur = 1.8) {
+    const a = audio(); if (!a || muted) return;
+    const t = a.currentTime;
+    [1, 2.01, 3.03].forEach((m, i) => {
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = "sine"; o.frequency.value = freq * m;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol / (i * 2.2 + 1), t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur / (i + 1));
+      o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.05);
+    });
+  }
+  let noiseBuf = null;
+  function noise(dur, vol, freq, q) {
+    const a = audio(); if (!a || muted) return;
+    if (!noiseBuf) {
+      noiseBuf = a.createBuffer(1, a.sampleRate * 0.5, a.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const s = a.createBufferSource(); s.buffer = noiseBuf;
+    const f = a.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = freq; f.Q.value = q;
+    const g = a.createGain(); const t = a.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + dur + 0.02);
+  }
+  const sndCatch = () => { noise(0.09, 0.10, 900, 1.2); };          // slip lands in the hand
+  const sndWrong = () => { noise(0.22, 0.05, 2400, 0.7); };         // paper rustle
+  const PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+  const sndLight = (k) => bell(PENTA[k % PENTA.length], 0.13, 1.6);
+  const sndLine = () => { [0, 2, 4].forEach((k, i) => setTimeout(() => bell(PENTA[k] / 2, 0.12, 2.6), i * 180)); };
+
+  // ---------- input ----------
+  let mode = null; // "camera" | "touch"
+  let landmarker = null, lastVideoTime = -1;
+  let hands = []; // [{x,y}]
+  let lastHandSeen = 0;
+  let pointer = { x: 0, y: 0, down: false, active: false };
+
+  function mapLandmark(lm) {
+    const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+    const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+    const ox = (W - dw) / 2, oy = (H - dh) / 2;
+    return { x: ox + (1 - lm.x) * dw, y: oy + lm.y * dh };
+  }
+
+  async function startCamera() {
+    audio();
+    $("startScreen").hidden = true; $("loadScreen").hidden = false;
+    $("loadText").textContent = "正在打开摄像头…";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream;
+      await video.play();
+    } catch (e) {
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("msg").textContent = "没能打开摄像头。可以先用手指或鼠标玩，或者在浏览器里允许摄像头后再试。";
+      return;
+    }
+    $("loadText").textContent = "正在加载手势识别，第一次会慢一点…";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const modelBuf = new Uint8Array(await (await fetch(base + "hand_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: modelBuf, delegate }, runningMode: "VIDEO", numHands: 2, minHandDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+      try { landmarker = await vision.HandLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.HandLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) {
+      console.error(e);
+      stopCamera();
+      $("loadScreen").hidden = true; $("startScreen").hidden = false;
+      $("msg").textContent = "手势识别没加载成功。可以先用手指或鼠标玩。";
+      return;
+    }
+    $("loadScreen").hidden = true;
+    video.hidden = false;
+    mode = "camera";
+    lastHandSeen = performance.now();
+    beginGame();
+  }
+  function stopCamera() {
+    const s = video.srcObject;
+    if (s) s.getTracks().forEach((t) => t.stop());
+    video.srcObject = null; landmarker = null; hands = []; video.hidden = true;
+  }
+  function startTouch() {
+    audio();
+    $("startScreen").hidden = true;
+    mode = "touch";
+    beginGame();
+  }
+
+  function trackHands(now) {
+    if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+    lastVideoTime = video.currentTime;
+    let res;
+    try { res = landmarker.detectForVideo(video, now); } catch { return; }
+    const found = (res.landmarks || []).map((lm) => {
+      const ids = [0, 5, 9, 13, 17];
+      let x = 0, y = 0;
+      for (const i of ids) { x += lm[i].x; y += lm[i].y; }
+      return mapLandmark({ x: x / ids.length, y: y / ids.length });
+    });
+    if (found.length) lastHandSeen = now;
+    const next = [];
+    for (const p of found) {
+      let best = null, bd = Infinity;
+      for (const h of hands) { const d = Math.hypot(h.x - p.x, h.y - p.y); if (d < bd && !next.includes(h)) { bd = d; best = h; } }
+      if (best && bd < Math.max(W, H) * 0.4) { best.x += (p.x - best.x) * 0.6; best.y += (p.y - best.y) * 0.6; next.push(best); }
+      else next.push({ x: p.x, y: p.y, trail: [] });
+    }
+    hands = next;
+  }
+
+  function cursors() {
+    if (mode === "camera") return hands;
+    if (mode === "touch" && pointer.active) return [pointer];
+    return [];
+  }
+
+  cv.addEventListener("pointerdown", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.down = true; pointer.active = true; audio(); });
+  window.addEventListener("pointermove", (e) => {
+    pointer.x = e.clientX; pointer.y = e.clientY;
+    if (e.pointerType === "mouse" || pointer.down) pointer.active = true;
+  });
+  window.addEventListener("pointerup", (e) => { pointer.down = false; if (e.pointerType !== "mouse") pointer.active = false; });
+  window.addEventListener("pointercancel", () => { pointer.down = false; pointer.active = false; });
+
+  // ---------- dwell buttons (hover a hand over a button to press it) ----------
+  const dwell = { el: null, t: 0 };
+  function updateDwell(dt) {
+    const btns = [];
+    if (!$("noteScreen").hidden) btns.push($("noteNext"));
+    if (!$("letterScreen").hidden && $("letter").classList.contains("open")) btns.push($("again"));
+    let over = null;
+    if (mode === "camera") {
+      for (const b of btns) {
+        const r = b.getBoundingClientRect();
+        for (const h of hands) if (h.x > r.left - 10 && h.x < r.right + 10 && h.y > r.top - 10 && h.y < r.bottom + 10) over = b;
+      }
+    }
+    if (over !== dwell.el) { if (dwell.el) dwell.el.style.setProperty("--p", 0); dwell.el = over; dwell.t = 0; }
+    if (over) {
+      dwell.t += dt;
+      over.style.setProperty("--p", Math.min(1, dwell.t / 1.2));
+      if (dwell.t >= 1.2) { over.style.setProperty("--p", 0); dwell.el = null; dwell.t = 0; over.click(); }
+    }
+  }
+
+  // ---------- game state ----------
+  let state = "idle"; // intro | play | done | note | lift | rise | letter
+  let stateT = 0;
+  let round = 0;
+  let filled = 0;          // how many characters of the current line are caught
+  let lastGood = 0;        // time of last correct catch
+  let slips = [];
+  let spawnT = 0;
+  let wind = 0, windT = 0;
+  let toasts = [];
+  let sparks = [];
+  let noteObj = null;
+  let lift = 0, liftHint = 0;
+  let lanternY = 0;
+  let dusk = 0;
+  let clock = 0;
+
+  function beginGame() {
+    $("skip").hidden = false; $("mute").hidden = false;
+    round = 0;
+    startRound();
+  }
+
+  function startRound() {
+    state = "intro"; stateT = 0;
+    filled = 0; slips = []; spawnT = 0.6; toasts = [];
+    lastGood = clock;
+  }
+
+  function slipSize() { return Math.max(46, Math.min(84, Math.min(W, H) * 0.115)); }
+
+  function spawnSlip() {
+    const P = POEMS[round];
+    const need = P.line[filled];
+    const onScreen = slips.filter((s) => s.state === "fall");
+    if (onScreen.length >= Math.max(5, Math.min(9, Math.round(W / 120)))) return;
+    const needCount = onScreen.filter((s) => s.ch === need).length;
+    let ch;
+    const r = Math.random();
+    if (needCount === 0 || (needCount < 2 && r < 0.42)) ch = need;
+    else if (r < 0.68) {
+      const rest = P.line.slice(filled + 1);
+      ch = rest.length ? rest[Math.floor(Math.random() * rest.length)] : need;
+    } else ch = P.decoys[Math.floor(Math.random() * P.decoys.length)];
+    const w = Math.random();                // 0 = light, 1 = heavy
+    const size = slipSize() * (0.88 + 0.2 * w);
+    const k = H / 800;
+    const top = topArea();
+    // avoid dropping straight onto the header
+    let x0 = size + Math.random() * (W - size * 2);
+    slips.push({
+      ch, x0, x: x0, y: top.bottom + size * 0.55 + Math.random() * 20,
+      vy: (36 + 52 * w) * Math.max(0.75, k), amp: (34 - 24 * w) * SC + 6,
+      freq: 0.9 + 0.6 * w + Math.random() * 0.3, ph: Math.random() * 6.28,
+      w, size, rot: 0, state: "fall", t: 0, alpha: 0, fx: 0, fy: 0, cool: 0,
+    });
+  }
+
+  function topArea() {
+    const P = POEMS[round] || POEMS[0];
+    const n = P.line.length;
+    const bs = Math.max(34, Math.min(70, (W - 40) / (n + 1.2), H * 0.085));
+    const y0 = Math.max(46, H * 0.07) + 18;
+    return { bs, y0, boxTop: y0 + 26 * Math.max(0.8, SC), bottom: y0 + 26 * Math.max(0.8, SC) + bs + 40, n };
+  }
+  function boxCenter(i) {
+    const t = topArea();
+    const gap = t.bs * 0.14;
+    const total = t.n * t.bs + (t.n - 1) * gap;
+    const x = W / 2 - total / 2 + i * (t.bs + gap) + t.bs / 2;
+    return { x, y: t.boxTop + t.bs / 2, bs: t.bs };
+  }
+
+  function toast(text, x, y) {
+    if (toasts.some((t) => t.text === text && clock - t.t0 < 0.8)) return;
+    toasts.push({ text, x, y, t0: clock });
+  }
+
+  function catchSlip(s) {
+    const P = POEMS[round];
+    if (s.ch === P.line[filled]) {
+      sndCatch();
+      s.state = "fly"; s.t = 0; s.fx = s.x; s.fy = s.y; s.slot = filled;
+      filled++;
+      lastGood = clock;
+      // other slips with the same character drift away
+      for (const o of slips) if (o !== s && o.state === "fall" && o.ch === s.ch && filled < P.line.length && P.line.indexOf(o.ch, filled) < 0) { o.state = "fade"; o.t = 0; }
+    } else {
+      sndWrong();
+      s.state = "fade"; s.t = 0;
+      toast(P.line.includes(s.ch) ? "还没轮到它" : "不是这个字", s.x, s.y - s.size * 0.8);
+    }
+  }
+
+  function burst(x, y, n, col) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, v = (30 + Math.random() * 90) * SC;
+      sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, life: 0.8 + Math.random() * 0.6, t: 0, col });
+    }
+  }
+
+  function skip() {
+    if (state === "intro" || state === "play") {
+      const P = POEMS[round];
+      filled = P.line.length;
+      for (let i = 0; i < P.line.length; i++) { const c = boxCenter(i); burst(c.x, c.y, 4, "gold"); }
+      slips.forEach((s) => { if (s.state === "fall") { s.state = "fade"; s.t = 0; } });
+      finishLine();
+    } else if (state === "done") { stateT = 99; }
+    else if (state === "note") { openNoteNow(); }
+    else if (state === "lift") { lift = 1; }
+  }
+
+  function finishLine() {
+    state = "done"; stateT = 0;
+    sndLine();
+  }
+
+  function afterLine() {
+    if (NOTES[round] !== undefined) {
+      state = "note"; stateT = 0;
+      noteObj = { x: W / 2, y: -80, vy: 70 * Math.max(0.8, H / 800), opened: false, rest: false, t: 0 };
+    } else nextRound();
+  }
+  function nextRound() {
+    round++;
+    if (round >= POEMS.length) startLift();
+    else startRound();
+  }
+  function openNoteNow() {
+    if (!noteObj || noteObj.opened) return;
+    noteObj.opened = true;
+    sndCatch(); setTimeout(() => bell(PENTA[4], 0.1, 1.8), 120);
+    $("noteText").textContent = NOTES[round];
+    $("noteScreen").hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => $("note").classList.add("open")));
+  }
+  $("noteNext").addEventListener("click", () => {
+    $("note").classList.remove("open");
+    setTimeout(() => { $("noteScreen").hidden = true; noteObj = null; nextRound(); }, 350);
+  });
+
+  function startLift() {
+    state = "lift"; stateT = 0; lift = 0; liftHint = 0; slips = [];
+    $("skip").textContent = "跳过";
+  }
+
+  function openLetter() {
+    state = "letter"; stateT = 0;
+    $("skip").hidden = true;
+    $("letterScreen").hidden = false;
+    [0, 2, 4, 5].forEach((k, i) => setTimeout(() => bell(PENTA[k], 0.1, 2.4), 300 + i * 260));
+    requestAnimationFrame(() => requestAnimationFrame(() => $("letter").classList.add("open")));
+  }
+  $("again").addEventListener("click", () => {
+    $("letter").classList.remove("open");
+    setTimeout(() => {
+      $("letterScreen").hidden = true;
+      dusk = 0; $("skip").textContent = "跳过这一关"; $("skip").hidden = false;
+      round = 0; startRound();
+    }, 500);
+  });
+
+  // ---------- update ----------
+  function update(dt, now) {
+    clock += dt; stateT += dt;
+    windT += dt;
+    wind = Math.sin(windT * 0.23) * 14 * SC + Math.sin(windT * 0.61) * 6 * SC;
+    if (mode === "camera") trackHands(now);
+    const cs = cursors();
+    for (const c of cs) {
+      c.trail = c.trail || [];
+      c.trail.push({ x: c.x, y: c.y, t: clock });
+      while (c.trail.length && clock - c.trail[0].t > 0.25) c.trail.shift();
+    }
+    updateDwell(dt);
+
+    if (state === "intro") {
+      if (stateT > 1.8) { state = "play"; stateT = 0; lastGood = clock; }
+    }
+    if (state === "play" || state === "intro") {
+      spawnT -= dt;
+      if (state === "play" && spawnT <= 0) { spawnSlip(); spawnT = 0.75 + Math.random() * 0.45 - Math.min(0.25, W / 4000); }
+    }
+    // slips
+    for (const s of slips) {
+      s.t += dt;
+      if (s.state === "fall") {
+        s.alpha = Math.min(1, s.alpha + dt * 1.6);
+        s.ph += s.freq * dt;
+        s.y += s.vy * dt * (0.85 + 0.25 * Math.cos(s.ph * 2));
+        s.x0 += wind * dt * (1.3 - s.w);
+        s.x = s.x0 + s.amp * Math.sin(s.ph);
+        s.rot = (0.32 - 0.22 * s.w) * Math.cos(s.ph);
+        if (s.y > H + s.size) s.state = "gone";
+        if (state === "play" && s.alpha > 0.6) {
+          for (const c of cs) {
+            if (Math.abs(c.x - s.x) < s.size * 0.78 && Math.abs(c.y - s.y) < s.size * 0.9) { catchSlip(s); break; }
+          }
+        }
+      } else if (s.state === "fly") {
+        const c = boxCenter(s.slot);
+        const p = Math.min(1, s.t / 0.5), e = 1 - Math.pow(1 - p, 3);
+        s.x = s.fx + (c.x - s.fx) * e;
+        s.y = s.fy + (c.y - s.fy) * e - Math.sin(p * Math.PI) * 40 * SC;
+        s.rot *= 0.85;
+        s.scale = 1 - (1 - c.bs / s.size) * e;
+        if (p >= 1) {
+          s.state = "gone";
+          sndLight(s.slot);
+          burst(c.x, c.y, 10, "gold");
+          if (filled >= POEMS[round].line.length && state === "play") finishLine();
+        }
+      } else if (s.state === "fade") {
+        s.alpha -= dt * 2.2; s.y += 20 * dt; s.rot += dt * 1.5 * (s.w < 0.5 ? 1 : -1);
+        if (s.alpha <= 0) s.state = "gone";
+      }
+    }
+    slips = slips.filter((s) => s.state !== "gone");
+
+    if (state === "done") {
+      for (const s of slips) if (s.state === "fall") { s.state = "fade"; s.t = 0; }
+      if (stateT > 3.6 && !slips.some((s) => s.state === "fly")) afterLine();
+    }
+
+    if (state === "note" && noteObj && !noteObj.opened) {
+      noteObj.t += dt;
+      const target = H * 0.52;
+      if (noteObj.y < target) {
+        noteObj.y = Math.min(target, noteObj.y + noteObj.vy * dt);
+        noteObj.x = W / 2 + Math.sin(noteObj.t * 1.1) * 40 * SC * Math.max(0, 1 - noteObj.y / target);
+      } else noteObj.rest = true;
+      const size = slipSize() * 1.5;
+      for (const c of cs) if (Math.abs(c.x - noteObj.x) < size && Math.abs(c.y - noteObj.y) < size) openNoteNow();
+    }
+
+    if (state === "lift" || state === "rise" || state === "letter") dusk = Math.min(1, dusk + dt * 0.35);
+    if (state === "lift") {
+      let rate = 0;
+      const hi = H * 0.45;
+      if (mode === "camera") {
+        const up = hands.filter((h) => h.y < hi).length;
+        if (up >= 2) rate = 0.3; else if (up === 1 && hands.length === 1) rate = 0.12;
+        liftHint = up >= 2 ? 0 : up;
+      } else if (pointer.down && pointer.y < H * 0.55) rate = 0.3;
+      lift = Math.min(1, Math.max(0, lift + (rate ? rate * dt : -0.03 * dt)));
+      if (rate) for (let i = 0; i < 1; i++) if (Math.random() < 0.5) sparks.push({ x: W / 2 + (Math.random() - 0.5) * 60 * SC, y: lanternPos().y + 50 * SC, vx: (Math.random() - 0.5) * 20, vy: -30 - Math.random() * 30, life: 1.2, t: 0, col: "ember" });
+      if (lift >= 1) { state = "rise"; stateT = 0; bell(PENTA[2], 0.12, 2.6); }
+    }
+    if (state === "rise" && stateT > 2.6) openLetter();
+
+    for (const p of sparks) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.col === "ember" ? -8 : 60) * dt; }
+    sparks = sparks.filter((p) => p.t < p.life);
+    toasts = toasts.filter((t) => clock - t.t0 < 1.3);
+  }
+
+  function lanternPos() {
+    const base = H * 0.78, topY = H * 0.36;
+    let y = base - (base - topY) * easeInOut(lift);
+    if (state === "rise") y = topY - (topY + 200) * easeIn(Math.min(1, stateT / 2.6));
+    if (state === "letter") y = -300;
+    return { x: W / 2 + Math.sin(clock * 0.8) * 6 * SC, y };
+  }
+  const easeInOut = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const easeIn = (t) => t * t;
+
+  // ---------- draw ----------
+  function drawSlip(s) {
+    const sz = s.size * (s.scale || 1);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, s.alpha);
+    ctx.translate(s.x, s.y); ctx.rotate(s.rot);
+    const w = sz * 0.78, h = sz;
+    ctx.shadowColor = "rgba(60,40,20,0.22)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = s.w < 0.4 ? "#fcf8ee" : "#f8f0de";
+    ctx.fillRect(-w / 2, -h / 2, w, h);
+    ctx.shadowColor = "transparent";
+    ctx.strokeStyle = "rgba(120,90,60,0.28)"; ctx.lineWidth = 1;
+    ctx.strokeRect(-w / 2 + 0.5, -h / 2 + 0.5, w - 1, h - 1);
+    // hint glow on the character that is due
+    if (state === "play" && s.state === "fall" && clock - lastGood > 9 && s.ch === POEMS[round].line[filled]) {
+      ctx.strokeStyle = `rgba(184,134,43,${0.45 + 0.35 * Math.sin(clock * 5)})`; ctx.lineWidth = 3;
+      ctx.strokeRect(-w / 2 - 3, -h / 2 - 3, w + 6, h + 6);
+    }
+    ctx.fillStyle = "#2a2019";
+    ctx.font = font(sz * 0.56, 600);
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(s.ch, 0, sz * 0.03);
+    ctx.restore();
+  }
+
+  let SERIF = "serif";
+  function font(px, weight = 400) { return `${weight} ${Math.round(px)}px ${SERIF}`; }
+
+  function drawHeader() {
+    const P = POEMS[round]; if (!P) return;
+    const t = topArea();
+    const introFade = state === "intro" ? Math.min(1, stateT / 0.6) : 1;
+    ctx.save();
+    ctx.globalAlpha = introFade;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#5b4a3b";
+    ctx.font = font(15 * Math.max(0.9, SC));
+    ctx.fillText(`第${NUM[round]}首　《${P.title}》　${P.poet}`, W / 2, t.y0);
+    const done = state === "done" || state === "note";
+    for (let i = 0; i < P.line.length; i++) {
+      const c = boxCenter(i), bs = c.bs;
+      const x = c.x - bs / 2, y = c.y - bs / 2;
+      // manuscript grid box
+      ctx.fillStyle = "rgba(252,248,238,0.75)";
+      ctx.fillRect(x, y, bs, bs);
+      let stroke = "rgba(165,69,44,0.55)", lw = 1.2;
+      if (i === filled && state === "play") { stroke = `rgba(165,69,44,${0.6 + 0.4 * Math.sin(clock * 4)})`; lw = 2.4; }
+      ctx.strokeStyle = stroke; ctx.lineWidth = lw;
+      ctx.strokeRect(x + 0.5, y + 0.5, bs - 1, bs - 1);
+      ctx.save(); ctx.setLineDash([3, 4]); ctx.strokeStyle = "rgba(165,69,44,0.16)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x + bs / 2, y + 3); ctx.lineTo(x + bs / 2, y + bs - 3); ctx.moveTo(x + 3, y + bs / 2); ctx.lineTo(x + bs - 3, y + bs / 2); ctx.stroke();
+      ctx.restore();
+      const arrived = i < filled && !slips.some((s) => s.state === "fly" && s.slot === i);
+      ctx.font = font(bs * 0.66, 600);
+      if (arrived) {
+        if (done) {
+          const g = 0.5 + 0.5 * Math.sin(clock * 2 + i * 0.6);
+          ctx.shadowColor = "rgba(230,180,70,0.9)"; ctx.shadowBlur = 14 + 10 * g;
+          ctx.fillStyle = "#8a5a12";
+        } else ctx.fillStyle = "#2a2019";
+        ctx.fillText(P.line[i], c.x, c.y + bs * 0.03);
+        ctx.shadowBlur = 0;
+      } else if (i === filled && state === "play" && clock - lastGood > 9) {
+        ctx.fillStyle = `rgba(42,32,25,${0.12 + 0.06 * Math.sin(clock * 3)})`;
+        ctx.fillText(P.line[i], c.x, c.y + bs * 0.03);
+      }
+    }
+    // the other half of the couplet as a hint, then the whole couplet once done
+    const y2 = t.boxTop + t.bs + 24 * Math.max(0.85, SC);
+    ctx.font = font(17 * Math.max(0.9, SC));
+    if (done) {
+      const a = state === "done" ? Math.min(1, stateT / 0.8) : 1;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "#6b4a1c";
+      ctx.fillText(`${P.pair[0]}，${P.pair[1]}。`, W / 2, y2);
+    } else {
+      ctx.fillStyle = "rgba(91,74,59,0.8)";
+      const other = P.pair[1 - P.idx];
+      ctx.fillText(P.idx === 0 ? `下一句是「${other}」` : `上一句是「${other}」`, W / 2, y2);
+    }
+    ctx.restore();
+
+    // progress dots
+    ctx.save();
+    for (let i = 0; i < POEMS.length; i++) {
+      const x = W / 2 + (i - (POEMS.length - 1) / 2) * 16, y = H - 22;
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = i < round || (i === round && done) ? "#a5452c" : "rgba(91,74,59,0.25)";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawIntro() {
+    if (state !== "intro") return;
+    const P = POEMS[round];
+    const a = stateT < 0.5 ? stateT / 0.5 : stateT > 1.3 ? Math.max(0, 1 - (stateT - 1.3) / 0.5) : 1;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#2a2019";
+    ctx.font = font(44 * Math.max(0.8, SC), 600);
+    ctx.fillText(`第 ${NUM[round]} 首`, W / 2, H * 0.5);
+    ctx.fillStyle = "#5b4a3b";
+    ctx.font = font(18 * Math.max(0.85, SC));
+    ctx.fillText(round === 0 ? "照着上面的空格，按顺序接字" : `《${P.title}》`, W / 2, H * 0.5 + 46 * Math.max(0.8, SC));
+    ctx.restore();
+  }
+
+  function drawNote() {
+    if (state !== "note" || !noteObj || noteObj.opened) return;
+    const sz = slipSize() * 1.5;
+    ctx.save();
+    ctx.translate(noteObj.x, noteObj.y + (noteObj.rest ? Math.sin(clock * 2) * 4 : 0));
+    ctx.rotate(noteObj.rest ? Math.sin(clock * 1.3) * 0.04 : Math.sin(noteObj.t * 1.1) * 0.18);
+    ctx.shadowColor = "rgba(60,40,20,0.25)"; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = "#fbf3e2";
+    ctx.fillRect(-sz * 0.7, -sz * 0.45, sz * 1.4, sz * 0.9);
+    ctx.shadowColor = "transparent";
+    ctx.strokeStyle = "rgba(120,90,60,0.3)"; ctx.strokeRect(-sz * 0.7, -sz * 0.45, sz * 1.4, sz * 0.9);
+    // fold line and a red string
+    ctx.strokeStyle = "rgba(120,90,60,0.2)"; ctx.beginPath(); ctx.moveTo(-sz * 0.7, 0); ctx.lineTo(sz * 0.7, 0); ctx.stroke();
+    ctx.fillStyle = "#a5452c"; ctx.fillRect(-4, -sz * 0.45, 8, sz * 0.9);
+    ctx.restore();
+    if (noteObj.rest) {
+      ctx.save();
+      ctx.textAlign = "center"; ctx.fillStyle = "#5b4a3b"; ctx.font = font(17 * Math.max(0.9, SC));
+      ctx.fillText(mode === "camera" ? "有一张纸条，伸手碰一下它" : "有一张纸条，点一下它", W / 2, noteObj.y + sz * 0.9);
+      ctx.restore();
+    }
+  }
+
+  function drawLift() {
+    if (dusk <= 0) return;
+    ctx.save();
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, `rgba(28,26,48,${0.82 * dusk})`); g.addColorStop(1, `rgba(60,40,40,${0.6 * dusk})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // a few stars
+    ctx.fillStyle = `rgba(255,240,210,${0.6 * dusk})`;
+    for (let i = 0; i < 40; i++) {
+      const y = ((i * 0.7548776) % 1) * H * 0.6;
+      const tw = 0.5 + 0.5 * Math.sin(clock * 1.5 + i);
+      ctx.globalAlpha = dusk * tw * 0.8;
+      ctx.fillRect(((i * 0.6180339) % 1) * W, y, 1.6, 1.6);
+    }
+    ctx.globalAlpha = 1;
+    if (state === "lift" || state === "rise") {
+      const p = lanternPos();
+      drawLantern(p.x, p.y, 0.55 + 0.45 * Math.max(lift, state === "rise" ? 1 : 0));
+    }
+    if (state === "lift") {
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = `rgba(255,236,200,${dusk})`;
+      ctx.font = font(24 * Math.max(0.85, SC), 600);
+      ctx.fillText(mode === "camera" ? "双手举起来，往上托" : "手指按住屏幕上半部分", W / 2, H * 0.16);
+      ctx.font = font(16 * Math.max(0.9, SC));
+      ctx.fillStyle = `rgba(255,236,200,${0.8 * dusk})`;
+      let sub = "灯会慢慢升起来";
+      if (mode === "camera" && liftHint === 1) sub = "另一只手也举起来";
+      if (mode === "camera" && performance.now() - lastHandSeen > 2500) sub = "让摄像头看到你的两只手";
+      ctx.fillText(sub, W / 2, H * 0.16 + 34 * Math.max(0.85, SC));
+      if (mode === "camera") drawLiftFigure(W / 2, H * 0.16 + 90 * Math.max(0.85, SC), 30 * Math.max(0.85, SC));
+    }
+    ctx.restore();
+  }
+
+  function drawLiftFigure(x, y, s) {
+    const up = Math.sin(clock * 2.2) * 0.5 + 0.5;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255,236,200,${0.85 * dusk})`; ctx.lineWidth = 2.4; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(x, y - s * 0.55, s * 0.22, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.3); ctx.lineTo(x, y + s * 0.45); ctx.stroke();
+    const hy = y - s * (0.1 + 0.75 * up);
+    ctx.beginPath(); ctx.moveTo(x, y - s * 0.2); ctx.lineTo(x - s * 0.45, hy); ctx.moveTo(x, y - s * 0.2); ctx.lineTo(x + s * 0.45, hy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y + s * 0.45); ctx.lineTo(x - s * 0.25, y + s); ctx.moveTo(x, y + s * 0.45); ctx.lineTo(x + s * 0.25, y + s); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLantern(x, y, glow) {
+    const s = 70 * Math.max(0.8, SC);
+    ctx.save();
+    const halo = ctx.createRadialGradient(x, y, s * 0.2, x, y, s * 2.6);
+    halo.addColorStop(0, `rgba(255,190,100,${0.45 * glow})`); halo.addColorStop(1, "rgba(255,160,80,0)");
+    ctx.fillStyle = halo; ctx.fillRect(x - s * 3, y - s * 3, s * 6, s * 6);
+    // body
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.55, y - s * 0.75);
+    ctx.quadraticCurveTo(x, y - s * 0.95, x + s * 0.55, y - s * 0.75);
+    ctx.lineTo(x + s * 0.42, y + s * 0.62);
+    ctx.quadraticCurveTo(x, y + s * 0.7, x - s * 0.42, y + s * 0.62);
+    ctx.closePath();
+    const body = ctx.createLinearGradient(x - s * 0.55, 0, x + s * 0.55, 0);
+    body.addColorStop(0, `rgba(205,95,55,${0.85})`); body.addColorStop(0.5, `rgba(255,${170 + 50 * glow},${90 + 40 * glow},1)`); body.addColorStop(1, "rgba(205,95,55,0.85)");
+    ctx.fillStyle = body; ctx.fill();
+    ctx.strokeStyle = "rgba(120,50,30,0.35)"; ctx.lineWidth = 1;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(x + i * s * 0.2, y - s * 0.82); ctx.lineTo(x + i * s * 0.16, y + s * 0.65); ctx.stroke();
+    }
+    // flame
+    const f = 0.8 + 0.2 * Math.sin(clock * 13) * Math.sin(clock * 7);
+    const fl = ctx.createRadialGradient(x, y + s * 0.78, 1, x, y + s * 0.78, s * 0.22 * f);
+    fl.addColorStop(0, "rgba(255,250,220,1)"); fl.addColorStop(1, "rgba(255,170,60,0)");
+    ctx.fillStyle = fl; ctx.beginPath(); ctx.arc(x, y + s * 0.78, s * 0.22 * f, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawSparks() {
+    for (const p of sparks) {
+      const a = 1 - p.t / p.life;
+      ctx.fillStyle = p.col === "ember" ? `rgba(255,190,110,${a})` : `rgba(214,160,60,${a})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, (p.col === "ember" ? 1.8 : 2.2) * Math.max(0.8, SC), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawToasts() {
+    ctx.save();
+    ctx.textAlign = "center"; ctx.font = font(15 * Math.max(0.9, SC));
+    for (const t of toasts) {
+      const a = 1 - (clock - t.t0) / 1.3;
+      ctx.fillStyle = `rgba(91,74,59,${a})`;
+      ctx.fillText(t.text, t.x, t.y - (clock - t.t0) * 20);
+    }
+    ctx.restore();
+  }
+
+  function drawHandHint() {
+    if (mode !== "camera" || !(state === "play" || state === "note")) return;
+    if (performance.now() - lastHandSeen < 2200) return;
+    ctx.save();
+    ctx.textAlign = "center"; ctx.fillStyle = "rgba(165,69,44,0.85)"; ctx.font = font(17 * Math.max(0.9, SC));
+    ctx.fillText("看不到手啦，举起手让摄像头看见", W / 2, H * 0.62);
+    ctx.restore();
+  }
+
+  function drawCursors() {
+    fctx.clearRect(0, 0, W, H);
+    const cs = cursors();
+    const night = dusk > 0.3;
+    for (const c of cs) {
+      const tr = c.trail || [];
+      for (let i = 1; i < tr.length; i++) {
+        const a = i / tr.length;
+        fctx.strokeStyle = night ? `rgba(255,220,160,${0.35 * a})` : `rgba(90,40,25,${0.28 * a})`;
+        fctx.lineWidth = 10 * a * Math.max(0.8, SC); fctx.lineCap = "round";
+        fctx.beginPath(); fctx.moveTo(tr[i - 1].x, tr[i - 1].y); fctx.lineTo(tr[i].x, tr[i].y); fctx.stroke();
+      }
+      const r = 22 * Math.max(0.8, SC);
+      const g = fctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, r * 1.6);
+      if (night) { g.addColorStop(0, "rgba(255,240,200,0.95)"); g.addColorStop(1, "rgba(255,200,120,0)"); }
+      else { g.addColorStop(0, "rgba(60,25,15,0.85)"); g.addColorStop(0.35, "rgba(165,69,44,0.45)"); g.addColorStop(1, "rgba(165,69,44,0)"); }
+      fctx.fillStyle = g; fctx.beginPath(); fctx.arc(c.x, c.y, r * 1.6, 0, Math.PI * 2); fctx.fill();
+    }
+  }
+
+  function draw() {
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
+    if (state !== "idle" && state !== "lift" && state !== "rise" && state !== "letter") drawHeader();
+    for (const s of slips) drawSlip(s);
+    drawIntro();
+    drawNote();
+    drawLift();
+    drawSparks();
+    drawToasts();
+    drawHandHint();
+    drawCursors();
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (state !== "idle") update(dt, now);
+    else { clock += dt; }
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- wiring ----------
+  $("btnCam").addEventListener("click", startCamera);
+  $("btnTouch").addEventListener("click", startTouch);
+  $("skip").addEventListener("click", skip);
+  $("mute").addEventListener("click", () => { muted = !muted; $("mute").textContent = muted ? "声音：关" : "声音：开"; });
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+    $("btnCam").disabled = true; $("btnCam").style.opacity = 0.5;
+    $("msg").textContent = "这个浏览器打不开摄像头，可以用手指或鼠标玩。";
+  }
+  window.addEventListener("resize", resize);
+  SERIF = getComputedStyle(document.documentElement).getPropertyValue("--serif").trim() || "serif";
+  resize();
+  requestAnimationFrame(frame);
+
+  // test hook: #test starts touch mode right away
+  if (location.hash === "#test") startTouch();
+  window.__poem = { get state() { return state; }, get round() { return round; }, get filled() { return filled; }, get slips() { return slips; }, skip, POEMS };
+})();
+</script>
+</body>
+</html>
