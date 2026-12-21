@@ -919,7 +919,7 @@
       if (phase !== "dive") mode = "none";
       if (mode !== "none") {
         const big = mode === "rise";
-        const gw = big ? Math.min(150, W * 0.36) : Math.min(104, W * 0.26);
+        const gw = big ? Math.min(150, W * 0.36) : Math.min(118, W * 0.29);
         drawGuide(W - gw - 10, 102, gw, gw * 1.15, mode, t, big ? (G.ox < 30 ? "举过头顶往上游" : "浮上去换气") : "蛙泳往下", big);
       }
       drawPip(10, H - 10, Math.min(110, W * 0.26), false, now);
