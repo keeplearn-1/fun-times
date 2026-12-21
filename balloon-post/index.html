@@ -67,7 +67,7 @@
   .tut .step { font-size:14px; opacity:.9; }
   .tut h2 { margin:4px 0; font-family:var(--title); font-weight:400; font-size:34px; color:var(--gold); text-shadow:0 2px 10px rgba(0,0,0,.7); }
   .tut p { margin:0 auto; font-size:18px; line-height:1.5; max-width:420px; background:rgba(30,34,64,.78); border-radius:14px; padding:8px 12px; }
-  .skip { position:fixed; right:12px; top:calc(env(safe-area-inset-top,0px) + 56px); z-index:4; }
+  .skip { position:fixed; right:12px; top:calc(env(safe-area-inset-top,0px) + 132px); z-index:4; background:rgba(38,44,78,.7) !important; }
   body.pv .chip { bottom:calc(env(safe-area-inset-bottom,0px) + 74px); }
   .pad { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom,0px) + 10px); z-index:4; display:flex; justify-content:center; gap:8px; flex-wrap:wrap; padding:0 8px; }
   .pad button { background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:14px; font-size:15px; padding:10px 12px; font-family:inherit; min-width:62px; touch-action:none; }
@@ -639,7 +639,7 @@ const TUT = [
 ];
 function startTut() {
   tutStep = 0; tutN = 0; tutBendSeen = 0;
-  g.b.alt = 30; g.b.tgt = 30; g.b.x = M.post.x + 20;
+  g.b.alt = 30; g.b.tgt = 30; g.b.x = M.post.x + (M.post.x < M.W / 2 ? 20 : -20); camX = g.b.x;
   $("tut").hidden = false; $("skipBtn").hidden = false; showTutStep(); say("先练一下四个动作", true);
 }
 function showTutStep() {
