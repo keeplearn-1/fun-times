@@ -512,14 +512,15 @@ function skeleton(g, j, color, w, dash) {
 }
 // 卡片上的小人
 function figure(g, id, cx, cy, size, color, lw) {
-  const sw = size * 0.26, j = poseJoints(POSES[id] || REST, { x: cx - sw / 2, y: cy - size * 0.02 }, { x: cx + sw / 2, y: cy - size * 0.02 }, sw);
+  const P0 = POSES[id] || REST, sq = !!P0.drop, sw = size * 0.26, y0 = cy - size * 0.02 - (sq ? sw * 0.35 : 0);
+  const j = poseJoints(sq ? Object.assign({}, P0, { drop: 0 }) : P0, { x: cx - sw / 2, y: y0 }, { x: cx + sw / 2, y: y0 }, sw);
   g.save(); g.strokeStyle = color; g.fillStyle = color; g.lineWidth = lw || Math.max(3, size * 0.07); g.lineCap = "round"; g.lineJoin = "round";
   seg(g, j.ls, j.rs); seg(g, j.ls, j.le); seg(g, j.le, j.lw); seg(g, j.rs, j.re); seg(g, j.re, j.rw);
-  const hip = { x: (j.lh.x + j.rh.x) / 2, y: j.lh.y - sw * 0.5 }, mid = { x: (j.ls.x + j.rs.x) / 2, y: (j.ls.y + j.rs.y) / 2 };
+  const hip = { x: (j.lh.x + j.rh.x) / 2, y: j.lh.y - sw * (sq ? 0.75 : 0.5) }, mid = { x: (j.ls.x + j.rs.x) / 2, y: (j.ls.y + j.rs.y) / 2 };
   seg(g, mid, hip);
   const P = POSES[id] || {};
   if (P.drop) { // 弯着的腿
-    for (const d of [-1, 1]) { g.beginPath(); g.moveTo(hip.x + d * sw * 0.15, hip.y); g.lineTo(hip.x + d * sw * 0.75, hip.y + sw * 0.15); g.lineTo(hip.x + d * sw * 0.55, hip.y + sw * 0.75); g.stroke(); }
+    for (const d of [-1, 1]) { g.beginPath(); g.moveTo(hip.x + d * sw * 0.12, hip.y); g.lineTo(hip.x + d * sw * 0.7, hip.y + sw * 0.1); g.lineTo(hip.x + d * sw * 0.55, hip.y + sw * 0.62); g.stroke(); }
   }
   if (P.turn) { // 转身的弧形箭头
     const r = sw * 1.1, y0 = j.nose.y - sw * 0.75, d = P.turn;
@@ -654,14 +655,18 @@ $("homeBtn").onclick = () => backToStart();
 // 可选动作的开关，记住上次的选择
 document.querySelectorAll("#extras button").forEach((b) => {
   const k = b.dataset.ex; b.setAttribute("aria-pressed", String(!!extras[k]));
-  b.onclick = () => { extras[k] = !extras[k]; b.setAttribute("aria-pressed", String(extras[k])); Beat.store.set("posebeat-extra", extras); };
+  b.onclick = () => { extras[k] = !extras[k]; b.setAttribute("aria-pressed", String(extras[k])); Beat.store.set("posebeat-extra", extras); showIcons(); };
 });
-// 开头的姿势图
-for (const id of ["Y", "T", "M", "L", "R", "F", "C", "SL"]) {
-  const d = document.createElement("div"), c = document.createElement("canvas"); c.width = 128; c.height = 112;
-  const g = c.getContext("2d"); g.scale(2, 2); figure(g, id, 32, 34, 52, FAM[POSES[id].fam], 3.4);
-  d.append(c, POSES[id].name); $("poseRow").appendChild(d);
+// 开头的姿势图（勾上的可选动作也放进来）
+function showIcons() {
+  const ids = ["Y", "T", "M", "L", "R", "F", "C", "SL"].concat(extras.S ? ["S"] : [], extras.B ? ["BL"] : [], extras.T ? ["TL"] : []);
+  $("poseRow").replaceChildren(...ids.map((id) => {
+    const d = document.createElement("div"), c = document.createElement("canvas"); c.width = 128; c.height = 112;
+    const g = c.getContext("2d"); g.scale(2, 2); figure(g, id, 32, 34, 52, FAM[POSES[id].fam], 3.4);
+    d.append(c, POSES[id].name); return d;
+  }));
 }
+showIcons();
 
 // 测试：#test 用键盘 1-7 摆姿势，0 放下；#demo 直接看演示
 if (testMode) {
