@@ -248,8 +248,8 @@ function bandOf(alt) { return alt < 20 ? -1 : Math.min(3, Math.floor((alt - 20) 
 
 // ---------------- 难度 ----------------
 const LEVELS = {
-  easy:   { riseOn: 0.05, squatOn: 0.2, bendLat: 0.12, bendDeg: 7, zone: 18, sink: 0.6, cost: 0.6, hz: [11, 15], warn: 3.3, windK: 0.85, par: 270, fuel0: 100 },
-  normal: { riseOn: 0.07, squatOn: 0.28, bendLat: 0.15, bendDeg: 9, zone: 12, sink: 0.8, cost: 0.75, hz: [8, 11], warn: 2.7, windK: 1, par: 230, fuel0: 100 },
+  easy:   { riseOn: 0.05, squatOn: 0.2, bendLat: 0.12, bendDeg: 7, zone: 18, sink: 0.5, cost: 0.6, hz: [11, 15], warn: 3.3, windK: 0.85, par: 270, fuel0: 100 },
+  normal: { riseOn: 0.07, squatOn: 0.28, bendLat: 0.15, bendDeg: 9, zone: 12, sink: 0.65, cost: 0.75, hz: [8, 11], warn: 2.7, windK: 1, par: 230, fuel0: 100 },
 };
 let lvKey = store.get("keli-balloon-lv", "normal"); if (!LEVELS[lvKey]) lvKey = "normal";
 let LV = LEVELS[lvKey];
@@ -438,7 +438,7 @@ function update(dt, now) {
     countT -= dt; const n = Math.ceil(countT - 0.4);
     if (n !== lastBeep && n >= 1 && n <= 3) { lastBeep = n; sfx.beep(); bigText(String(n), 0.9); }
     if (countT <= 0.4 && lastBeep !== 0) { lastBeep = 0; sfx.start(); bigText("出发！", 1); }
-    if (countT <= 0) { phase = "play"; showCard("第 1 封", M.towns[0].name, M.towns[0].letter, 3); spawnStamps(); }
+    if (countT <= 0) { phase = "play"; if (testMode && /near=1/.test(location.hash)) { g.b.x = M.towns[0].x - Math.sign(M.towns[0].x - g.b.x) * 30; g.b.alt = g.b.tgt = 30; camX = g.b.x; } if (testMode && /fast=1/.test(location.hash)) { g.playT = 14; g.hzT = 1; } showCard("第 1 封", M.towns[0].name, M.towns[0].letter, 3); spawnStamps(); }
     updateFx(dt); camFollow(dt); return;
   }
   if (phase === "play") {
