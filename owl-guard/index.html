@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self'">
+<title>猫头鹰守林</title>
+<style>
+  @font-face { font-family:"KuaiLe"; src:url("../lib/kuaile.woff2") format("woff2"); font-display:swap; unicode-range:U+3000-303F,U+4E00-9FFF,U+FF00-FFEF; }
+  :root { --cream:#fdf3dc; --moon:#ffe9a8; --leaf:#e8a25c; --mint:#9fe3c4; --rose:#ff9e9e;
+    --panel:rgba(14,22,40,.84); --line:rgba(255,233,168,.28);
+    --font:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif; --title:"KuaiLe",var(--font); color-scheme:dark; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; }
+  body { background:#0d1528; color:var(--cream); font-family:var(--font); overflow:hidden; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  [hidden] { display:none !important; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  video { display:none; }
+  .screen { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:24px 20px calc(env(safe-area-inset-bottom,0px) + 24px); background:rgba(8,13,28,.72); text-align:center; overflow-y:auto; }
+  #startScreen { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 26px); background:linear-gradient(rgba(8,13,28,.35),rgba(8,13,28,.85) 55%); }
+  h1 { font-family:var(--title); font-weight:400; font-size:44px; margin:0 0 4px; color:var(--moon); letter-spacing:2px; }
+  h2 { font-family:var(--title); font-weight:400; font-size:32px; margin:0 0 8px; color:var(--moon); }
+  .sub { font-size:16px; opacity:.9; margin:0 0 12px; line-height:1.6; }
+  .moves { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; width:min(100%,420px); margin:6px 0 12px; }
+  .mv { background:rgba(255,255,255,.06); border:1px solid var(--line); border-radius:16px; padding:8px 4px 10px; font-size:13px; line-height:1.45; }
+  .mv b { display:block; font-size:15px; color:var(--moon); margin-bottom:2px; }
+  .mv canvas { position:static; width:64px; height:64px; display:block; margin:0 auto 4px; }
+  .seg { display:flex; gap:8px; justify-content:center; margin:6px 0; width:min(100%,420px); }
+  .seg span { flex:none; width:46px; font-size:14px; opacity:.8; align-self:center; text-align:left; }
+  .seg button { flex:1; background:rgba(255,255,255,.07); border:1px solid var(--line); color:var(--cream); border-radius:14px; padding:8px 4px; font-size:15px; font-family:inherit; cursor:pointer; }
+  .seg button small { display:block; font-size:11px; opacity:.7; margin-top:1px; }
+  .seg button.on { background:var(--moon); color:#2a2310; border-color:transparent; font-weight:700; }
+  .tips { font-size:14px; opacity:.85; line-height:1.65; max-width:420px; margin:10px 0 6px; text-align:left; }
+  .tips b { color:var(--moon); }
+  .btn { background:var(--moon); color:#2a2310; border:none; border-radius:999px; font-size:20px; font-weight:700;
+    padding:14px 44px; cursor:pointer; font-family:inherit; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  .btn.ghost { background:transparent; color:var(--cream); border:1px solid var(--line); font-size:16px; font-weight:400; padding:10px 22px; box-shadow:none; }
+  .row { display:flex; gap:12px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+  .msg { color:var(--rose); font-size:15px; min-height:1.4em; margin-top:8px; }
+  .hud { position:fixed; top:0; left:0; right:0; z-index:3; display:flex; justify-content:space-between; align-items:flex-start;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0; pointer-events:none; }
+  .pills { display:flex; flex-direction:column; gap:6px; align-items:flex-start; }
+  .pill { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:5px 13px; font-size:14px; white-space:nowrap; }
+  .pill b { color:var(--moon); font-size:18px; font-variant-numeric:tabular-nums; }
+  .iconbtn { pointer-events:auto; background:var(--panel); border:1px solid var(--line); color:var(--cream); border-radius:999px; width:44px; height:44px; font-size:18px; cursor:pointer; margin-left:8px; }
+  .chip { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); transform:translateX(-50%); z-index:3; width:max-content; max-width:94vw;
+    background:var(--panel); border:1px solid var(--line); border-radius:22px; padding:11px 20px; font-size:19px; line-height:1.45; text-align:center; }
+  .chip small { display:block; font-size:14px; opacity:.78; }
+  #skipBtn { position:fixed; z-index:4; right:12px; bottom:calc(env(safe-area-inset-bottom,0px) + 92px); }
+  .stars { font-size:46px; letter-spacing:6px; color:var(--moon); margin:2px 0; }
+  .stars i { font-style:normal; opacity:.22; }
+  .score { font-size:56px; font-weight:800; color:var(--cream); font-variant-numeric:tabular-nums; line-height:1.1; }
+  .stats { display:flex; justify-content:center; gap:18px; margin:12px 0 4px; font-size:13px; opacity:.85; flex-wrap:wrap; }
+  .stats b { display:block; font-size:22px; color:var(--mint); font-variant-numeric:tabular-nums; }
+  .owlline { font-size:17px; line-height:1.6; margin:10px 0 2px; max-width:360px; }
+  .best { font-size:14px; opacity:.75; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+
+<div class="hud" id="hud" hidden>
+  <div class="pills">
+    <div class="pill">分数 <b id="scoreHud">0</b></div>
+    <div class="pill" id="fruitHud"></div>
+  </div>
+  <div style="display:flex;align-items:center">
+    <div class="pill" id="timeHud"><b>3:00</b></div>
+    <button class="iconbtn" id="muteBtn" title="声音">🔊</button><button class="iconbtn" id="pauseBtn" title="暂停">⏸</button>
+  </div>
+</div>
+<div class="chip" id="chip" hidden></div>
+<button class="btn ghost" id="skipBtn" hidden>跳过教学</button>
+
+<div class="screen" id="startScreen">
+  <h1>猫头鹰守林</h1>
+  <p class="sub">夜里，你是守森林的猫头鹰。<br>动脖子、动肩膀，把坏家伙们吓走。</p>
+  <div class="moves">
+    <div class="mv"><canvas id="demoTurn" width="128" height="128"></canvas><b>小偷</b>头转向他<br>盯住不动</div>
+    <div class="mv"><canvas id="demoTilt" width="128" height="128"></canvas><b>落叶</b>头往箭头那边<br>歪着躲开</div>
+    <div class="mv"><canvas id="demoWing" width="128" height="128"></canvas><b>狼</b>双手举成 W<br>挺胸撑住</div>
+  </div>
+  <div class="seg" id="lenSeg"><span>时长</span>
+    <button data-v="180" class="on">3 分钟</button><button data-v="300">5 分钟</button>
+  </div>
+  <div class="seg" id="lvSeg"><span>拉伸</span>
+    <button data-v="easy">轻松<small>停 2 秒</small></button><button data-v="normal" class="on">标准<small>停 3 秒</small></button><button data-v="deep">深一点<small>停 4 秒</small></button>
+  </div>
+  <p class="tips">手机<b>竖着立在桌上</b>，坐着玩就行。镜头要拍到<b>脸、肩膀，还有举起来的双手</b>（举到耳朵两边）。<br>
+  每个动作都<b>慢慢做</b>，到脖子或肩膀有点拉伸感就停住，不要猛甩头。脖子有伤、头晕或者疼，就先别玩。</p>
+  <div class="row"><button class="btn" id="startBtn">开始守林</button></div>
+  <div class="row"><button class="btn ghost" id="tutorBtn">先跟着教学练一遍</button></div>
+  <div class="msg" id="startMsg"></div>
+  <p class="best" id="bestLine"></p>
+</div>
+
+<div class="screen" id="loadScreen" hidden><p class="sub" id="loadText">正在叫醒摄像头…</p></div>
+
+<div class="screen" id="pauseScreen" hidden>
+  <h2>暂停中</h2>
+  <p class="sub">猫头鹰缩成一团，打了个盹</p>
+  <div class="row"><button class="btn" id="resumeBtn">继续</button></div>
+  <div class="row"><button class="btn ghost" id="recalBtn">重新坐正校准</button></div>
+  <div class="row"><button class="btn ghost" id="quitBtn">结束这一局</button></div>
+</div>
+
+<div class="screen" id="endScreen" hidden>
+  <h2 id="endTitle">天亮了</h2>
+  <div class="stars" id="stars"></div>
+  <div class="score" id="endScore">0</div>
+  <p class="best" id="endBest"></p>
+  <div class="stats" id="stats"></div>
+  <p class="owlline" id="endLine"></p>
+  <div class="row"><button class="btn" id="againBtn">再守一夜</button></div>
+  <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button></div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d"), video = $("video");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+const testMode = location.hash.includes("test");
+let W = 0, H = 0, DPR = 1;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); buildScene(); }
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+// ---------------- sound: soft night ----------------
+let ac = null, muted = store.get("owl-muted", false), pad = null;
+function initAudio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(f, d, type = "sine", v = 0.14, delay = 0, f2) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + Math.min(0.06, d / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + 0.05);
+}
+const sfx = {
+  hoot() { tone(392, 0.35, "sine", 0.13, 0, 360); tone(370, 0.55, "sine", 0.13, 0.42, 330); },
+  win() { [587, 740, 880, 1175].forEach((f, i) => tone(f, 0.45, "triangle", 0.1, i * 0.08)); },
+  tick() { tone(1046, 0.09, "sine", 0.05); },
+  appear() { tone(330, 0.25, "triangle", 0.08); tone(294, 0.35, "triangle", 0.08, 0.2); },
+  wolf() { tone(110, 0.7, "sawtooth", 0.05, 0, 90); },
+  lose() { tone(262, 0.3, "triangle", 0.09); tone(196, 0.5, "triangle", 0.09, 0.22); },
+  leaf() { tone(660, 0.18, "sine", 0.06, 0, 520); },
+  cricket() { for (let i = 0; i < 3; i++) tone(4200 + Math.random() * 300, 0.04, "sine", 0.012, i * 0.07); },
+};
+const CHORDS = [[146.8, 220, 293.7], [130.8, 196, 261.6], [110, 164.8, 220], [123.5, 185, 246.9]];
+function startPad() {
+  if (!ac || pad) return;
+  const out = ac.createGain(); out.gain.value = muted ? 0 : 0.03;
+  const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 700; lp.connect(out); out.connect(ac.destination);
+  const oscs = CHORDS[0].map((f) => { const o = ac.createOscillator(); o.type = "sine"; o.frequency.value = f; const g = ac.createGain(); g.gain.value = 0.3; o.connect(g).connect(lp); o.start(); return o; });
+  let i = 0;
+  const timer = setInterval(() => { i = (i + 1) % CHORDS.length; const t = ac.currentTime; oscs.forEach((o, k) => o.frequency.linearRampToValueAtTime(CHORDS[i][k], t + 3)); if (Math.random() < 0.6) sfx.cricket(); }, 7000);
+  pad = { out, oscs, timer };
+}
+function stopPad() { if (!pad) return; clearInterval(pad.timer); try { pad.oscs.forEach((o) => o.stop()); } catch {} pad.out.disconnect(); pad = null; }
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) {
+  if (muted || !("speechSynthesis" in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 0.92; speechSynthesis.speak(u); } catch {}
+}
+function setMuted(m) { muted = m; store.set("owl-muted", m); $("muteBtn").textContent = m ? "🔇" : "🔊"; if (pad) pad.out.gain.value = m ? 0 : 0.03; if (m) try { speechSynthesis.cancel(); } catch {} }
+
+// ---------------- camera, face and pose ----------------
+let faceLM = null, poseLM = null, stream = null, lastVT = -1, frameN = 0;
+async function startCamera(then) {
+  initAudio();
+  $("startScreen").hidden = true; $("endScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  if (testMode) { $("loadScreen").hidden = true; return then(); }
+  try {
+    if (!stream) { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play(); }
+  } catch (e) { return backToStart("没能打开摄像头。在浏览器里允许摄像头之后，再点一次开始。"); }
+  if (!faceLM || !poseLM) {
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const make = async (Kind, file, extra) => {
+        const buf = new Uint8Array(await (await fetch(base + file)).arrayBuffer());
+        const opts = (delegate) => Object.assign({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO" }, extra);
+        try { return await Kind.createFromOptions(files, opts("GPU")); } catch { return await Kind.createFromOptions(files, opts("CPU")); }
+      };
+      if (!faceLM) { $("loadText").textContent = "正在加载脸部识别…（第一次会慢一点）";
+        faceLM = await make(vision.FaceLandmarker, "face_model.wasm", { numFaces: 1, minFaceDetectionConfidence: 0.5, minFacePresenceConfidence: 0.5, minTrackingConfidence: 0.5 }); }
+      if (!poseLM) { $("loadText").textContent = "正在加载肩膀和手臂识别…";
+        poseLM = await make(vision.PoseLandmarker, "pose_model.wasm", { numPoses: 1, minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 }); }
+    } catch (e) { console.error(e); return backToStart("识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true; then();
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+function backToStart(msg) { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; }
+function mapPoint(x, y) {
+  if (testMode || !video.videoWidth) return { x: (1 - x) * W, y: y * H };
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - x) * dw, y: (H - dh) / 2 + y * dh };
+}
+
+// head: yaw > 0 = turned toward the LEFT of the screen (her own left, like a mirror); roll > 0 = tilted toward the left of the screen
+const head = { seen: -1e9, yaw: 0, roll: 0, yaw0: 0, roll0: 0 };
+// arms: "W" = both hands up beside the head, elbows lower than hands
+const arms = { seen: -1e9, w: false, hint: "", wSm: 0 };
+function ingestFace(lm, now) {
+  if (!lm) return;
+  const vw = video.videoWidth || 4, vh = video.videoHeight || 3;
+  const P = (i) => ({ x: (1 - lm[i].x) * vw, y: lm[i].y * vh, z: lm[i].z * vw });
+  let A = P(234), B = P(454); if (A.x > B.x) [A, B] = [B, A];      // A = cheek on the left of the screen
+  let E1 = P(33), E2 = P(263); if (E1.x > E2.x) [E1, E2] = [E2, E1]; // E1 = eye on the left of the screen
+  const n = P(1), half = Math.max(1, (B.x - A.x) / 2);
+  const yaw3 = Math.atan2(A.z - B.z, B.x - A.x) * R2D;
+  const yawN = Math.atan(((A.x + B.x) / 2 - n.x) / half / 0.8) * R2D;
+  const yaw = (Math.sign(yaw3) === Math.sign(yawN) || Math.abs(yawN) < 5) ? (yaw3 + yawN) / 2 : yawN;
+  const roll = Math.atan2(E1.y - E2.y, E2.x - E1.x) * R2D;
+  const fresh = now - head.seen < 500;
+  head.yaw = fresh ? lerp(head.yaw, yaw, 0.4) : yaw; head.roll = fresh ? lerp(head.roll, roll, 0.4) : roll;
+  head.seen = now;
+}
+function ingestPose(lm, now) {
+  if (!lm) return;
+  const vis = (i) => (lm[i].visibility == null ? 1 : lm[i].visibility);
+  const g = (i, th = 0.5) => (vis(i) > th ? mapPoint(lm[i].x, lm[i].y) : null);
+  const ls = g(11, 0.4), rs = g(12, 0.4), le = g(13, 0.3), re = g(14, 0.3), lw = g(15, 0.45), rw = g(16, 0.45);
+  if (!ls || !rs) { arms.w = false; arms.hint = "让镜头拍到两边肩膀"; return; }
+  const sw = Math.max(30, Math.abs(ls.x - rs.x)), sy = (ls.y + rs.y) / 2;
+  arms.seen = now;
+  arms.shoulders = { ls, rs, sw };
+  if (!lw || !rw) { arms.w = false; arms.hint = "两只手都要在画面里，收到耳朵两边"; return; }
+  const L = lw.x < rw.x ? lw : rw, R = lw.x < rw.x ? rw : lw;
+  const SL = ls.x < rs.x ? ls : rs, SR = ls.x < rs.x ? rs : ls;
+  const EL = le && re ? (le.x < re.x ? le : re) : null, ER = le && re ? (le.x < re.x ? re : le) : null;
+  const high = L.y < sy + sw * 0.15 && R.y < sy + sw * 0.15;
+  const wide = L.x < SL.x + sw * 0.2 && R.x > SR.x - sw * 0.2 && R.x - L.x > sw * 1.0;
+  const elbowsLow = !EL || !ER || (EL.y > L.y + sw * 0.1 && ER.y > R.y + sw * 0.1);
+  arms.w = high && wide && elbowsLow;
+  arms.hint = arms.w ? "就这样，挺胸撑住" : !high ? "两只手再抬高，到肩膀上面" : !wide ? "两只手往两边打开一点" : "手肘往下沉，比手低一点";
+}
+let fake = { yaw: 0, roll: 0, w: false };
+function track(now) {
+  if (testMode) {
+    head.yaw = lerp(head.yaw, fake.yaw, 0.12); head.roll = lerp(head.roll, fake.roll, 0.12); head.seen = now;
+    arms.w = fake.w; arms.seen = now; arms.hint = fake.w ? "就这样，挺胸撑住" : "两只手再抬高，到肩膀上面"; return;
+  }
+  if (!faceLM || !stream || video.readyState < 2 || video.currentTime === lastVT) return;
+  lastVT = video.currentTime; frameN++;
+  try { const r = faceLM.detectForVideo(video, now); ingestFace(r.faceLandmarks && r.faceLandmarks[0], now); } catch {}
+  if (poseLM && needPose() && frameN % 2 === 0) {
+    try { const r = poseLM.detectForVideo(video, now + 0.5); ingestPose(r.landmarks && r.landmarks[0], now); } catch {}
+  }
+}
+const faceOK = (now) => now - head.seen < 600;
+const armsOK = (now) => now - arms.seen < 900;
+const yawR = () => head.yaw - head.yaw0, rollR = () => head.roll - head.roll0;
+
+// ---------------- settings ----------------
+const LEVELS = {
+  easy: { hold: { turn: 2, tilt: 2, wing: 3 }, turn: 25, tilt: 13 },
+  normal: { hold: { turn: 3, tilt: 3, wing: 4 }, turn: 30, tilt: 16 },
+  deep: { hold: { turn: 4, tilt: 4, wing: 5 }, turn: 34, tilt: 19 },
+};
+let lvKey = store.get("owl-level", "normal"), roundLen = store.get("owl-len", 180);
+if (!LEVELS[lvKey]) lvKey = "normal";
+// if the camera reads her range a bit small, the target eases down after she has clearly tried for a while
+const assist = { turn: 1, tilt: 1 };
+const target = (kind) => LEVELS[lvKey][kind] * assist[kind];
+
+// how far she is toward a move: 1 = done. side: 1 = left of the screen, -1 = right
+function moveAmount(m) {
+  if (m.kind === "turn") return (yawR() * m.side) / target("turn");
+  if (m.kind === "tilt") return (rollR() * m.side) / target("tilt");
+  if (m.kind === "wing") return arms.w ? 1 : 0;
+  return 0;
+}
+function moveReady(m, now) { return m.kind === "wing" ? armsOK(now) && faceOK(now) : faceOK(now); }
+const sideWord = (s) => (s > 0 ? "左" : "右");
+function moveText(m) {
+  if (m.kind === "turn") return [`慢慢把头转向${sideWord(m.side)}边`, "盯住小偷，别动"];
+  if (m.kind === "tilt") return [`头慢慢往${sideWord(m.side)}边歪`, "耳朵靠向肩膀，肩膀别耸"];
+  return ["双手举到耳朵两边，像 W", "手肘往下往后夹，挺胸撑住"];
+}
+
+// ---------------- game state ----------------
+let phase = "idle", paused = false, T = 0;     // idle | calib | tutor | play | end
+let calib = { t: 0, ys: [], rs: [] }, afterCalib = null;
+let tutor = { i: 0, hold: 0, done: 0 }, TUTOR = [];
+let ev = null, gapT = 0, clock = 0, score = 0, fruits = 5, combo = 0, queueN = 0, sinceRest = 0;
+let counts = { turn: 0, tilt: 0, wing: 0 }, stretchSec = 0, faced = 0, handled = 0, lastSay = 0, noFaceT = 0;
+let fx = [], words = [], owl = { wing: 0, hop: 0, blink: 0, scared: 0 };
+let lastSides = { turn: [], tilt: [] };
+
+function needPose() { return phase === "calib" || (phase === "tutor" && TUTOR[tutor.i] && TUTOR[tutor.i].kind === "wing") || (ev && ev.move.kind === "wing"); }
+
+function hud() {
+  $("scoreHud").textContent = score;
+  $("fruitHud").textContent = "星果 " + "●".repeat(fruits) + "○".repeat(Math.max(0, 5 - fruits));
+  const left = Math.max(0, Math.ceil(roundLen - clock));
+  $("timeHud").innerHTML = `<b>${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}</b>`;
+}
+function chip(main, small) { const h = small ? `${main}<small>${small}</small>` : main; if ($("chip").innerHTML !== h) $("chip").innerHTML = h; }
+function word(x, y, text, c = "#ffe9a8", size = 26) { words.push({ x, y, text, c, size, t: 0 }); }
+function burst(x, y, cols, n = 16, sp = 160) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = sp * (0.3 + Math.random() * 0.8); fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, t: 0, l: 0.6 + Math.random() * 0.6, c: pick(cols), s: 2 + Math.random() * 3 }); } }
+
+function showGame() { ["startScreen", "endScreen", "pauseScreen", "loadScreen"].forEach((id) => ($(id).hidden = true)); $("hud").hidden = false; $("chip").hidden = false; paused = false; startPad(); }
+function beginCalib(next) {
+  showGame(); phase = "calib"; calib = { t: 0, ys: [], rs: [] }; afterCalib = next; $("skipBtn").hidden = true;
+  say("先坐正，看着屏幕中间，肩膀放松");
+}
+function finishCalib() {
+  const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  head.yaw0 = avg(calib.ys); head.roll0 = avg(calib.rs);
+  sfx.hoot(); word(W / 2, H * 0.3, "记住你啦", "#9fe3c4", 30);
+  const f = afterCalib; afterCalib = null; f();
+}
+function beginTutor() {
+  phase = "tutor"; $("skipBtn").hidden = false;
+  TUTOR = [{ kind: "turn", side: 1 }, { kind: "turn", side: -1 }, { kind: "tilt", side: 1 }, { kind: "tilt", side: -1 }, { kind: "wing", side: 0 }];
+  tutor = { i: 0, hold: 0, t: 0, done: 0, tried: 0 }; tutorSay();
+}
+function tutorSay() { const m = TUTOR[tutor.i]; const [a, b] = moveText(m); say(`${a}，${b}`); }
+function endTutor() { store.set("owl-tutored", true); $("skipBtn").hidden = true; word(W / 2, H * 0.3, "练好啦，开始守林", "#9fe3c4", 28); beginPlay(); }
+function beginPlay() {
+  phase = "play"; $("skipBtn").hidden = true;
+  ev = null; gapT = 2.5; clock = 0; score = 0; fruits = 5; combo = 0; queueN = 0; sinceRest = 0;
+  counts = { turn: 0, tilt: 0, wing: 0 }; stretchSec = 0; faced = 0; handled = 0; lastSides = { turn: [], tilt: [] };
+  say("天黑了，守好森林"); hud();
+}
+function pickSide(kind) {
+  const l = lastSides[kind], nL = l.filter((s) => s > 0).length, nR = l.length - nL;
+  let s = nL > nR ? -1 : nR > nL ? 1 : pick([1, -1]);
+  l.push(s); if (l.length > 6) l.shift(); return s;
+}
+function nextEvent() {
+  const prog = clamp(clock / roundLen, 0, 1);
+  if (sinceRest >= 5) { sinceRest = 0; return { type: "rest", move: { kind: "rest" }, t: 0, dur: 7 }; }
+  const pool = queueN < 2 ? ["thief"] : queueN < 4 ? ["thief", "leaf"] : ["thief", "thief", "leaf", "leaf", "wolf"];
+  let type = pick(pool);
+  if (ev && ev.type === type && type === "wolf") type = "thief";
+  queueN++; sinceRest++;
+  const LV = LEVELS[lvKey];
+  if (type === "thief") { const side = pickSide("turn"); return mkEv(type, { kind: "turn", side }, LV.hold.turn, lerp(8, 5.5, prog)); }
+  if (type === "leaf") { const side = pickSide("tilt"); return mkEv(type, { kind: "tilt", side }, LV.hold.tilt, lerp(8, 5.5, prog)); }
+  return mkEv("wolf", { kind: "wing", side: 0 }, LV.hold.wing, lerp(9, 6.5, prog));
+}
+function mkEv(type, move, need, spare) { return { type, move, need, window: need + spare, t: 0, live: 0, hold: 0, steady: true, broke: false, state: "in", stT: 0, tried: 0, lastTick: 0 }; }
+function startEvent(e) {
+  ev = e; if (e.type !== "rest") faced++;
+  if (e.type === "rest") { say("肩膀放松，慢慢吸气，再慢慢呼气"); return; }
+  sfx.appear(); if (e.type === "wolf") sfx.wolf();
+  const [a, b] = moveText(e.move);
+  say(e.type === "thief" ? `${sideWord(e.move.side)}边有小偷，${a}` : e.type === "leaf" ? `叶子飘过来了，${a}` : `狼来了，${a}`);
+  void b;
+}
+
+function update(dt, now) {
+  T += dt;
+  owl.blink = Math.max(0, owl.blink - dt); if (Math.random() < dt * 0.25) owl.blink = 0.15;
+  owl.hop = Math.max(0, owl.hop - dt * 2); owl.scared = Math.max(0, owl.scared - dt);
+  for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 60 * dt; } fx = fx.filter((f) => f.t < f.l);
+  for (const w of words) w.t += dt; words = words.filter((w) => w.t < 1.3);
+  if (paused || phase === "idle" || phase === "end") return;
+  track(now);
+  const hasFace = faceOK(now);
+  const wantWing = (phase === "tutor" && TUTOR[tutor.i] && TUTOR[tutor.i].kind === "wing") || (ev && ev.move.kind === "wing");
+  owl.wing = lerp(owl.wing, arms.w && (wantWing || phase === "calib") ? 1 : 0, Math.min(1, dt * 6));
+
+  if (phase === "calib") {
+    if (!hasFace) { calib.t = 0; calib.ys = []; calib.rs = []; chip("看不到脸，往镜头前挪一挪", "手机竖着立好，脸在画面中间"); return; }
+    if (calib.ys.length > 5) {
+      const ys = calib.ys.slice(-6); if (Math.max(...ys) - Math.min(...ys) > 6) { calib.t = 0; calib.ys = []; calib.rs = []; }
+    }
+    calib.t += dt; calib.ys.push(head.yaw); calib.rs.push(head.roll);
+    const sh = armsOK(now) ? "" : "也让镜头拍到肩膀";
+    chip(`坐正，看着屏幕中间，别动 ${Math.max(0, Math.ceil(2 - calib.t))}`, sh || "肩膀放松");
+    if (calib.t >= 2) finishCalib();
+    return;
+  }
+
+  if (phase === "tutor") {
+    const m = TUTOR[tutor.i], need = m.kind === "wing" ? 3 : 2;
+    const [a, b] = moveText(m);
+    tutor.t += dt;
+    if (!moveReady(m, now)) { chip(m.kind === "wing" ? (armsOK(now) ? "看不到脸了" : arms.hint || "让镜头拍到肩膀和双手") : "看不到脸，往镜头前挪一挪", `练习 ${tutor.i + 1}/5`); return; }
+    const amt = moveAmount(m);
+    if (amt >= 1) { tutor.hold += dt; stretchSec += dt; if (Math.floor(tutor.hold) !== Math.floor(tutor.hold - dt)) sfx.tick(); }
+    else { tutor.hold = Math.max(0, tutor.hold - dt * 0.6); if (amt > 0.6) tutor.tried += dt; }
+    easeIfStuck(m, amt, tutor, dt);
+    const hint = amt >= 1 ? `很好，停住 ${Math.max(0, Math.ceil(need - tutor.hold))}` : m.kind === "wing" ? arms.hint : amt > 0.5 ? "再多一点点，慢慢来" : b;
+    chip(`练习 ${tutor.i + 1}/5：${a}`, hint);
+    if (tutor.hold >= need) {
+      sfx.win(); burst(W / 2, H * 0.45, ["#ffe9a8", "#9fe3c4", "#fff"], 18); owl.hop = 1;
+      tutor.i++; tutor.hold = 0; tutor.t = 0; tutor.tried = 0;
+      if (tutor.i >= TUTOR.length) endTutor(); else { word(W / 2, H * 0.32, m.kind === "turn" || m.kind === "tilt" ? "回正，放松" : "放下来", "#9fe3c4", 26); setTimeout(tutorSay, 900); }
+    }
+    return;
+  }
+
+  // ---- play ----
+  if (!hasFace) { noFaceT += dt; } else noFaceT = 0;
+  const lost = noFaceT > 0.4;
+  if (!lost) clock += dt;
+  hud();
+  if (!ev) {
+    if (lost) { chip("看不到脸，往镜头前挪一挪", "游戏先停着等你"); return; }
+    gapT -= dt;
+    if (clock >= roundLen) return endGame(true);
+    chip("头回正，肩膀放松", "等下一个坏家伙…");
+    if (gapT <= 0) startEvent(nextEvent());
+    return;
+  }
+  const e = ev; e.t += dt;
+  if (e.type === "rest") {
+    const k = e.t / e.dur, br = (Math.sin(e.t / e.dur * Math.PI * 2 - Math.PI / 2) + 1) / 2;
+    chip(br < 0.5 ? "慢慢吸气……" : "慢慢呼气……", "肩膀往下沉，头回正");
+    owl.breath = br;
+    if (k >= 1) { ev = null; owl.breath = 0; gapT = 1.5; }
+    return;
+  }
+  if (e.state === "in") { e.stT += dt; if (e.stT > 1.2) { e.state = "act"; e.stT = 0; } }
+  if (e.state === "act") {
+    const ready = moveReady(e.move, now) && !lost;
+    const [a, b] = moveText(e.move);
+    if (!ready) {
+      chip(e.move.kind === "wing" ? (arms.hint || "让镜头拍到肩膀和双手") : "看不到脸，往镜头前挪一挪", "这个先等你");
+    } else {
+      e.live += dt;
+      const amt = moveAmount(e.move);
+      if (amt >= 1) {
+        e.hold += dt; stretchSec += dt;
+        if (Math.floor(e.hold) !== Math.floor(e.hold - dt)) sfx.tick();
+      } else {
+        if (e.hold > 0.25) { e.steady = false; }
+        e.hold = Math.max(0, e.hold - dt * 0.6);
+        if (amt > 0.6) e.tried += dt;
+      }
+      easeIfStuck(e.move, amt, e, dt);
+      const hint = amt >= 1 ? `停住 ${Math.max(0, Math.ceil(e.need - e.hold))}` : e.move.kind === "wing" ? arms.hint : amt > 0.5 ? "再多一点点，慢慢来" : b;
+      chip(a, hint);
+      if (e.hold >= e.need) return winEvent(e);
+      if (e.live >= e.window) return loseEvent(e);
+    }
+  }
+  if (e.state === "win" || e.state === "lose") {
+    e.stT += dt;
+    if (e.stT > 1.6) { ev = null; gapT = lerp(4.5, 2.5, clamp(clock / roundLen, 0, 1)); chip("头慢慢回正", "放松一下"); }
+  }
+}
+function easeIfStuck(m, amt, o, dt) {
+  if (m.kind !== "turn" && m.kind !== "tilt") return;
+  if (o.tried > 4 && assist[m.kind] > 0.62) { assist[m.kind] = Math.max(0.62, assist[m.kind] * 0.85); o.tried = 0; word(W / 2, H * 0.3, "转到这里就算数", "#9fe3c4", 22); }
+}
+function evPos(e) {
+  if (e.type === "thief") return { x: e.move.side > 0 ? W * 0.13 : W * 0.87, y: H * 0.74 };
+  if (e.type === "wolf") return { x: W / 2, y: H * 0.86 };
+  const o = owlPos(); return { x: o.x - e.move.side * o.s * 0.5, y: o.y - o.s * 1.25 };
+}
+function winEvent(e) {
+  e.state = "win"; e.stT = 0; handled++; combo++;
+  const base = e.type === "wolf" ? 150 : e.type === "thief" ? 100 : 60;
+  const bonus = (e.steady ? 30 : 0) + Math.min(5, combo - 1) * 10;
+  score += base + bonus; counts[e.move.kind]++;
+  const p = evPos(e); sfx.win(); if (e.type !== "leaf") sfx.hoot(); owl.hop = 1;
+  burst(p.x, p.y, e.type === "leaf" ? ["#e8a25c", "#f3c27a", "#c9733a"] : ["#ffe9a8", "#9fe3c4", "#ffffff"], 22);
+  word(p.x, p.y - 40, e.type === "thief" ? "吓跑啦" : e.type === "wolf" ? "狼逃走了" : "躲开了", "#ffe9a8", 26);
+  if (e.steady) word(W / 2, H * 0.27, "稳稳的 +30", "#9fe3c4", 20);
+  hud();
+}
+function loseEvent(e) {
+  e.state = "lose"; e.stT = 0; combo = 0; sfx.lose(); owl.scared = 1;
+  const p = evPos(e);
+  if (e.type === "leaf") { word(p.x, p.y, "叶子落在头上了", "#f3c27a", 22); counts.tilt += e.hold > 0.5 ? 1 : 0; }
+  else { fruits = Math.max(0, fruits - 1); word(p.x, p.y - 40, e.type === "thief" ? "偷走一颗星果" : "狼叼走一颗星果", "#ff9e9e", 22); }
+  hud();
+  if (fruits <= 0) setTimeout(() => endGame(false), 1400);
+}
+function endGame(fullNight) {
+  if (phase === "end") return;
+  const open = ev && ev.type !== "rest" && (ev.state === "in" || ev.state === "act") ? 1 : 0;
+  phase = "end"; ev = null; $("hud").hidden = true; $("chip").hidden = true; stopPad();
+  const ratio = handled / Math.max(1, faced - open);
+  const stars = !fullNight ? 0 : ratio >= 0.85 && fruits >= 4 ? 3 : ratio >= 0.6 ? 2 : 1;
+  const key = "owl-best-" + lvKey, best = store.get(key, 0), isBest = score > best;
+  if (isBest) store.set(key, score);
+  $("endTitle").textContent = fullNight ? "天亮了" : "星果被偷光了";
+  $("stars").innerHTML = [0, 1, 2].map((i) => (i < stars ? "★" : "<i>★</i>")).join("");
+  $("endScore").textContent = score;
+  $("endBest").textContent = isBest && score > 0 ? "新纪录！" : `这一档最高 ${Math.max(best, score)}`;
+  $("stats").innerHTML = `<div><b>${counts.turn}</b>转头</div><div><b>${counts.tilt}</b>歪头</div><div><b>${counts.wing}</b>扩胸</div><div><b>${Math.round(stretchSec)}</b>秒拉伸</div>`;
+  $("endLine").textContent = !fullNight ? "没关系，猫头鹰也有打瞌睡的时候。下一夜慢慢来。"
+    : stars === 3 ? `守了一整夜，星果还剩 ${fruits} 颗。脖子和肩膀也松快些了吧？`
+    : stars === 2 ? "守住啦。动作停稳一点，下次就是三颗星。" : "天亮了，森林还在。下次试试轻松档，慢慢转。";
+  $("endScreen").hidden = false;
+  if (!muted) say(fullNight ? "天亮了，辛苦啦" : "星果被偷光了，下次再来");
+}
+
+// ---------------- scene ----------------
+let starsBG = [], trees = [], flies = [];
+function buildScene() {
+  const r = mulberry(7);
+  starsBG = Array.from({ length: 70 }, () => ({ x: r() * W, y: r() * H * 0.55, s: 0.5 + r() * 1.3, p: r() * 6 }));
+  trees = [];
+  for (let layer = 0; layer < 2; layer++) for (let i = 0; i < 9; i++) trees.push({ layer, x: (i + r() * 0.8) / 8 * W, h: H * (0.28 + r() * 0.22) * (layer ? 1.15 : 0.9), w: 40 + r() * 50 });
+  flies = Array.from({ length: 14 }, () => ({ x: r() * W, y: H * (0.35 + r() * 0.55), p: r() * 6, sp: 0.3 + r() * 0.5 }));
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function owlPos() { const s = clamp(Math.min(W, H * 0.62) * 0.2, 56, 130); return { x: W / 2, y: H * 0.5, s }; }
+
+function drawSky() {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#0b1430"); g.addColorStop(0.6, "#1a2a4a"); g.addColorStop(1, "#22324a");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  for (const s of starsBG) { ctx.globalAlpha = 0.45 + 0.4 * Math.sin(T * 1.3 + s.p); ctx.fillStyle = "#fff6d8"; ctx.beginPath(); ctx.arc(s.x, s.y, s.s, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  const mx = W * 0.8, my = H * 0.13, mr = Math.min(W, H) * 0.07;
+  const mg = ctx.createRadialGradient(mx, my, mr * 0.5, mx, my, mr * 3.2); mg.addColorStop(0, "rgba(255,233,168,.35)"); mg.addColorStop(1, "rgba(255,233,168,0)");
+  ctx.fillStyle = mg; ctx.fillRect(mx - mr * 4, my - mr * 4, mr * 8, mr * 8);
+  ctx.fillStyle = "#ffeeb8"; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(220,200,150,.35)"; ctx.beginPath(); ctx.arc(mx - mr * 0.3, my - mr * 0.2, mr * 0.18, 0, 7); ctx.arc(mx + mr * 0.35, my + mr * 0.3, mr * 0.12, 0, 7); ctx.fill();
+}
+function drawTrees(layer) {
+  ctx.fillStyle = layer ? "#0e1a2c" : "#16243a";
+  const base = H * (layer ? 0.97 : 0.82);
+  for (const t of trees) {
+    if (t.layer !== layer) continue;
+    ctx.beginPath(); ctx.moveTo(t.x, base - t.h);
+    ctx.lineTo(t.x - t.w * 0.55, base - t.h * 0.45); ctx.lineTo(t.x - t.w * 0.3, base - t.h * 0.45);
+    ctx.lineTo(t.x - t.w * 0.75, base - t.h * 0.05); ctx.lineTo(t.x + t.w * 0.75, base - t.h * 0.05);
+    ctx.lineTo(t.x + t.w * 0.3, base - t.h * 0.45); ctx.lineTo(t.x + t.w * 0.55, base - t.h * 0.45); ctx.closePath(); ctx.fill();
+    ctx.fillRect(t.x - 5, base - t.h * 0.06, 10, t.h * 0.06 + 4);
+  }
+  if (!layer) { ctx.fillStyle = "#132036"; ctx.fillRect(0, base, W, H - base); }
+}
+function drawGround() {
+  const g = ctx.createLinearGradient(0, H * 0.8, 0, H); g.addColorStop(0, "#14233a"); g.addColorStop(1, "#0b1424");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, H * 0.83); ctx.quadraticCurveTo(W * 0.5, H * 0.79, W, H * 0.83); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill();
+  // big trunks at the two sides where thieves hide
+  ctx.fillStyle = "#0a1220";
+  for (const sx of [0, 1]) { const x = sx ? W * 0.97 : W * 0.03; ctx.beginPath(); ctx.moveTo(x - 22, H); ctx.lineTo(x - 14, H * 0.2); ctx.lineTo(x + 14, H * 0.2); ctx.lineTo(x + 22, H); ctx.fill(); }
+}
+function drawFlies() {
+  for (const f of flies) {
+    const x = f.x + Math.sin(T * f.sp + f.p) * 24, y = f.y + Math.cos(T * f.sp * 0.8 + f.p) * 14, a = 0.35 + 0.45 * Math.sin(T * 2 + f.p * 3);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 9); g.addColorStop(0, `rgba(220,255,170,${a})`); g.addColorStop(1, "rgba(220,255,170,0)");
+    ctx.fillStyle = g; ctx.fillRect(x - 9, y - 9, 18, 18);
+  }
+}
+function drawBranch(o) {
+  ctx.strokeStyle = "#3a2a1e"; ctx.lineWidth = o.s * 0.16; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(W * 0.03, o.y + o.s * 1.05); ctx.quadraticCurveTo(W * 0.5, o.y + o.s * 0.92, W * 0.97, o.y + o.s * 1.1); ctx.stroke();
+  // star fruits hanging on the branch
+  for (let i = 0; i < 5; i++) {
+    const fx0 = W * (0.16 + i * 0.17), fy0 = o.y + o.s * 1.15 + Math.abs(i - 2) * 3;
+    if (Math.abs(fx0 - o.x) < o.s * 0.8) continue;
+    const on = i < fruits;
+    ctx.strokeStyle = "#3a2a1e"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fx0, fy0 - 10); ctx.lineTo(fx0, fy0); ctx.stroke();
+    if (on) { const g = ctx.createRadialGradient(fx0, fy0 + 6, 0, fx0, fy0 + 6, 18); g.addColorStop(0, "rgba(255,233,168,.6)"); g.addColorStop(1, "rgba(255,233,168,0)"); ctx.fillStyle = g; ctx.fillRect(fx0 - 18, fy0 - 12, 36, 36); }
+    starPath(fx0, fy0 + 7, 7, 3.2); ctx.fillStyle = on ? "#ffe08a" : "rgba(255,255,255,.12)"; ctx.fill();
+  }
+}
+function starPath(x, y, R, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r : R; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); }
+
+function drawOwl(o, yawD, rollD, wing, glow) {
+  const { x, s } = o; const y = o.y - owl.hop * s * 0.15 - (owl.breath || 0) * s * 0.04;
+  const shake = owl.scared ? Math.sin(T * 50) * 2 * owl.scared : 0;
+  ctx.save(); ctx.translate(x + shake, y);
+  // wings
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.translate(side * s * 0.52, -s * 0.05); ctx.rotate(side * lerp(0.12, 1.2, wing));
+    ctx.fillStyle = "#6b4a32"; ctx.beginPath(); ctx.ellipse(side * s * 0.12 * (1 + wing), s * 0.25, s * (0.22 + wing * 0.08), s * (0.55 + wing * 0.25), 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "rgba(255,230,190,.22)"; ctx.lineWidth = 2;
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(side * s * 0.12 * (1 + wing), s * (0.35 + k * 0.16) + wing * s * 0.1, s * 0.14, 0.3, Math.PI - 0.3); ctx.stroke(); }
+    ctx.restore();
+  }
+  // body
+  ctx.fillStyle = "#7d5a3e"; ctx.beginPath(); ctx.ellipse(0, s * 0.25, s * 0.58, s * 0.72, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#d9bb8e"; ctx.beginPath(); ctx.ellipse(0, s * 0.38, s * 0.38, s * 0.5, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = "rgba(125,90,62,.55)"; ctx.lineWidth = 2;
+  for (let r = 0; r < 3; r++) for (let c = -1; c <= 1; c++) { ctx.beginPath(); ctx.arc(c * s * 0.15, s * (0.18 + r * 0.17), s * 0.06, 0.2, Math.PI - 0.2); ctx.stroke(); }
+  // feet
+  ctx.fillStyle = "#e0a640"; for (const fx1 of [-0.18, 0.18]) { ctx.beginPath(); ctx.ellipse(fx1 * s, s * 0.95, s * 0.1, s * 0.06, 0, 0, 7); ctx.fill(); }
+  // head (follows her head)
+  ctx.save(); ctx.translate(0, -s * 0.5); ctx.rotate(-clamp(rollD, -32, 32) * D2R);
+  const yk = clamp(yawD / 40, -1, 1), off = -yk * s * 0.2; // turned to the left of the screen: face slides left
+  ctx.fillStyle = "#7d5a3e";
+  ctx.beginPath(); ctx.moveTo(-s * 0.46, -s * 0.2); ctx.lineTo(-s * 0.4 + off * 0.3, -s * 0.62); ctx.lineTo(-s * 0.18, -s * 0.36); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(s * 0.46, -s * 0.2); ctx.lineTo(s * 0.4 + off * 0.3, -s * 0.62); ctx.lineTo(s * 0.18, -s * 0.36); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 0, s * 0.52, s * 0.44, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = "#e9d2a8"; ctx.beginPath(); ctx.ellipse(off, s * 0.03, s * 0.42 * (1 - Math.abs(yk) * 0.15), s * 0.34, 0, 0, 7); ctx.fill();
+  for (const side of [-1, 1]) {
+    const ex = off + side * s * 0.19 * (1 - Math.abs(yk) * 0.25), ey = -s * 0.02, er = s * 0.15;
+    if (glow > 0) { const g = ctx.createRadialGradient(ex, ey, 0, ex, ey, er * 2.4); g.addColorStop(0, `rgba(255,220,100,${0.55 * glow})`); g.addColorStop(1, "rgba(255,220,100,0)"); ctx.fillStyle = g; ctx.fillRect(ex - er * 2.5, ey - er * 2.5, er * 5, er * 5); }
+    ctx.fillStyle = "#fff8e6"; ctx.beginPath(); ctx.arc(ex, ey, er, 0, 7); ctx.fill();
+    if (owl.blink > 0 || (owl.breath > 0.5)) { ctx.strokeStyle = "#3a2a1e"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ex, ey, er * 0.7, 0.2, Math.PI - 0.2); ctx.stroke(); }
+    else { ctx.fillStyle = "#f0b030"; ctx.beginPath(); ctx.arc(ex - yk * er * 0.25, ey, er * 0.68, 0, 7); ctx.fill();
+      ctx.fillStyle = "#1c1410"; ctx.beginPath(); ctx.arc(ex - yk * er * 0.35, ey, er * (owl.scared ? 0.22 : 0.38), 0, 7); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(ex - yk * er * 0.35 - er * 0.15, ey - er * 0.18, er * 0.12, 0, 7); ctx.fill(); }
+  }
+  ctx.fillStyle = "#e0a640"; ctx.beginPath(); ctx.moveTo(off - s * 0.06, s * 0.1); ctx.lineTo(off + s * 0.06, s * 0.1); ctx.lineTo(off - yk * s * 0.03, s * 0.24); ctx.fill();
+  ctx.restore(); ctx.restore();
+}
+
+function drawThief(e, o) {
+  const p = evPos(e), s = o.s * 0.75, dir = e.move.side > 0 ? 1 : -1;
+  let x = p.x, y = p.y, alpha = 1;
+  if (e.state === "in") x = lerp(p.x - dir * s * 2, p.x, Math.min(1, e.stT / 1.2));
+  const prog = e.hold / e.need;
+  if (e.state === "win") { x = p.x - dir * e.stT * W * 0.5; y -= Math.abs(Math.sin(e.stT * 12)) * 14; }
+  if (e.state === "lose") { x = p.x - dir * e.stT * W * 0.3; alpha = 1 - e.stT / 1.6; }
+  const tremble = e.state === "act" && prog > 0 ? Math.sin(T * 40) * 2.5 * prog : 0;
+  ctx.save(); ctx.globalAlpha = clamp(alpha, 0, 1); ctx.translate(x + tremble, y);
+  if (e.state === "act" || e.state === "in") { ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.beginPath(); ctx.ellipse(0, s * 0.62, s * 0.5, s * 0.1, 0, 0, 7); ctx.fill(); }
+  // sack
+  ctx.fillStyle = "#8a7a5c"; ctx.beginPath(); ctx.ellipse(-dir * s * 0.42, s * 0.05, s * 0.28, s * 0.34, 0, 0, 7); ctx.fill();
+  if (e.state === "lose") { starPath(-dir * s * 0.42, -s * 0.28, 7, 3); ctx.fillStyle = "#ffe08a"; ctx.fill(); }
+  // body
+  ctx.fillStyle = "#5c6470"; ctx.beginPath(); ctx.ellipse(0, s * 0.18, s * 0.32, s * 0.42, 0, 0, 7); ctx.fill();
+  // tail with rings
+  ctx.fillStyle = "#5c6470"; ctx.beginPath(); ctx.ellipse(-dir * s * 0.18, s * 0.5, s * 0.14, s * 0.32, dir * 0.9, 0, 7); ctx.fill();
+  // head
+  ctx.fillStyle = "#6c7480"; ctx.beginPath(); ctx.ellipse(dir * s * 0.05, -s * 0.32, s * 0.3, s * 0.26, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-s * 0.22 + dir * s * 0.05, -s * 0.44); ctx.lineTo(-s * 0.16 + dir * s * 0.05, -s * 0.66); ctx.lineTo(-s * 0.04 + dir * s * 0.05, -s * 0.5); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(s * 0.22 + dir * s * 0.05, -s * 0.44); ctx.lineTo(s * 0.16 + dir * s * 0.05, -s * 0.66); ctx.lineTo(s * 0.04 + dir * s * 0.05, -s * 0.5); ctx.fill();
+  ctx.fillStyle = "#1e2228"; ctx.beginPath(); ctx.ellipse(dir * s * 0.07, -s * 0.34, s * 0.27, s * 0.08, 0, 0, 7); ctx.fill(); // bandit mask
+  const scared = e.state === "act" && prog > 0.2 || e.state === "win";
+  ctx.fillStyle = "#fff"; for (const ex of [-0.1, 0.12]) { ctx.beginPath(); ctx.arc(dir * s * 0.07 + ex * s, -s * 0.34, s * (scared ? 0.07 : 0.045), 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#1e2228"; ctx.beginPath(); ctx.arc(dir * s * 0.32, -s * 0.28, s * 0.04, 0, 7); ctx.fill();
+  if (scared) { ctx.fillStyle = "#9fd6ff"; ctx.beginPath(); ctx.ellipse(-dir * s * 0.28, -s * 0.48, s * 0.04, s * 0.07, 0, 0, 7); ctx.fill(); }
+  ctx.restore();
+  if (e.state === "act") ring(p.x, p.y - s * 0.1, s * 0.85, prog);
+}
+function drawLeaf(e, o) {
+  const p = evPos(e), s = o.s * 0.32, dir = e.move.side; // tilt toward dir: leaf comes from the other side
+  let x, y, rot = Math.sin(T * 2) * 0.5;
+  const start = { x: o.x + dir * -o.s * 2.2, y: o.y - o.s * 2.6 };
+  if (e.state === "in") { const k = Math.min(1, e.stT / 1.2); x = lerp(start.x, p.x, k); y = lerp(start.y, p.y, k) + Math.sin(k * 6) * 8; }
+  else if (e.state === "act") { const sink = clamp(e.live / e.window, 0, 1); x = p.x + Math.sin(T * 1.6) * 10; y = p.y + sink * o.s * 0.35; }
+  else if (e.state === "win") { x = p.x - dir * e.stT * o.s * 1.6; y = p.y + e.stT * o.s * 2.4; rot += e.stT * 4; }
+  else { x = o.x; y = o.y - o.s * 0.95; rot = 0.3; }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = "#e8a25c"; ctx.beginPath();
+  for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? s * 0.5 : s; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.9); }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#a8622c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, s * 1.2); ctx.lineTo(0, -s * 0.7); ctx.stroke();
+  ctx.restore();
+  if (e.state === "act") {
+    // arrow: which way to tilt
+    const ax = o.x + dir * o.s * 0.95, ay = o.y - o.s * 0.75, pulse = 1 + Math.sin(T * 5) * 0.08;
+    ctx.save(); ctx.translate(ax, ay); ctx.scale(pulse * dir, pulse);
+    ctx.fillStyle = "rgba(159,227,196,.9)"; ctx.beginPath(); ctx.moveTo(-18, -8); ctx.lineTo(6, -8); ctx.lineTo(6, -18); ctx.lineTo(26, 0); ctx.lineTo(6, 18); ctx.lineTo(6, 8); ctx.lineTo(-18, 8); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ring(p.x, p.y, s * 1.6, e.hold / e.need);
+  }
+}
+function drawWolf(e, o) {
+  const p = evPos(e), s = o.s * 0.95;
+  let x = p.x, y = p.y, alpha = 1, scale = 1;
+  if (e.state === "in") { y = lerp(H + s, p.y, Math.min(1, e.stT / 1.2)); }
+  if (e.state === "act") { scale = 1 + clamp(e.live / e.window, 0, 1) * 0.15; }
+  if (e.state === "win") { y = p.y + e.stT * s * 1.5; alpha = 1 - e.stT / 1.6; scale = 1 - e.stT * 0.2; }
+  if (e.state === "lose") { x = p.x + e.stT * W * 0.4; alpha = 1 - e.stT / 1.6; }
+  ctx.save(); ctx.globalAlpha = clamp(alpha, 0, 1); ctx.translate(x, y); ctx.scale(scale, scale);
+  ctx.fillStyle = "#1d2433";
+  ctx.beginPath(); ctx.ellipse(0, s * 0.2, s * 0.62, s * 0.36, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-s * 0.42, -s * 0.08); ctx.lineTo(-s * 0.3, -s * 0.62); ctx.lineTo(-s * 0.1, -s * 0.22); ctx.lineTo(s * 0.1, -s * 0.22); ctx.lineTo(s * 0.3, -s * 0.62); ctx.lineTo(s * 0.42, -s * 0.08);
+  ctx.quadraticCurveTo(s * 0.45, s * 0.25, 0, s * 0.42); ctx.quadraticCurveTo(-s * 0.45, s * 0.25, -s * 0.42, -s * 0.08); ctx.fill();
+  const prog = e.state === "act" ? e.hold / e.need : e.state === "win" ? 1 : 0;
+  ctx.fillStyle = prog > 0.3 ? "#bfe3ff" : "#ffd24a";
+  for (const ex of [-0.17, 0.17]) { ctx.beginPath(); ctx.ellipse(ex * s, -s * 0.04, s * 0.07, s * (prog > 0.3 ? 0.07 : 0.035), ex > 0 ? -0.3 : 0.3, 0, 7); ctx.fill(); }
+  ctx.restore();
+  if (e.state === "act") ring(p.x, p.y, s * 0.9, prog);
+}
+function ring(x, y, r, k) {
+  ctx.lineWidth = 6; ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(255,255,255,.14)"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+  if (k > 0) { ctx.strokeStyle = "#ffe9a8"; ctx.beginPath(); ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(k, 0, 1)); ctx.stroke(); }
+}
+function drawGaze(o, e) {
+  if (e.type !== "thief" || e.state !== "act") return;
+  const amt = clamp(moveAmount(e.move), 0, 1); if (amt < 0.3) return;
+  const p = evPos(e), hy = o.y - o.s * 0.5;
+  const g = ctx.createLinearGradient(o.x, hy, p.x, p.y); g.addColorStop(0, `rgba(255,220,110,${0.32 * amt})`); g.addColorStop(1, "rgba(255,220,110,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(o.x - e.move.side * o.s * 0.2, hy - 6); ctx.lineTo(p.x, p.y - o.s * 0.8); ctx.lineTo(p.x, p.y + o.s * 0.5); ctx.lineTo(o.x - e.move.side * o.s * 0.2, hy + 6); ctx.fill();
+}
+
+// a little person showing the move (used on the start screen and above the owl)
+function drawDemo(c, x, y, sz, kind, side, t) {
+  const k = (Math.sin(t * 1.6 - Math.PI / 2) + 1) / 2, ease = k * k * (3 - 2 * k);
+  c.save(); c.translate(x, y);
+  c.fillStyle = "rgba(255,255,255,.08)"; c.beginPath(); c.roundRect(-sz / 2, -sz / 2, sz, sz, sz * 0.18); c.fill();
+  const u = sz / 100;
+  c.strokeStyle = "#fdf3dc"; c.fillStyle = "#fdf3dc"; c.lineWidth = 4 * u; c.lineCap = "round"; c.lineJoin = "round";
+  // shoulders + torso
+  c.beginPath(); c.moveTo(-30 * u, 22 * u); c.quadraticCurveTo(0, 12 * u, 30 * u, 22 * u); c.lineTo(30 * u, 50 * u); c.moveTo(-30 * u, 22 * u); c.lineTo(-30 * u, 50 * u); c.stroke();
+  if (kind === "wing") {
+    for (const sd of [-1, 1]) {
+      const sx = sd * 30 * u, sy = 22 * u;
+      const ex = lerp(sd * 34 * u, sd * 44 * u, ease), ey = lerp(48 * u, 28 * u, ease);
+      const wx = lerp(sd * 34 * u, sd * 42 * u, ease), wy = lerp(70 * u, -2 * u, ease);
+      c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.lineTo(wx, wy); c.stroke();
+    }
+  }
+  // head
+  const roll = kind === "tilt" ? side * 22 * ease : 0, yaw = kind === "turn" ? side * ease : 0;
+  c.save(); c.translate(0, 8 * u); c.rotate(-roll * D2R); c.translate(0, -26 * u);
+  c.beginPath(); c.ellipse(0, 0, 17 * u * (1 - Math.abs(yaw) * 0.12), 20 * u, 0, 0, 7); c.stroke();
+  c.fillStyle = "#fdf3dc";
+  const fxo = -yaw * 10 * u;
+  for (const ex of [-6, 6]) { c.beginPath(); c.arc(fxo + ex * u * (1 - Math.abs(yaw) * 0.4), -3 * u, 2.4 * u, 0, 7); c.fill(); }
+  c.beginPath(); c.moveTo(fxo, 1 * u); c.lineTo(fxo - yaw * 5 * u, 7 * u); c.stroke();
+  c.restore();
+  // arrow
+  if (kind !== "wing") { c.strokeStyle = "#9fe3c4"; c.lineWidth = 3.5 * u; const ay = -42 * u;
+    c.beginPath(); c.moveTo(side * 6 * u, ay); c.lineTo(side * 30 * u, ay); c.moveTo(side * 22 * u, ay - 7 * u); c.lineTo(side * 30 * u, ay); c.lineTo(side * 22 * u, ay + 7 * u); c.stroke(); }
+  else { c.strokeStyle = "#9fe3c4"; c.lineWidth = 3 * u; for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 12 * u, 40 * u); c.lineTo(sd * 22 * u, 40 * u); c.stroke(); } }
+  c.restore();
+}
+
+function drawCam() {
+  if (testMode || !stream || video.readyState < 2) return;
+  const w = clamp(W * 0.22, 70, 130), h = w * 4 / 3, x = W - w - 12, y = (parseFloat(getComputedStyle($("hud")).paddingTop) || 10) + 54;
+  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.clip();
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(w / vw, h / vh);
+  ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.globalAlpha = 0.8;
+  ctx.drawImage(video, (w - vw * s) / 2, (h - vh * s) / 2, vw * s, vh * s);
+  ctx.restore();
+  ctx.lineWidth = 3; ctx.strokeStyle = faceOK(performance.now()) ? "rgba(159,227,196,.9)" : "rgba(255,158,158,.9)";
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.stroke();
+}
+
+function draw(now) {
+  drawSky(); drawTrees(0); drawFlies(); drawGround();
+  const o = owlPos();
+  const live = phase === "calib" || phase === "tutor" || phase === "play";
+  const yd = live ? yawR() : Math.sin(T * 0.5) * 12, rd = live ? rollR() : Math.sin(T * 0.37) * 6;
+  let glow = 0;
+  if (ev && ev.state === "act" && ev.move.kind !== "rest") glow = clamp(ev.hold / ev.need, 0, 1);
+  if (phase === "tutor") glow = clamp(tutor.hold / 2, 0, 1);
+  if (ev && ev.type === "thief") drawGaze(o, ev);
+  if (ev && ev.type === "wolf") drawWolf(ev, o);
+  drawBranch(o);
+  drawOwl(o, phase === "calib" && calib.t > 0 ? 0 : yd, phase === "calib" ? 0 : rd, owl.wing, glow);
+  if (ev && ev.type === "thief") drawThief(ev, o);
+  if (ev && ev.type === "leaf") drawLeaf(ev, o);
+  drawTrees(1);
+  // demo of the move that is wanted right now
+  let m = null;
+  if (phase === "tutor") m = TUTOR[tutor.i];
+  else if (ev && ev.move.kind !== "rest" && (ev.state === "in" || ev.state === "act")) m = ev.move;
+  if (m) { const sz = clamp(Math.min(W, H) * 0.26, 84, 150); drawDemo(ctx, W / 2, (parseFloat(getComputedStyle($("hud")).paddingTop) || 10) + 14 + sz / 2 + (W < 560 ? 92 : 0), sz, m.kind, m.side || 1, T); }
+  if (phase === "tutor" && m && m.kind !== "wing") {
+    // tutorial: a meter for how far she has turned or tilted
+    const amt = clamp(moveAmount(m), -0.3, 1.2), bw = Math.min(W * 0.6, 260), bx = W / 2 - bw / 2, by = o.y + o.s * 1.5;
+    ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, 12, 6); ctx.fill();
+    ctx.fillStyle = amt >= 1 ? "#9fe3c4" : "#ffe9a8"; ctx.beginPath(); ctx.roundRect(bx, by, bw * clamp(amt, 0, 1), 12, 6); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.fillRect(bx + bw - 2, by - 4, 3, 20);
+  }
+  drawCam();
+  for (const f of fx) { ctx.globalAlpha = clamp(1 - f.t / f.l, 0, 1); ctx.fillStyle = f.c; ctx.beginPath(); ctx.arc(f.x, f.y, f.s, 0, 7); ctx.fill(); }
+  ctx.globalAlpha = 1; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  for (const w of words) { const k = w.t / 1.3; ctx.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3; ctx.font = `400 ${w.size}px KuaiLe, ${getComputedStyle(document.body).fontFamily}`;
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(10,16,30,.7)"; ctx.strokeText(w.text, w.x, w.y - k * 24); ctx.fillStyle = w.c; ctx.fillText(w.text, w.x, w.y - k * 24); }
+  ctx.globalAlpha = 1;
+}
+
+let last = performance.now();
+function loop(n) { const dt = Math.min(0.05, Math.max(0, (n - last) / 1000)); last = n; update(dt, n); draw(n); drawStartDemos(n); requestAnimationFrame(loop); }
+const demoCtx = ["demoTurn", "demoTilt", "demoWing"].map((id) => $(id).getContext("2d"));
+function drawStartDemos(n) {
+  if ($("startScreen").hidden) return;
+  const t = n / 1000;
+  demoCtx.forEach((c, i) => { c.clearRect(0, 0, 128, 128); drawDemo(c, 64, 64, 124, ["turn", "tilt", "wing"][i], Math.sin(t * 0.8 / 2) > 0 ? 1 : -1, t); });
+}
+
+// ---------------- controls ----------------
+function segInit(id, cur, set) {
+  const bs = [...$(id).querySelectorAll("button")];
+  bs.forEach((b) => { b.classList.toggle("on", b.dataset.v === String(cur)); b.onclick = () => { bs.forEach((x) => x.classList.remove("on")); b.classList.add("on"); set(b.dataset.v); bestLine(); }; });
+}
+segInit("lenSeg", roundLen, (v) => { roundLen = +v; store.set("owl-len", roundLen); });
+segInit("lvSeg", lvKey, (v) => { lvKey = v; store.set("owl-level", v); });
+function bestLine() { const b = store.get("owl-best-" + lvKey, 0); $("bestLine").textContent = b ? `这一档最高 ${b} 分` : ""; }
+bestLine();
+function go(withTutor) { startCamera(() => beginCalib(() => (withTutor ? beginTutor() : beginPlay()))); }
+$("startBtn").onclick = () => go(!store.get("owl-tutored", false));
+$("tutorBtn").onclick = () => go(true);
+$("skipBtn").onclick = () => endTutor();
+$("muteBtn").onclick = () => setMuted(!muted);
+function pause(on) { if (on && !(phase === "calib" || phase === "tutor" || phase === "play")) return; paused = on; $("pauseScreen").hidden = !on; if (on) try { speechSynthesis.cancel(); } catch {} }
+$("pauseBtn").onclick = () => pause(true);
+$("resumeBtn").onclick = () => pause(false);
+$("recalBtn").onclick = () => { const was = phase; pause(false); if (was === "play") { ev = null; beginCalib(() => { phase = "play"; gapT = 2; }); } else beginCalib(() => beginTutor()); };
+$("quitBtn").onclick = () => { pause(false); if (phase === "play" && clock > 20) endGame(true); else home(); };
+$("againBtn").onclick = () => go(false);
+$("homeBtn").onclick = () => home();
+function home() { phase = "idle"; ev = null; stopPad(); ["hud", "chip", "skipBtn", "endScreen", "pauseScreen"].forEach((id) => ($(id).hidden = true)); $("startScreen").hidden = false; stopCamera(); bestLine(); }
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+setMuted(muted);
+
+// test mode: no camera. ← → turn, A D tilt, W raise both hands, keys up = back to centre
+if (testMode) {
+  const keys = new Set();
+  const apply = () => { fake.yaw = keys.has("ArrowLeft") ? 42 : keys.has("ArrowRight") ? -42 : 0; fake.roll = keys.has("a") ? 22 : keys.has("d") ? -22 : 0; fake.w = keys.has("w"); };
+  addEventListener("keydown", (e) => { keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
+  addEventListener("keyup", (e) => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
+  window.__owl = { fake, get phase() { return phase; }, get ev() { return ev; }, get score() { return score; }, setLen(s) { roundLen = s; }, end: () => endGame(true) };
+}
+addEventListener("resize", resize); resize();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
