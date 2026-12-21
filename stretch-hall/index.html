@@ -791,11 +791,11 @@ function update(dt, now) {
   if (c.kind === "raise") {
     // leg down, then up to the side and held for a second = one lift
     const amt = amount(c);
-    const cnt = `（${c.reps}/${c.need} 下）`;
-    if (c.fs !== "up") { chip(a, amt < 0.35 ? "慢慢抬起来" + cnt : "慢慢放下来" + cnt); if (amt < 0.35) c.fs = "up"; }
-    else if (amt >= 1) { c.hold += dt; stretchSec += dt; chip(a, "停一下……" + cnt); if (c.hold >= 1) { c.reps++; c.hold = 0; c.fs = "down"; sfx.rep();
+    const ra = `${a}　${c.reps}/${c.need}`;
+    if (c.fs !== "up") { chip(ra, amt < 0.35 ? "慢慢抬起来" : "慢慢放下来"); if (amt < 0.35) c.fs = "up"; }
+    else if (amt >= 1) { c.hold += dt; stretchSec += dt; chip(ra, "停一下……"); if (c.hold >= 1) { c.reps++; c.hold = 0; c.fs = "down"; sfx.rep();
       if (intf && !intf.done && si === intf.at) { c.need += 1; intf.done = true; word(W / 2, H * 0.3, "克里吹来一阵风，多抬一下", "#2f9e6e", 22); } } }
-    else { c.hold = Math.max(0, c.hold - dt); chip(a, amt > 0.55 ? "再抬高一点点" : c.hint || b); if (amt > 0.6) c.tried += dt; ease(c); }
+    else { c.hold = Math.max(0, c.hold - dt); chip(ra, amt > 0.55 ? "再抬高一点点" : c.hint || b); if (amt > 0.6) c.tried += dt; ease(c); }
     if (c.reps >= c.need) return stepDone();
     return;
   }
