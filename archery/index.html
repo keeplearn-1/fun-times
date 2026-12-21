@@ -469,7 +469,7 @@ function startTutorial() {
   setPhase("tut"); tutStep = 0; tutT = 0; tutShots = 0; tutTipSaid = false; rd = TUT_DEF; drawSide = "R"; arrowsLeft = 99; groundArrows = []; arrow = null;
   resetArcher(); newTarget(); wind = 0; guideT = 8; say(TUT_STEPS[0](drawSide));
 }
-function endTutorial() { store.set("tutDone", true); $("tutChk").checked = false; startRound(0); }
+function endTutorial() { if (!sim) store.set("tutDone", true); $("tutChk").checked = false; startRound(0); }
 
 // ---------- rounds ----------
 function startRound(i) {
@@ -767,7 +767,8 @@ function drawPowerBar(inp) {
 function drawArrowsLeft() {
   if (rd.tut) return;
   const y = SAFE + 104; ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const n = ARROWS, gap = 16, x0 = W / 2 - (n - 1) * gap / 2;
+  const n = ARROWS, gap = 16, x0 = W / 2 - (n - 1) * gap / 2 + 12;
+  ctx.font = `14px ${FONT}`; ctx.fillStyle = "rgba(28,32,50,.85)"; ctx.fillText("箭", x0 - 24, y);
   for (let i = 0; i < n; i++) { ctx.fillStyle = i < arrowsLeft ? "#ffd46b" : "rgba(255,255,255,.25)"; ctx.fillRect(x0 + i * gap - 2, y - 9, 4, 18); ctx.beginPath(); ctx.moveTo(x0 + i * gap - 5, y - 8); ctx.lineTo(x0 + i * gap, y - 15); ctx.lineTo(x0 + i * gap + 5, y - 8); ctx.fill(); }
   ctx.restore();
 }
