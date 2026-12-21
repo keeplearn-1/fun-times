@@ -555,7 +555,7 @@ function currentHint() {
   // 选最快到的那层：升降花的时间 + 飘过去的时间
   const cost = (c) => Math.abs(BAND[c] + 10 - b.tgt) / 2.5 + Math.abs(dx) / Math.abs(g.winds[c] * LV.windK);
   const best = good.reduce((a, c) => (cost(c) < cost(a) ? c : a), good[0]);
-  const aim = BAND[best] + 10;
+  const aim = b.tgt < BAND[best] ? BAND[best] + 6 : BAND[best + 1] - 6;
   if (b.tgt < aim) return `踮脚点火 ${Math.max(1, Math.ceil((aim - b.tgt) / (RAISE_MAX + STEADY_BONUS)))} 下，升到第 ${best + 1} 层（往${d > 0 ? "右" : "左"}吹）`;
   return `下蹲停住 ${Math.max(1, Math.round((b.tgt - aim) / VENT_V))} 秒，降到第 ${best + 1} 层（往${d > 0 ? "右" : "左"}吹）`;
 }
@@ -1386,7 +1386,7 @@ function draw() {
   drawBandClouds(false);
   drawSnowfall();
   if (phase === "play" || phase === "count" || phase === "tut") drawMini();
-  if (phase === "play") drawGuideCard(hintMove());
+  if (phase === "play") { const hm = hintMove(); if (hm && (hm.m === "bend" || $("card").hidden)) drawGuideCard(hm); }
   if (phase === "tut") { const s = TUT[tutStep]; if (s) { const sz = Math.min(W, H) * 0.36; ctx.fillStyle = "rgba(30,36,70,.6)"; rr(W / 2 - sz * 0.55, topY + 4, sz * 1.1, sz * 1.25, 18); ctx.fill(); drawFigure(W / 2, topY + sz * 1.18, sz, s.move, moveK(s.move, T), s.need === "bend" ? (tutBendSeen ? 1 : -1) : 1); } }
   if (phase === "wait") drawWaitCam();
 }
@@ -1450,7 +1450,7 @@ function showBest() { const b = store.get(`keli-balloon-best-${M.id}-${lvKey}`, 
 document.querySelectorAll(".lv").forEach((b) => (b.onclick = () => setLevel(b.dataset.lv)));
 $("startBtn").onclick = () => startCamera(() => begin(true, false));
 $("tutBtn").onclick = () => startCamera(() => begin(true, true));
-$("previewBtn").onclick = () => { initAudio(); begin(false, false); };
+$("previewBtn").onclick = () => { initAudio(); begin(false, testMode && /tut=1/.test(location.hash)); };
 $("skipBtn").onclick = () => { if (phase === "tut") endTut(); };
 $("pauseBtn").onclick = () => setPause(true);
 $("resumeBtn").onclick = () => setPause(false);
