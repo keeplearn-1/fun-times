@@ -212,6 +212,9 @@
   const S = Object.assign({ unlocked: 0, wallet: 0, seen: {}, treasures: {}, best: 0, tut: false, mins: 4, mute: false, start: 0, finale: false, hints: {}, visited: {} },
     (() => { try { return JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) { return {}; } })());
   const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} };
+  // #test&z=3 jumps straight to a deeper sea for checking (no camera needed)
+  const TZ = TEST && /[#&]z=(\d)/.exec(location.hash);
+  if (TZ) { S.unlocked = Math.max(S.unlocked, Math.min(5, +TZ[1])); S.start = Math.min(5, +TZ[1]); S.tut = true; }
 
   // ---------- world ----------
   const ZONES = [
@@ -918,14 +921,14 @@
         const gw = big ? Math.min(150, W * 0.36) : Math.min(104, W * 0.26);
         drawGuide(W - gw - 10, 102, gw, gw * 1.15, mode, t, big ? (G.ox < 30 ? "举过头顶往上游" : "浮上去换气") : "蛙泳往下", big);
       }
-      drawPip(10, H - 10, Math.min(110, W * 0.26), false);
+      drawPip(10, H - 10, Math.min(110, W * 0.26), false, now);
     }
     if (phase === "tutorial" || phase === "calib") {
       const st = TUT[T.step];
       const mode = st.guide === "left" && T.sub === 1 ? "right" : st.guide;
       const gw = Math.min(170, W * 0.42);
       drawGuide(W - gw - 12, H - gw * 1.2 - 70, gw, gw * 1.2, mode, t, "", true);
-      drawPip(12, H - 70, Math.min(170, W * 0.42), true);
+      drawPip(12, H - 70, Math.min(170, W * 0.42), true, now);
     }
   }
 
@@ -1186,12 +1189,12 @@
     if (label) { g.fillStyle = "#e9f6ff"; g.font = `${Math.round(clamp(w * 0.1, 11, 15))}px ${fam}`; g.fillText(label, cx, y + h - 9); }
     g.restore();
   }
-  function drawPip(x, yBottom, w, big) {
+  function drawPip(x, yBottom, w, big, now) {
     const h = clamp(w * camH / camW, w * 0.6, H * (big ? 0.34 : 0.24)), y = yBottom - h;
     g.save(); rr(x, y, w, h, 12); g.clip();
     g.fillStyle = "rgba(0,0,0,0.45)"; g.fillRect(x, y, w, h);
     if (!TEST && video.readyState >= 2) { g.save(); g.translate(x + w, y); g.scale(-1, 1); g.globalAlpha = 0.8; g.drawImage(video, 0, 0, w, h); g.restore(); }
-    if (Det.pts && Det.vis && performance.now() - Det.lastSeen < 500) {
+    if (Det.pts && Det.vis && now - Det.lastSeen < 500) {
       const M = (p) => ({ x: x + (p.x / camW) * w, y: y + (p.y / camH) * h });
       const { sh, el, wr, nose } = Det.pts;
       g.strokeStyle = "#7ff0d0"; g.lineWidth = 3; g.lineCap = "round";
