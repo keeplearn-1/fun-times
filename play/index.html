@@ -47,6 +47,33 @@ h2 small { font-family:var(--body); font-size:13px; color:var(--dim); }
 .recent .name { font-size:19px; }
 footer { margin:30px 4px 0; color:var(--dim); font-size:13px; text-align:center; }
 @media (prefers-color-scheme:dark) { .ico { background:rgba(255,255,255,.08) !important; } }
+.card { position:relative; }
+.tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; }
+.tag { font-size:12px; line-height:1; padding:5px 8px; border-radius:999px; background:var(--line); color:var(--dim); }
+.best { position:absolute; top:10px; right:12px; font-size:12px; font-weight:700; color:var(--hot); }
+.card:has(.best:not(:empty)) .txt { padding-right:64px; }
+.recent .tags, .recent .best { display:none; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; margin:0 2px; }
+.chip { border:0; font:inherit; font-size:15px; min-height:42px; padding:8px 15px; border-radius:999px; background:var(--card); color:var(--ink); box-shadow:var(--shadow); cursor:pointer; touch-action:manipulation; }
+.chip[aria-pressed=true] { background:var(--warm); color:#fff; font-weight:700; }
+.chip:focus-visible, .btn:focus-visible, .rx-row:focus-visible { outline:3px solid var(--warm); outline-offset:3px; }
+.rx { background:var(--card); border-radius:24px; box-shadow:var(--shadow); padding:16px 16px 14px; }
+.rx h2 { margin:0 0 4px; }
+.rx ol { list-style:none; padding:0; margin:10px 0 0; display:grid; gap:8px; }
+.rx-row { display:flex; align-items:center; gap:12px; padding:8px 10px; border-radius:16px; background:var(--bg); color:inherit; text-decoration:none; }
+.rx-row .ico { width:44px; height:44px; font-size:24px; border-radius:14px; }
+.rx-row .name { font-size:19px; }
+.rx-row .desc { margin-top:1px; font-size:13px; }
+.rx-row .chk { margin-left:auto; flex:none; width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-size:16px; box-shadow:inset 0 0 0 2px var(--line); color:#fff; }
+.rx-row.done .chk { background:#4fb37a; box-shadow:none; }
+.rx-row.done .name { text-decoration:line-through; text-decoration-color:var(--dim); }
+.rx-row.done { opacity:.7; }
+.rx-btns { display:flex; gap:10px; align-items:center; margin-top:12px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; border:0; font:inherit; font-weight:700; font-size:18px; min-height:52px; padding:10px 24px; border-radius:999px; background:var(--warm); color:#fff; text-decoration:none; flex:1; cursor:pointer; }
+.btn.ghost { flex:none; background:transparent; color:var(--dim); font-weight:500; font-size:15px; min-height:44px; padding:8px 14px; box-shadow:inset 0 0 0 1px var(--line); }
+.btn.finished { background:#4fb37a; }
+.empty { color:var(--dim); margin:20px 4px; }
+[hidden] { display:none !important; }
 </style>
 </head>
 <body>
@@ -59,109 +86,279 @@ footer { margin:30px 4px 0; color:var(--dim); font-size:13px; text-align:center;
     </div>
   </header>
 
+  <section class="rx" aria-labelledby="rxTitle">
+    <h2 id="rxTitle">今日处方 <small id="rxSub">约 10 分钟，三个部位轮着练</small></h2>
+    <ol id="rxList"></ol>
+    <div class="rx-btns">
+      <a class="btn" id="rxGo" href="#">开始</a>
+      <button class="btn ghost" id="rxRoll" type="button">换一组</button>
+    </div>
+  </section>
+
   <section id="recentBox" hidden>
     <h2>最近玩过</h2>
     <ul class="grid recent" id="recent"></ul>
   </section>
 
+  <h2>今天练哪里</h2>
+  <div class="chips" id="chips" role="group" aria-label="按部位筛选"></div>
+
   <main id="groups"></main>
+  <p class="empty" id="empty" hidden>这个部位还没有游戏。</p>
 
   <footer>克里会把新游戏放进来</footer>
 </div>
 
 <script>
-// 新游戏加在这里：[文件夹, 名字, 一句话, 图标, 底色]
+// 新游戏加在这里：[文件夹, 名字, 一句话, 图标, 底色, 练的部位（空格隔开，从 PARTS 里选）]
 const GROUPS = [
   { title: "全身动起来", note: "开摄像头，人站远一点", games: [
-    ["punch-bubbles", "拳击打泡泡", "出拳打破四面飞来的泡泡", "🥊", "#ffe0d9"],
-    ["boxing-combo", "克里拳馆", "跟着卡片打直拳、勾拳和组合拳", "🥋", "#ffe6cf"],
-    ["fruit-slice", "克里的切水果", "挥手臂切水果，小心炸弹", "🍉", "#ffe1e4"],
-    ["dodge-paper", "躲克里的纸团", "左右躲、蹲下躲，别被砸中", "📄", "#e9e6ff"],
-    ["high-knees-race", "高抬腿赛跑", "原地高抬腿，和克里比谁跑得快", "🏃", "#dff3e6"],
-    ["twist-runner", "转体跑酷", "转身换道、弯腰钻树枝、开合跳跳木头", "🏞️", "#e2f1dc"],
-    ["star-jump", "跳跳接星星", "跳起来或伸手，接住头顶的星星", "⭐", "#fff2c7"],
-    ["reach-stars", "克里的摘星星", "原地伸手摘星星，不用跳", "✨", "#fff4d6"],
-    ["power-quest", "克里的力量闯关", "深蹲、弓步、出拳，打倒石头大王", "💪", "#ffe7d1"],
-    ["one-leg-balance", "单脚站稳", "单脚站着，克里在旁边捣乱", "🦩", "#ffe0ec"],
-    ["turtle-squat", "捏泡泡龟", "慢慢深蹲，帮小乌龟铺路过河", "🐢", "#def2e3"],
-    ["umbrella-rain", "躲雨伞", "挪身体躲进伞下，举手抓彩虹", "☂️", "#dcecff"],
-    ["naughty-cat", "淘气猫捣乱", "接杯子、躲毛线、举手吓跑猫", "🐈", "#f1e6d8"],
-    ["rhythm-kitchen", "克里的节奏厨房", "跟着节拍切菜、翻锅、揉面", "🍳", "#fff0d4"],
-    ["pose-beat", "节奏摆姿势", "跟着拍子摆姿势，可以加下蹲和转体", "💃", "#f1e4ff"],
-    ["air-drums", "克里的空气架子鼓", "光圈缩到鼓上时敲下去", "🥁", "#ffe3d6"],
-    ["little-ferry", "小小摆渡船", "手腕划桨，屈膝钻过矮桥", "⛵", "#dbeffa"],
-    ["morning-delivery", "小岛晨间配送", "深蹲加扶墙推，腿和手臂一起练", "📦", "#efe8d8"],
-    ["archery", "克里的射箭场", "伸手当弓、拉到脸边停住再放箭，左右手轮流", "🏹", "#e8f0d8"],
-    ["deep-sea-swim", "深海游泳", "蛙泳往深海游，捡珍珠开宝箱，举手浮上去换气", "🤿", "#d6ecff"],
-    ["snowman-yard", "堆雪人", "下蹲铲雪、侧弓步滚雪球、肘碰膝叠起来，接客人点单", "⛄", "#e4eeff"],
-    ["ski-slalom", "滑雪大回转", "侧弓步拐弯绕旗门，蹲低加速，肘碰膝跳雪坡", "⛷️", "#dcecff"],
+    ["punch-bubbles", "拳击打泡泡", "出拳打破四面飞来的泡泡", "🥊", "#ffe0d9", "手臂肩膀 心肺 手眼反应"],
+    ["boxing-combo", "克里拳馆", "跟着卡片打直拳、勾拳和组合拳", "🥋", "#ffe6cf", "手臂肩膀 核心 心肺"],
+    ["fruit-slice", "克里的切水果", "挥手臂切水果，小心炸弹", "🍉", "#ffe1e4", "手臂肩膀 心肺 手眼反应"],
+    ["dodge-paper", "躲克里的纸团", "左右躲、蹲下躲，别被砸中", "📄", "#e9e6ff", "腿 心肺 手眼反应"],
+    ["high-knees-race", "高抬腿赛跑", "原地高抬腿，和克里比谁跑得快", "🏃", "#dff3e6", "腿 心肺 核心"],
+    ["twist-runner", "转体跑酷", "转身换道、弯腰钻树枝、开合跳跳木头", "🏞️", "#e2f1dc", "核心 腿 心肺"],
+    ["star-jump", "跳跳接星星", "跳起来或伸手，接住头顶的星星", "⭐", "#fff2c7", "腿 心肺 手臂肩膀"],
+    ["reach-stars", "克里的摘星星", "原地伸手摘星星，不用跳", "✨", "#fff4d6", "手臂肩膀 核心"],
+    ["power-quest", "克里的力量闯关", "深蹲、弓步、出拳，打倒石头大王", "💪", "#ffe7d1", "腿 核心 手臂肩膀"],
+    ["one-leg-balance", "单脚站稳", "单脚站着，克里在旁边捣乱", "🦩", "#ffe0ec", "平衡 腿 核心"],
+    ["turtle-squat", "捏泡泡龟", "慢慢深蹲，帮小乌龟铺路过河", "🐢", "#def2e3", "腿 核心"],
+    ["umbrella-rain", "躲雨伞", "挪身体躲进伞下，举手抓彩虹", "☂️", "#dcecff", "腿 核心 手眼反应"],
+    ["naughty-cat", "淘气猫捣乱", "接杯子、躲毛线、举手吓跑猫", "🐈", "#f1e6d8", "手臂肩膀 核心 手眼反应"],
+    ["rhythm-kitchen", "克里的节奏厨房", "跟着节拍切菜、翻锅、揉面", "🍳", "#fff0d4", "手臂肩膀 腿 手眼反应"],
+    ["pose-beat", "节奏摆姿势", "跟着拍子摆姿势，可以加下蹲和转体", "💃", "#f1e4ff", "手臂肩膀 核心 腿"],
+    ["air-drums", "克里的空气架子鼓", "光圈缩到鼓上时敲下去", "🥁", "#ffe3d6", "手臂肩膀 手眼反应"],
+    ["little-ferry", "小小摆渡船", "手腕划桨，屈膝钻过矮桥", "⛵", "#dbeffa", "手臂肩膀 腿"],
+    ["morning-delivery", "小岛晨间配送", "深蹲加扶墙推，腿和手臂一起练", "📦", "#efe8d8", "腿 手臂肩膀"],
+    ["archery", "克里的射箭场", "伸手当弓、拉到脸边停住再放箭，左右手轮流", "🏹", "#e8f0d8", "上背 手臂肩膀 平衡"],
+    ["deep-sea-swim", "深海游泳", "蛙泳往深海游，捡珍珠开宝箱，举手浮上去换气", "🤿", "#d6ecff", "上背 手臂肩膀 核心"],
+    ["snowman-yard", "堆雪人", "下蹲铲雪、侧弓步滚雪球、肘碰膝叠起来，接客人点单", "⛄", "#e4eeff", "腿 核心"],
+    ["ski-slalom", "滑雪大回转", "侧弓步拐弯绕旗门，蹲低加速，肘碰膝跳雪坡", "⛷️", "#dcecff", "腿 核心 心肺"],
+    ["balloon-post", "热气球邮差", "踮脚升、下蹲降，找对方向的风把信送到小镇", "🎈", "#ffe6dc", "腿 上背 核心"],
   ]},
   { title: "动动手和脸", note: "坐着也能玩", games: [
-    ["", "接纸条", "用手势接住克里扔下来的纸条", "💌", "#ffe0e6"],
-    ["gesture-challenge", "比手势挑战", "照着题目快速比出手势", "✌️", "#fff1cf"],
-    ["conductor", "你来指挥", "两只手跟着光带走，乐队就醒着", "🎼", "#e6e4ff"],
-    ["no-laugh", "克里的憋笑挑战", "克里逗你笑，笑了算他赢", "🤭", "#ffe6d6"],
-    ["goldfish-scoop", "夜市捞金鱼", "手当纸网，慢慢下网，快快抬起", "🐟", "#dcefff"],
-    ["goldfish-scoop-2", "夜市捞金鱼 · 新版", "浑水里捞影子，接客人点单，养自己的鱼缸", "🎣", "#dcf0e8"],
+    ["", "接纸条", "用手势接住克里扔下来的纸条", "💌", "#ffe0e6", "手眼反应"],
+    ["gesture-challenge", "比手势挑战", "照着题目快速比出手势", "✌️", "#fff1cf", "手眼反应"],
+    ["conductor", "你来指挥", "两只手跟着光带走，乐队就醒着", "🎼", "#e6e4ff", "手臂肩膀 手眼反应"],
+    ["no-laugh", "克里的憋笑挑战", "克里逗你笑，笑了算他赢", "🤭", "#ffe6d6", "休息"],
+    ["goldfish-scoop", "夜市捞金鱼", "手当纸网，慢慢下网，快快抬起", "🐟", "#dcefff", "手眼反应"],
+    ["goldfish-scoop-2", "夜市捞金鱼 · 新版", "浑水里捞影子，接客人点单，养自己的鱼缸", "🎣", "#dcf0e8", "手眼反应 手臂肩膀"],
   ]},
   { title: "放松一下", note: "适合收尾", games: [
-    ["mirror-cat", "镜子里的猫", "跟着猫摆拉伸姿势，停住不动", "🪞", "#e4f1ee"],
-    ["stretch-hall", "伸展游戏馆", "五个坐着做的伸展小关，每天一组约 5 分钟", "🌷", "#e8f5df"],
+    ["mirror-cat", "镜子里的猫", "跟着猫摆拉伸姿势，停住不动", "🪞", "#e4f1ee", "拉伸放松 平衡"],
+    ["stretch-hall", "伸展游戏馆", "坐着拉肩颈，站着拉腿拼图，每天一组约 5 分钟", "🌷", "#e8f5df", "拉伸放松 上背"],
   ]},
   { title: "不用摄像头", note: "躺着也能玩", games: [
-    ["echo-duel", "你一句我一句", "克里敲一句节奏，你接一句", "🪘", "#ffe9d2"],
-    ["beat-walk", "雪地遛狗", "一个键，踩着拍子转弯", "🐕", "#e3ecf7"],
-    ["one-beat-theatre", "一拍小剧场", "一个键演五出小短剧", "🎭", "#f3e1f0"],
-    ["snow-lantern", "雪夜同路", "和克里系着红绳提灯上山", "🏮", "#ffe1d9"],
+    ["echo-duel", "你一句我一句", "克里敲一句节奏，你接一句", "🪘", "#ffe9d2", "休息"],
+    ["beat-walk", "雪地遛狗", "一个键，踩着拍子转弯", "🐕", "#e3ecf7", "休息"],
+    ["one-beat-theatre", "一拍小剧场", "一个键演五出小短剧", "🎭", "#f3e1f0", "休息"],
+    ["snow-lantern", "雪夜同路", "和克里系着红绳提灯上山", "🏮", "#ffe1d9", "休息"],
   ]},
 ];
 
-const ALL = {};
-const KEY = "keli-hub-recent";
+const PARTS = ["手臂肩膀", "上背", "核心", "腿", "心肺", "平衡", "手眼反应", "拉伸放松", "休息"];
+
+// 最好成绩：只读各游戏自己存的记录（同一个网址下共用），读不到就不显示
+function readNum(k) {
+  try { const v = localStorage.getItem(k); if (v == null) return 0; const n = Number(JSON.parse(v)); return Number.isFinite(n) ? n : 0; } catch (e) { return 0; }
+}
+function readObj(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+function maxOf(...prefixes) {
+  let best = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (prefixes.some((p) => k === p || k.startsWith(p))) best = Math.max(best, readNum(k));
+    }
+  } catch (e) {}
+  return best;
+}
+const pts = (n) => (n > 0 ? "最高 " + Math.round(n) : "");
+const clock = (s) => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const fastest = (prefix) => {
+  for (const lv of ["normal", "hard", "easy"]) { const b = readObj(prefix + lv); if (b && b.t > 0) return "最快 " + clock(b.t); }
+  return "";
+};
+const BEST = {
+  "": () => pts(readNum("kl_best")),
+  "punch-bubbles": () => pts(readNum("keli-punch-best")),
+  "boxing-combo": () => pts(readNum("keli-boxing-best")),
+  "dodge-paper": () => pts(readNum("keli-dodge-best")),
+  "fruit-slice": () => pts(readNum("keli-fruit-best")),
+  "gesture-challenge": () => pts(readNum("keli-gesture-best")),
+  "reach-stars": () => pts(readNum("keli-stars-best")),
+  "one-leg-balance": () => pts(maxOf("keli-balance-best")),
+  "star-jump": () => pts(maxOf("keli-starjump2-best", "keli-starjump-rhythm-")),
+  "archery": () => pts(maxOf("keli-archery-best-")),
+  "naughty-cat": () => { const n = readNum("naughtyCatBest"); return n > 0 ? "最好 " + Math.round(n) + "%" : ""; },
+  "high-knees-race": () => {
+    for (const d of ["200", "400", "800"]) { const t = readNum("keli-knees-best-" + d); if (t > 0) return d + "米 " + clock(t); }
+    const c = readNum("keli-knees-best-clock"); return c > 0 ? "最远 " + Math.round(c) + "米" : "";
+  },
+  "twist-runner": () => fastest("keli-runner-best-"),
+  "ski-slalom": () => fastest("keli-ski-best-"),
+  "balloon-post": () => { const n = ["sunrise", "snow", "seaside"].filter((m) => readObj("keli-balloon-best-" + m + "-normal") || readObj("keli-balloon-best-" + m + "-easy")).length; return n ? `送完 ${n} 张地图` : ""; },
+  "beat-walk": () => pts(readNum("ft-best-walk")),
+  "conductor": () => pts(maxOf("ft-best-cond-")),
+  "echo-duel": () => pts(maxOf("ft-best-echo-")),
+  "goldfish-scoop": () => pts(maxOf("ft-best-scoop-")),
+  "goldfish-scoop-2": () => pts(maxOf("ft-best-scoop2-")),
+  "one-beat-theatre": () => pts(maxOf("ft-best-obt")),
+  "pose-beat": () => pts(maxOf("ft-best-posebeat-")),
+};
+
+const ALL = {}, ORDER = [];
+for (const grp of GROUPS) for (const g of grp.games) { ALL[g[0]] = g; ORDER.push(g[0]); }
+const tagsOf = (dir) => (ALL[dir][5] || "").split(/\s+/).filter(Boolean);
+const href = (dir) => "../" + (dir ? dir + "/" : "");
+
+// ---------- 最近玩过 + 今日处方的进度 ----------
+const KEY = "keli-hub-recent", RX_KEY = "keli-hub-rx";
+const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+function rxState() {
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(RX_KEY) || "null"); } catch (e) {}
+  if (!st || st.date !== today()) st = { date: today(), roll: 0, done: [] };
+  return st;
+}
+function saveRx(st) { try { localStorage.setItem(RX_KEY, JSON.stringify(st)); } catch (e) {} }
+function played(dir) {
+  try {
+    const r = JSON.parse(localStorage.getItem(KEY) || "[]").filter((d) => d !== dir);
+    r.unshift(dir);
+    localStorage.setItem(KEY, JSON.stringify(r.slice(0, 3)));
+  } catch (e) {}
+  const st = rxState();
+  if (pickRx(st).includes(dir) && !st.done.includes(dir)) { st.done.push(dir); saveRx(st); }
+}
+
+// 每天按日期固定配一组：一个心肺热身，一个练别的部位，最后一个拉伸收尾
+function rng(seedText) {
+  let h = 2166136261;
+  for (const c of seedText) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return () => { h += 0x6d2b79f5; let t = h; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function pickRx(st) {
+  const r = rng(st.date + "#" + st.roll);
+  const pick = (list) => list[Math.floor(r() * list.length)];
+  const body = GROUPS[0].games.map((g) => g[0]);
+  const a = pick(body.filter((d) => tagsOf(d).includes("心肺")));
+  const aTags = tagsOf(a);
+  const bPool = body.filter((d) => d !== a && !tagsOf(d).includes("心肺") && !aTags.includes(tagsOf(d)[0]));
+  const b = pick(bPool.length ? bPool : body.filter((d) => d !== a));
+  const c = pick(ORDER.filter((d) => tagsOf(d)[0] === "拉伸放松"));
+  return [a, b, c];
+}
+const RX_MIN = ["约 4 分钟", "约 4 分钟", "约 3 分钟"];
+function renderRx() {
+  const st = rxState(), list = pickRx(st), ol = document.getElementById("rxList");
+  ol.replaceChildren(...list.map((dir, i) => {
+    const [, name, , ico, tint] = ALL[dir];
+    const li = document.createElement("li");
+    const a = document.createElement("a");
+    a.className = "rx-row" + (st.done.includes(dir) ? " done" : "");
+    a.href = href(dir);
+    a.innerHTML = '<span class="ico" aria-hidden="true"></span><span class="txt"><span class="name"></span><span class="desc"></span></span><span class="chk" aria-hidden="true"></span>';
+    a.querySelector(".ico").textContent = ALL[dir][3];
+    a.querySelector(".ico").style.setProperty("--tint", tint);
+    a.querySelector(".name").textContent = (i + 1) + ". " + name;
+    a.querySelector(".desc").textContent = tagsOf(dir).slice(0, 2).join(" · ") + " · " + RX_MIN[i];
+    a.querySelector(".chk").textContent = st.done.includes(dir) ? "✓" : "";
+    if (st.done.includes(dir)) a.setAttribute("aria-label", name + "，已完成");
+    a.addEventListener("click", () => played(dir));
+    li.appendChild(a);
+    return li;
+  }));
+  const next = list.find((d) => !st.done.includes(d));
+  const go = document.getElementById("rxGo");
+  if (next === undefined) {
+    go.textContent = "今天练完啦";
+    go.classList.add("finished");
+    go.removeAttribute("href");
+    go.setAttribute("aria-disabled", "true");
+  } else {
+    go.textContent = st.done.length ? "下一个：" + ALL[next][1] : "开始：" + ALL[next][1];
+    go.classList.remove("finished");
+    go.href = href(next);
+    go.removeAttribute("aria-disabled");
+    go.onclick = () => played(next);
+  }
+  document.getElementById("rxRoll").hidden = st.done.length > 0;
+}
+document.getElementById("rxRoll").addEventListener("click", () => {
+  const st = rxState(); st.roll++; st.done = []; saveRx(st); renderRx();
+});
+
+// ---------- 部位筛选 ----------
+let part = "";
+const chips = document.getElementById("chips");
+for (const t of ["", ...PARTS]) {
+  if (t && !ORDER.some((d) => tagsOf(d).includes(t))) continue;
+  const b = document.createElement("button");
+  b.className = "chip"; b.type = "button"; b.dataset.part = t;
+  b.textContent = t || "全部";
+  b.setAttribute("aria-pressed", String(t === part));
+  b.addEventListener("click", () => {
+    part = t;
+    chips.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.part === part)));
+    renderGroups();
+  });
+  chips.appendChild(b);
+}
+
+// ---------- 卡片 ----------
 function card(g) {
   const [dir, name, desc, ico, tint] = g;
   const li = document.createElement("li");
   const a = document.createElement("a");
   a.className = "card";
-  a.href = "../" + (dir ? dir + "/" : "");
-  a.innerHTML = '<span class="ico" aria-hidden="true"></span><span class="txt"><span class="name"></span><span class="desc"></span></span>';
+  a.href = href(dir);
+  a.innerHTML = '<span class="ico" aria-hidden="true"></span><span class="txt"><span class="name"></span><span class="desc"></span><span class="tags"></span></span><span class="best"></span>';
   a.querySelector(".ico").textContent = ico;
   a.querySelector(".ico").style.setProperty("--tint", tint);
   a.querySelector(".name").textContent = name;
   a.querySelector(".desc").textContent = desc;
-  a.addEventListener("click", () => {
-    try {
-      const r = JSON.parse(localStorage.getItem(KEY) || "[]").filter(d => d !== dir);
-      r.unshift(dir);
-      localStorage.setItem(KEY, JSON.stringify(r.slice(0, 3)));
-    } catch (e) {}
-  });
+  a.querySelector(".tags").replaceChildren(...tagsOf(dir).map((t) => { const s = document.createElement("span"); s.className = "tag"; s.textContent = t; return s; }));
+  let best = "";
+  try { best = BEST[dir] ? BEST[dir]() : ""; } catch (e) {}
+  a.querySelector(".best").textContent = best;
+  a.addEventListener("click", () => played(dir));
   li.appendChild(a);
   return li;
 }
-const main = document.getElementById("groups");
-for (const grp of GROUPS) {
-  const sec = document.createElement("section");
-  const h = document.createElement("h2");
-  h.textContent = grp.title;
-  const s = document.createElement("small");
-  s.textContent = grp.note;
-  h.appendChild(s);
-  const ul = document.createElement("ul");
-  ul.className = "grid";
-  for (const g of grp.games) { ALL[g[0]] = g; ul.appendChild(card(g)); }
-  sec.append(h, ul);
-  main.appendChild(sec);
+function renderGroups() {
+  const main = document.getElementById("groups");
+  main.replaceChildren();
+  let shown = 0;
+  for (const grp of GROUPS) {
+    const games = grp.games.filter((g) => !part || tagsOf(g[0]).includes(part));
+    if (!games.length) continue;
+    shown += games.length;
+    const sec = document.createElement("section");
+    const h = document.createElement("h2");
+    h.textContent = grp.title;
+    const s = document.createElement("small");
+    s.textContent = grp.note;
+    h.appendChild(s);
+    const ul = document.createElement("ul");
+    ul.className = "grid";
+    ul.append(...games.map(card));
+    sec.append(h, ul);
+    main.appendChild(sec);
+  }
+  document.getElementById("empty").hidden = shown > 0;
 }
 function showRecent() {
   let r = [];
-  try { r = JSON.parse(localStorage.getItem(KEY) || "[]").filter(d => d in ALL); } catch (e) {}
-  const ul = document.getElementById("recent");
-  ul.replaceChildren(...r.map(d => card(ALL[d])));
+  try { r = JSON.parse(localStorage.getItem(KEY) || "[]").filter((d) => d in ALL); } catch (e) {}
+  document.getElementById("recent").replaceChildren(...r.map((d) => card(ALL[d])));
   document.getElementById("recentBox").hidden = r.length === 0;
 }
-showRecent();
-window.addEventListener("pageshow", showRecent);
+function renderAll() { renderRx(); showRecent(); renderGroups(); }
+renderAll();
+window.addEventListener("pageshow", (e) => { if (e.persisted) renderAll(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) renderAll(); });
 </script>
 </body>
 </html>

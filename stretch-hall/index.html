@@ -92,7 +92,7 @@
 <div class="screen" id="hall">
   <div class="wrap">
     <h1>伸展游戏馆</h1>
-    <p class="sub">坐着就能做。动作停在位上，花就慢慢开，开满过关。</p>
+    <p class="sub">动作停在位上，花就慢慢开，开满过关。</p>
     <div class="card">
       <h3>今日组合 <small id="todayLen">约 5 分钟</small></h3>
       <div class="chips" id="todayChips"></div>
@@ -109,8 +109,8 @@
     <div class="seg" id="lvSeg"><span>强度</span>
       <button data-v="easy">轻松<small>停得短</small></button><button data-v="normal" class="on">标准</button><button data-v="deep">深一点<small>停得久</small></button>
     </div>
-    <p class="tips">手机<b>竖着立在桌上</b>，坐着玩。镜头要拍到<b>脸、两边肩膀和胸前的双手</b>。<br>
-    每个动作都<b>慢慢做</b>，到有点拉伸感就停住，不用拉到疼；停住的时候正常呼吸。脖子、肩膀有伤或者头晕，就先别做。</p>
+    <p class="tips">手机<b>竖着立在桌上</b>。坐着做：镜头拍到<b>脸、两边肩膀和胸前的双手</b>。站着做：人往后退到<b>头到脚都在画面里</b>，旁边放一把稳的椅子。<br>
+    每个动作都<b>慢慢做</b>，到有点拉伸感就停住，不用拉到疼；停住的时候正常呼吸。哪里有伤、头晕或者站不稳，就先别做。</p>
     <div class="msg" id="hallMsg"></div>
   </div>
 </div>
@@ -791,10 +791,11 @@ function update(dt, now) {
   if (c.kind === "raise") {
     // leg down, then up to the side and held for a second = one lift
     const amt = amount(c);
-    if (c.fs !== "up") { chip(a, amt < 0.35 ? "慢慢抬起来" : "先把腿放下来"); if (amt < 0.35) c.fs = "up"; }
-    else if (amt >= 1) { c.hold += dt; stretchSec += dt; chip(a, "停一下……"); if (c.hold >= 1) { c.reps++; c.hold = 0; c.fs = "down"; sfx.rep();
+    const ra = `${a}　${c.reps}/${c.need}`;
+    if (c.fs !== "up") { chip(ra, amt < 0.35 ? "慢慢抬起来" : "慢慢放下来"); if (amt < 0.35) c.fs = "up"; }
+    else if (amt >= 1) { c.hold += dt; stretchSec += dt; chip(ra, "停一下……"); if (c.hold >= 1) { c.reps++; c.hold = 0; c.fs = "down"; sfx.rep();
       if (intf && !intf.done && si === intf.at) { c.need += 1; intf.done = true; word(W / 2, H * 0.3, "克里吹来一阵风，多抬一下", "#2f9e6e", 22); } } }
-    else { c.hold = Math.max(0, c.hold - dt); chip(a, amt > 0.55 ? "再抬高一点点" : c.hint || b); if (amt > 0.6) c.tried += dt; ease(c); }
+    else { c.hold = Math.max(0, c.hold - dt); chip(ra, amt > 0.55 ? "再抬高一点点" : c.hint || b); if (amt > 0.6) c.tried += dt; ease(c); }
     if (c.reps >= c.need) return stepDone();
     return;
   }
@@ -1167,7 +1168,7 @@ setMuted(muted);
 const _showIntro = showIntro;
 showIntro = function () { if (finishAfter && phase === "calib") { const k = finishAfter; finishAfter = null; pi = k.pi; $("hud").hidden = false; $("chip").hidden = false; phase = "play"; si = k.si; startStep(); return; } _showIntro(); };
 
-// test mode: no camera. ← → turn, A D tilt, Q E bend, Z C cross, W raise hands, R T circle, U I standing move to the left / right, O sway, N next step
+// test mode: no camera. ← → turn, A D tilt, Q E bend, Z C cross, W raise hands, R T circle, U I standing move to the left / right, O sway, N next step, B send 克里's trick to this step
 if (testMode) {
   const keys = new Set();
   const apply = () => {
@@ -1176,7 +1177,7 @@ if (testMode) {
     fake.w = keys.has("w"); fake.spin = keys.has("r") ? 1 : keys.has("t") ? -1 : 0;
     fake.st = keys.has("u") ? 1 : keys.has("i") ? -1 : 0; fake.shake = keys.has("o");
   };
-  addEventListener("keydown", (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === "n" && phase === "play" && cur) { stepDone(); return; } keys.add(k); apply(); });
+  addEventListener("keydown", (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === "n" && phase === "play" && cur) { stepDone(); return; } if (k === "b" && phase === "play" && level().stand) { intf = { at: si, kind: steps[si].kind === "raise" ? "wind" : "bfly", done: false, active: false, t: 0 }; return; } keys.add(k); apply(); });
   addEventListener("keyup", (e) => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
 }
 addEventListener("resize", resize); resize(); renderHall();
