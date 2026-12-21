@@ -523,6 +523,7 @@
     G.items = []; G.crs = []; G.bub = []; G.fx = []; G.stung = 0; G.dived = false; G.oxWarned = false; G.stats = newStats(); G.blocked = false;
     paused = false; showHud(true); keepAwake(true);
     if (AU.amb) AU.amb.gain.setTargetAtTime(0.22, AU.ctx.currentTime, 0.5);
+    if (TEST && /[#&]f=1/.test(location.hash)) { phase = "slide"; G.slideFrom = 0; G.slideTo = gateDepth() - 6; G.slideT = 0; G.deepZone = zoneAt(G.slideTo); return; }
     if (sz > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[sz].top + 1; G.slideT = 0; toast(`顺着下潜绳滑到「${ZONES[sz].name}」`); }
     else { phase = "dive"; resetItems(1); hintOnce("start", "两手胸前合拢，往两边划开再收回，就往下游了"); }
   }
