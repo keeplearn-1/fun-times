@@ -449,7 +449,7 @@
       finishLine();
     } else if (state === "done") { stateT = 99; }
     else if (state === "note") { openNoteNow(); }
-    else if (state === "lift") { lift = 1; }
+    else if (state === "lift") { lift = 1; state = "rise"; stateT = 0; bell(PENTA[2], 0.12, 2.6); }
   }
 
   function finishLine() {
