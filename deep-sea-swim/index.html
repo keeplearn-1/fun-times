@@ -1104,7 +1104,7 @@
     // opened gates higher up: broken pillars
     for (let z = 1; z <= S.unlocked; z++) {
       const yy = wy(ZONES[z].top); if (yy < -80 || yy > H + 80) continue;
-      g.fillStyle = "rgba(40,40,55,0.6)"; rr(-10, yy - 30, W * 0.14, 46, 12); g.fill(); rr(W * 0.86 + 10, yy - 26, W * 0.14, 40, 12); g.fill();
+      g.fillStyle = "rgba(30,35,50,0.75)"; g.beginPath(); g.ellipse(0, yy, W * 0.13, 26, 0, 0, TAU); g.fill(); g.beginPath(); g.ellipse(W, yy + 4, W * 0.13, 22, 0, 0, TAU); g.fill();
     }
     if (y > H + 60 || y < -200) return;
     if (final) {
@@ -1173,15 +1173,16 @@
     else if (mode === "right") { l = 0.9 * ease((t % 2) / 0.6); tag = "往右歪"; }
     else if (mode === "closed") tag = "合拢";
     const lm = puppet(o, r, l);
-    const k = (w * 0.86) / 720, cx = x + w / 2, cy = y + h * 0.5;
-    const P = (i) => ({ x: cx + ((1 - lm[i].x) - 0.5) * 720 * k, y: cy + (lm[i].y - 0.52) * 1280 * k });
+    const labH = label ? 40 : 24, figH = h - labH - 10;
+    const k = Math.min((w * 0.9) / 700, figH / (0.64 * 1280)), cx = x + w / 2, top = y + 8;
+    const P = (i) => ({ x: cx + ((1 - lm[i].x) - 0.5) * 720 * k, y: top + (lm[i].y - 0.24) * 1280 * k });
     const nose = P(0), a = P(11), b = P(12);
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-    g.strokeStyle = "#cfe9f9"; g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = Math.max(3, w * 0.045);
-    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.moveTo(mx, my); g.lineTo(mx + (mx - nose.x) * 0.2, my + h * 0.3); g.stroke();
-    g.fillStyle = "#cfe9f9"; circle(nose.x, nose.y - w * 0.02, w * 0.085); g.fill();
-    g.strokeStyle = "#ffd86b"; g.lineWidth = Math.max(3.5, w * 0.05);
-    for (const [s0, e0, w0] of [[11, 13, 15], [12, 14, 16]]) { const p0 = P(s0), p1 = P(e0), p2 = P(w0); g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.stroke(); g.fillStyle = "#ffd86b"; circle(p2.x, p2.y, w * 0.035); g.fill(); }
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, lw = Math.max(3, 720 * k * 0.03);
+    g.strokeStyle = "#cfe9f9"; g.lineCap = "round"; g.lineJoin = "round"; g.lineWidth = lw;
+    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.moveTo(mx, my); g.lineTo(mx + (mx - nose.x) * 0.3, my + 0.3 * 1280 * k); g.stroke();
+    g.fillStyle = "#cfe9f9"; circle(nose.x, nose.y - 0.02 * 1280 * k, 0.055 * 1280 * k); g.fill();
+    g.strokeStyle = "#ffd86b"; g.lineWidth = lw * 1.15;
+    for (const [s0, e0, w0] of [[11, 13, 15], [12, 14, 16]]) { const p0 = P(s0), p1 = P(e0), p2 = P(w0); g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.stroke(); g.fillStyle = "#ffd86b"; circle(p2.x, p2.y, lw * 1.1); g.fill(); }
     if (mode === "rise") { g.strokeStyle = "#7ff0d0"; g.lineWidth = 3; const ax = x + w * 0.9, ay = y + h * 0.45; g.beginPath(); g.moveTo(ax, ay + 20); g.lineTo(ax, ay - 20); g.moveTo(ax - 7, ay - 12); g.lineTo(ax, ay - 20); g.lineTo(ax + 7, ay - 12); g.stroke(); }
     const fam = getComputedStyle(document.body).fontFamily;
     g.textAlign = "center"; g.fillStyle = "#ffd86b"; g.font = `700 ${Math.round(clamp(w * 0.11, 11, 16))}px ${fam}`;
