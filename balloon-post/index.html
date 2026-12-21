@@ -1408,7 +1408,7 @@ function drawCamPreview() {
   if (!live && !fake) return;
   const vw = live ? video.videoWidth : 720, vh = live ? video.videoHeight : 1280;
   const big = phase === "wait", pw = Math.min(W * (big ? 0.34 : 0.22), big ? 200 : 130), ph = pw * vh / vw;
-  const x = W - pw - 10, y = big ? Math.max(topY - 60, 60) : H - ph - 92;
+  const x = W - pw - 10, y = big ? Math.max(topY - 60, 60) : H - ph - (phase === "tut" ? 200 : 112);  // 让开底下的提示条和练习说明
   ctx.save(); rr(x, y, pw, ph, 12); ctx.fillStyle = "rgba(20,24,50,.85)"; ctx.fill(); ctx.clip();
   if (live) { ctx.translate(x + pw, y); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0, pw, ph); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); }
   const f = lastF, sc = pw / vw, ok = f && performance.now() - lastSeen < 900;
