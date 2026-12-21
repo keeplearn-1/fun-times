@@ -904,7 +904,7 @@ function drawArrowsLeft() {
   ctx.globalAlpha = 1;
 }
 function drawSwitchBanner() {
-  const k = clamp(switchT / 2.2, 0, 1), pop = k > 0.85 ? (1 - k) / 0.15 : 1, y = H * 0.34;
+  const k = clamp(switchT / 2.2, 0, 1), pop = k > 0.85 ? (1 - k) / 0.15 : 1, y = Math.max(H * 0.45, SAFE + 360);
   ctx.save(); ctx.translate(W / 2, y); ctx.scale(0.6 + 0.4 * pop, 0.6 + 0.4 * pop);
   inked(() => rr(-150, -58, 300, 116, 26), "#fff3dc", 4);
   outlined("换手！", 0, -24, 40, "#ff5a5f", 6);
