@@ -62,7 +62,7 @@
   .trained { font-size:15px; line-height:1.7; margin:4px 0 6px; color:var(--mint); max-width:380px; }
   .line { font-size:17px; line-height:1.6; margin:8px 0 4px; max-width:380px; }
   /* 院子小店：底部抽屉，上面露出院子 */
-  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:6; max-height:58vh; overflow-y:auto; background:rgba(20,32,56,.95);
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:6; max-height:50vh; overflow-y:auto; background:rgba(20,32,56,.95);
     border-top:2px solid var(--line); border-radius:22px 22px 0 0; padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 16px); text-align:center; }
   .sheet h2 { margin:0 0 4px; color:var(--gold); font-size:22px; }
   .shopgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:10px 0; text-align:left; }
@@ -703,7 +703,7 @@ const itemY = (fy) => HZ() + 10 + fy * H * 0.11, itemS = (fy) => Math.min(W, H) 
 function drawYard() {
   const list = [];
   for (const it of SHOP) if (owns(it.id) && it.id !== "lights") list.push({ fy: it.fy, draw: () => drawItem(it) });
-  (peek ? PEEK_LINEUP : save.lineup).forEach((s, i) => { const fy = 0.5 + (i % 2) * 0.12, fxs = [0.07, 0.62, 0.36, 0.8, 0.18, 0.5]; list.push({ fy, draw: () => drawSnowman(W * fxs[i % 6], itemY(fy), s.layers, s.acc, itemS(fy) * 0.1) }); });
+  (peek ? PEEK_LINEUP : save.lineup).forEach((s, i) => { const fy = 0.5 + (i % 2) * 0.12, fxs = [0.07, 0.62, 0.36, 0.8, 0.18, 0.5]; list.push({ fy, draw: () => drawSnowman(W * fxs[i % 6], itemY(fy), s.layers, s.acc, itemS(fy) * 0.075) }); });
   list.sort((a, b) => a.fy - b.fy); for (const o of list) o.draw();
 }
 function drawItem(it) {
@@ -918,7 +918,7 @@ function drawBuilding() {
 }
 function drawDelivering() {
   const d = g.delivering, k = clamp(d.t / 2.4, 0, 1), n = d.snowmen.length;
-  d.snowmen.forEach((s, i) => { const x = lerp(SX() - (n - 1 - i) * W * 0.3, W * (0.6 + i * 0.15), Math.max(0, k - 0.5) * 2), y = lerp(GY(), itemY(0.5), Math.max(0, k - 0.5) * 2), sc = lerp(unitR(), itemS(0.5) * 0.1, Math.max(0, k - 0.5) * 2);
+  d.snowmen.forEach((s, i) => { const x = lerp(SX() - (n - 1 - i) * W * 0.3, W * (0.6 + i * 0.15), Math.max(0, k - 0.5) * 2), y = lerp(GY(), itemY(0.5), Math.max(0, k - 0.5) * 2), sc = lerp(unitR(), itemS(0.5) * 0.075, Math.max(0, k - 0.5) * 2);
     drawSnowman(x, y, s.layers, s.acc, sc); });
   if (k < 0.55 && window.Pup) window.Pup.front(ctx, SX() - W * 0.2, GY(), 22, { pal: d.guest.pal, hat: d.guest.hat, scarf: d.guest.scarf, t: T, mood: "happy", pawL: 0.9, pawR: 0.9, blush: true });
 }
@@ -968,6 +968,7 @@ function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a
 function draw() {
   ctx.save(); if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 10, (Math.random() - 0.5) * shake * 8);
   if (phase === "wait" && !preview) { drawWaitCam(); ctx.restore(); return; }
+  if (phase === "shop") ctx.translate(0, -H * 0.24); // 小店抽屉盖住下半屏，院子往上挪一点露出来
   drawSky(); drawYard();
   const playing = (phase === "play" || phase === "count") && g;
   if (playing) {
