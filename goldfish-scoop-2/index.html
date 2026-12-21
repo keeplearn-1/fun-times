@@ -554,19 +554,24 @@ function launchJumper(e) {
   e.launched++; e.launchT = 0.7; if (ok()) I.bell(now(), 88, 0.08, 0.3, sfx());
 }
 function endEv(msg) { sport.ev = null; sport.nextT = 5; sayText(msg, 4); }
-// 小人示范：k 是动画进度 0..1
+// 小人示范（正面，和你面对手机的样子一样）：k 是动画进度 0..1
 function stick(g, x, y, s, kind, k) {
-  const c = "#fff4d6"; g.strokeStyle = c; g.fillStyle = c; g.lineWidth = Math.max(3, s * 0.09); g.lineCap = "round"; g.lineJoin = "round";
-  const bounce = Math.sin(k * Math.PI), sq = kind === "squat" ? bounce : 0, tip = kind === "tip" ? bounce : 0;
-  const lift = tip * s * 0.14, hipY = y - s * 1.0 + sq * s * 0.42 - lift, hipX = x - sq * s * 0.18, kneeX = x + sq * s * 0.28, kneeY = y - s * 0.5 + sq * s * 0.12 - lift * 0.6;
-  const shY = hipY - s * 0.62, shX = hipX + sq * s * 0.1, headY = shY - s * 0.24;
-  const ln = (pts) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.stroke(); };
-  for (const d of [-1, 1]) ln([[hipX, hipY], [kneeX + d * s * 0.06, kneeY], [x + d * s * 0.12, y - lift * 0.5], [x + d * s * 0.12 + s * 0.16, y - (tip ? 0 : 0)]]);
-  ln([[hipX, hipY], [shX, shY]]); g.beginPath(); g.arc(shX, headY, s * 0.16, 0, 7); g.fill();
-  if (kind === "pull") { for (const d of [-1, 1]) { const u = d < 0 ? k : (k + 0.5) % 1, up = u < 0.5 ? 1 - u * 2 : (u - 0.5) * 2, hy = lerp(shY + s * 0.25, shY - s * 0.62, up); ln([[shX, shY], [shX + d * s * 0.22, lerp(shY + s * 0.1, shY - s * 0.3, up)], [shX + d * s * 0.08, hy]]); }
-    g.strokeStyle = "#e9c98a"; g.lineWidth = Math.max(2, s * 0.05); ln([[shX, shY - s * 0.9], [shX, y]]); }
-  else if (kind === "squat") { for (const d of [-1, 1]) ln([[shX, shY], [shX + s * 0.42 * sq + d * s * 0.05, shY + s * 0.32 * (1 - sq)]]); }
-  else for (const d of [-1, 1]) ln([[shX, shY], [shX + d * s * 0.18, shY + s * 0.45]]);
+  const lw = Math.max(4, s * 0.11), ln = (pts) => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.stroke(); };
+  const b = Math.sin(k * Math.PI), sq = kind === "squat" ? b : 0, tip = kind === "tip" ? b : 0, lift = tip * s * 0.16;
+  const hipY = y - s * 0.95 + sq * s * 0.45 - lift, shY = hipY - s * 0.7, headY = shY - s * 0.3;
+  g.lineCap = "round"; g.lineJoin = "round";
+  g.strokeStyle = "rgba(255,255,255,.3)"; g.lineWidth = 3; ln([[x - s * 0.55, y + lw / 2 + 2], [x + s * 0.55, y + lw / 2 + 2]]);
+  if (kind === "pull") { g.strokeStyle = "#e9c98a"; g.lineWidth = Math.max(3, s * 0.07); ln([[x, shY - s * 1.05], [x, shY + s * 0.35]]); }
+  g.strokeStyle = "#fff4d6"; g.fillStyle = "#fff4d6"; g.lineWidth = lw;
+  for (const d of [-1, 1]) ln([[x + d * s * 0.1, hipY], [x + d * s * (0.17 + 0.24 * sq), (hipY + y - lift) / 2], [x + d * s * 0.2, y - lift], [x + d * s * 0.32, y - lift]]);
+  ln([[x - s * 0.1, hipY], [x + s * 0.1, hipY]]); ln([[x, hipY], [x, shY]]); ln([[x - s * 0.22, shY], [x + s * 0.22, shY]]);
+  g.beginPath(); g.arc(x, headY, s * 0.17, 0, 7); g.fill();
+  for (const d of [-1, 1]) {
+    if (kind === "pull") { const u = d < 0 ? k : (k + 0.5) % 1, up = u < 0.5 ? 1 - u * 2 : (u - 0.5) * 2; ln([[x + d * s * 0.22, shY], [x + d * s * lerp(0.42, 0.3, up), lerp(shY + s * 0.2, shY - s * 0.38, up)], [x + d * s * 0.07, lerp(shY + s * 0.15, shY - s * 0.85, up)]]); }
+    else if (kind === "squat") ln([[x + d * s * 0.22, shY], [x + d * s * 0.32, shY + s * 0.25], [x + d * s * 0.07, shY + s * 0.25]]);
+    else ln([[x + d * s * 0.22, shY], [x + d * s * 0.3, shY + s * 0.35], [x + d * s * 0.3, shY + s * 0.62]]);
+  }
+  if (tip > 0.35) { g.fillStyle = "#7ee08a"; for (const d of [-1, 1]) { const ax = x + d * s * 0.26, ay = y + lw; g.beginPath(); g.moveTo(ax, ay - s * 0.16); g.lineTo(ax - s * 0.07, ay - s * 0.04); g.lineTo(ax + s * 0.07, ay - s * 0.04); g.fill(); } }
   g.lineCap = "butt";
 }
 function drawSport(g, W, H, T) {
@@ -586,7 +591,7 @@ function drawSport(g, W, H, T) {
   // 左下角：小人示范 + 身体高度刻度
   const u = clamp(Math.min(W, H) * 0.1, 44, 78), bx = tub.l + u * 2.2 + 14, by = tub.b - u * 1.75 - 10, ground = by + u * 1.45;
   g.fillStyle = "rgba(14,30,40,.85)"; rr(g, bx - u * 2.2, by - u * 1.65, u * 4.4, u * 3.4, 18); g.fill();
-  const period = kind === "pull" ? 1.2 : kind === "tip" ? 1.0 : 2.2; stick(g, bx - u * 0.6, ground, u * 1.0, kind, (T % period) / period);
+  const period = kind === "pull" ? 1.2 : kind === "tip" ? 1.0 : 2.2; stick(g, bx - u * 0.55, ground, u * 1.05, kind, (T % period) / period);
   if (s.base && kind !== "pull") { const n = SN(), gx = bx + u * 1.35, top = by - u * 1.35, bot = by + u * 1.25, toY = (d) => lerp(top, bot, clamp((d + 0.4) / (n.dip + 0.8), 0, 1));
     g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 6; g.beginPath(); g.moveTo(gx, top); g.lineTo(gx, bot); g.stroke();
     const mark = (d, col, t) => { const y = toY(d); g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.moveTo(gx - 14, y); g.lineTo(gx + 14, y); g.stroke(); g.font = `${u * 0.24}px KuaiLe, sans-serif`; g.fillStyle = col; g.textAlign = "left"; g.fillText(t, gx + 17, y); };
