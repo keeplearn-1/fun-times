@@ -32,6 +32,12 @@ video { display:none; }
 .slot.pick { border:0; color:var(--text); font-family:inherit; cursor:pointer; }
 .slot.pick.on { box-shadow:inset 0 0 0 3px #7ee08a; background:rgba(126,224,138,.14); }
 .pondhead { font-size:22px; margin:18px 0 2px; text-align:left; color:#fff4d6; font-weight:700; }
+.savepanel { width:min(560px,100%); max-height:92vh; overflow-y:auto; }
+.savepanel textarea { width:100%; min-height:84px; margin-top:12px; border-radius:14px; border:1px solid var(--line); background:rgba(0,0,0,.25); color:var(--text); font:14px/1.4 ui-monospace,monospace; padding:10px; word-break:break-all; resize:vertical; }
+.savemsg { text-align:center; min-height:1.2em; margin:6px 0 0; }
+.savemsg.ok { color:#8fe3a6; } .savemsg.bad { color:#ffb0a0; }
+.btn.ghost.danger { box-shadow:inset 0 0 0 1px #ff8a7a; color:#ffb0a0; }
+.btn.ghost.danger.armed { background:#c2412f; color:#fff; box-shadow:none; }
 .tankpanel { max-height:44vh; overflow-y:auto; width:min(560px,100%); }
 @media (min-width:820px) { .tankpanel { max-height:88vh; width:min(400px,36vw); } }
 #pondSeg button:disabled { opacity:.45; }
@@ -60,7 +66,7 @@ video { display:none; }
       <button id="buyGold" aria-pressed="false"><span>带金网出门<small>开局 40 秒不会破，还会引来一条闪光的</small></span><b>80 币</b></button>
     </div>
     <div class="row"><button class="btn" id="startBtn">开摄像头，去捞鱼</button></div>
-    <div class="row"><button class="btn ghost" id="learnBtn">先练一下</button><button class="btn ghost" id="dexBtn">图鉴</button><button class="btn ghost" id="tankBtn">我的鱼缸</button><button class="btn ghost" id="touchBtn">用手指玩</button></div>
+    <div class="row"><button class="btn ghost" id="learnBtn">先练一下</button><button class="btn ghost" id="dexBtn">图鉴</button><button class="btn ghost" id="tankBtn">我的鱼缸</button><button class="btn ghost" id="saveBtn">存档</button><button class="btn ghost" id="touchBtn">用手指玩</button></div>
     <p class="dim" id="msg">坐着站着都行，让摄像头看到你的手。第一次玩会先带你练一下。画面只留在你的设备里。</p>
   </div>
 </div>
@@ -81,6 +87,23 @@ video { display:none; }
     <div class="dexhead">装饰</div>
     <div class="shop" id="decoShop"></div>
     <div class="row"><button class="btn" id="tankClose">回小摊</button></div>
+  </div>
+</div>
+<div class="screen mid" id="saveScreen" hidden>
+  <div class="panel savepanel">
+    <h2>存档</h2>
+    <p class="dim">存档只存在这台设备的浏览器里。换设备的时候：在旧设备点「复制存档码」，把码发给自己；在新设备把码粘贴到下面，点「读取存档码」。</p>
+    <div class="row"><button class="btn" id="saveCopy">复制存档码</button></div>
+    <textarea id="saveOut" readonly hidden aria-label="存档码"></textarea>
+    <p class="dim savemsg" id="saveOutMsg"></p>
+    <textarea id="saveIn" placeholder="把存档码粘贴在这里" aria-label="粘贴存档码"></textarea>
+    <div class="row"><button class="btn ghost" id="saveLoad">读取存档码</button></div>
+    <p class="dim savemsg" id="saveInMsg"></p>
+    <div class="dexhead">清除存档</div>
+    <p class="dim">金币、图鉴、池子、鱼缸都会清空，从头开始。旧版的存档不受影响。</p>
+    <div class="row"><button class="btn ghost danger" id="saveClear">清除存档</button></div>
+    <p class="dim savemsg" id="saveClearMsg"></p>
+    <div class="row"><button class="btn" id="saveClose">回小摊</button></div>
   </div>
 </div>
 <div class="screen mid" id="dexScreen" hidden>
@@ -378,7 +401,7 @@ function stepLearn(dt) {
   else if (L.step === 4) { if ((net.big && L.t > 0.6) || L.t > 7) { if (net.big) sayText("对，这就是大网！", 4); endLearn(); } }
   function next() { L.step++; L.t = 0; if (ok()) I.bell(now(), 84, 0.08, 0.6, sfx()); }
 }
-function hideAll() { for (const id of ["startScreen", "endScreen", "dexScreen", "loadScreen", "tankScreen"]) $(id).hidden = true; }
+function hideAll() { for (const id of ["startScreen", "endScreen", "dexScreen", "loadScreen", "tankScreen", "saveScreen"]) $(id).hidden = true; }
 function begin() { if (testPond) pond = testPond;
   Beat.init(); layout(); hideAll();
   nets = PAPER; special = null;
@@ -760,8 +783,33 @@ const seg = () => document.querySelectorAll("#lvSeg button").forEach((b) => b.se
 $("lvSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) { lv = b.dataset.l; ST.set("scoop-lv", lv); seg(); } };
 $("startBtn").onclick = camera; $("learnBtn").onclick = () => { wantLearn = true; camera(); }; $("skipLearn").onclick = () => { if (phase === "learn") endLearn(); }; $("touchBtn").onclick = () => { mode = "touch"; begin(); };
 $("againBtn").onclick = () => (mode === "cam" ? camera() : begin()); $("homeBtn").onclick = home; $("loadCancel").onclick = () => { loadId++; $("loadScreen").hidden = true; home(); };
+const SAVE_KEYS = ["scoop2-coins", "scoop2-dex", "scoop2-var", "scoop2-ponds", "scoop2-pond", "scoop2-tank", "scoop2-learned", "best-scoop2-easy", "best-scoop2-normal"], SAVE_TAG = "捞金鱼存档";
+function saveSum(t) { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) % 1679616; return h.toString(36).padStart(4, "0"); }
+function makeSaveCode() { const d = {}; for (const k of SAVE_KEYS) { const v = ST.get(k, null); if (v != null) d[k] = v; } const b = btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, d })))); return `${SAVE_TAG}:${b}.${saveSum(b)}`; }
+function readSaveCode(txt) {
+  const m = String(txt).replace(/\s+/g, "").match(/[A-Za-z0-9+/=]{8,}\.[0-9a-z]{4}/); if (!m) return null; const [b, sum] = m[0].split(".");
+  if (saveSum(b) !== sum) return null; let o; try { o = JSON.parse(decodeURIComponent(escape(atob(b)))); } catch (e) { return null; } if (!o || o.v !== 1 || typeof o.d !== "object") return null;
+  const d = o.d, num = (v) => Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0, counts = (v) => { const r = {}; if (v && typeof v === "object") for (const [k, n] of Object.entries(v)) if (BYID[k] || k === "practice") r[k] = num(n); return r; };
+  const pd = Array.isArray(d["scoop2-ponds"]) ? d["scoop2-ponds"].filter((p) => PONDS[p]) : []; if (!pd.includes("lotus")) pd.unshift("lotus");
+  const tk = d["scoop2-tank"] || {}, tf = Array.isArray(tk.fish) ? tk.fish.filter((id) => typeof id === "string" && BYID[id.replace("*", "")]).slice(0, 12) : [], td = Array.isArray(tk.deco) ? tk.deco.filter((id) => DECO.some((x) => x.id === id)) : [];
+  return { "scoop2-coins": num(d["scoop2-coins"]), "scoop2-dex": counts(d["scoop2-dex"]), "scoop2-var": counts(d["scoop2-var"]), "scoop2-ponds": [...new Set(pd)], "scoop2-pond": pd.includes(d["scoop2-pond"]) ? d["scoop2-pond"] : "lotus", "scoop2-tank": { fish: [...new Set(tf)], deco: [...new Set(td)] }, "scoop2-learned": !!d["scoop2-learned"], "best-scoop2-easy": num(d["best-scoop2-easy"]), "best-scoop2-normal": num(d["best-scoop2-normal"]) };
+}
+function applySave(d) { for (const k of SAVE_KEYS) ST.set(k, d[k]); loadSaveState(); }
+function clearSave() { for (const k of SAVE_KEYS) try { localStorage.removeItem("ft-" + k); } catch (e) {} loadSaveState(); }
+function loadSaveState() { wallet = ST.get("scoop2-coins", 0); dex = ST.get("scoop2-dex", {}); dexVar = ST.get("scoop2-var", {}); ponds = ST.get("scoop2-ponds", ["lotus"]); pond = ST.get("scoop2-pond", "lotus"); tank = ST.get("scoop2-tank", { fish: [], deco: [] }); if (!tank.fish) tank.fish = []; if (!tank.deco) tank.deco = []; buy = { extra: false, gold: false }; tankFish = []; }
+let saveArm = null;
+function saveMsg(id, t, cls) { const e = $(id); e.textContent = t; e.className = "dim savemsg" + (cls ? " " + cls : ""); }
+function saveUI() { $("saveLoad").textContent = saveArm === "load" ? "再点一下，换成这个存档" : "读取存档码"; $("saveLoad").classList.toggle("armed", saveArm === "load"); $("saveClear").textContent = saveArm === "clear" ? "再点一下就清空，清了找不回来" : "清除存档"; $("saveClear").classList.toggle("armed", saveArm === "clear"); }
+function showSave() { hideAll(); saveArm = null; $("saveOut").hidden = true; $("saveOut").value = ""; $("saveIn").value = ""; for (const id of ["saveOutMsg", "saveInMsg", "saveClearMsg"]) saveMsg(id, ""); saveUI(); $("saveScreen").hidden = false; }
+$("saveBtn").onclick = showSave; $("saveClose").onclick = () => { saveArm = null; home(); };
+$("saveCopy").onclick = async () => { const c = makeSaveCode(), o = $("saveOut"); o.value = c; o.hidden = false; o.focus(); o.select(); let ok2 = false; try { await navigator.clipboard.writeText(c); ok2 = true; } catch (e) { try { ok2 = document.execCommand("copy"); } catch (e2) {} } saveMsg("saveOutMsg", ok2 ? "复制好了，发给自己就行" : "没能自动复制，长按上面的码，全选再复制", ok2 ? "ok" : ""); };
+$("saveIn").oninput = () => { if (saveArm === "load") { saveArm = null; saveUI(); } saveMsg("saveInMsg", ""); };
+$("saveLoad").onclick = () => { const d = readSaveCode($("saveIn").value); if (!d) { saveArm = null; saveUI(); saveMsg("saveInMsg", "这个码读不出来，看看是不是没复制全", "bad"); return; }
+  if (saveArm !== "load") { saveArm = "load"; saveUI(); saveMsg("saveInMsg", `码里有 ${d["scoop2-coins"]} 币、图鉴 ${Object.keys(d["scoop2-dex"]).filter((k) => k !== "practice").length} 种。读取会换掉这台设备上现在的存档。`); return; }
+  applySave(d); saveArm = null; saveUI(); $("saveIn").value = ""; saveMsg("saveInMsg", "读好了，存档换过来了", "ok"); };
+$("saveClear").onclick = () => { if (saveArm !== "clear") { saveArm = "clear"; saveUI(); saveMsg("saveClearMsg", ""); return; } clearSave(); saveArm = null; saveUI(); saveMsg("saveClearMsg", "清空了，回小摊从头开始", "ok"); };
 let dexFrom = "startScreen"; $("dexBtn").onclick = () => { dexFrom = "startScreen"; showDex(); }; $("dexBtn2").onclick = () => { dexFrom = "endScreen"; showDex(); }; $("dexClose").onclick = () => { hideAll(); $(dexFrom).hidden = false; if (dexFrom === "startScreen") shopUI(); };
-window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get learn() { return learn; }, endLearn, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, creature, setMode: (m) => (mode = m), get buy() { return buy; }, showDex, showTank, get order() { return order; }, set pond(v) { pond = v; }, get pond() { return pond; }, get tank() { return tank; }, varSprite, newOrder, get dexVar() { return dexVar; } };
+window.__game = { get phase() { return phase; }, get score() { return score; }, get nets() { return nets; }, get left() { return left; }, get got() { return got; }, get fish() { return fish; }, get special() { return special; }, get wallet() { return wallet; }, get dex() { return dex; }, get reveals() { return reveals; }, get learn() { return learn; }, endLearn, net, setNet, ingest, begin, step, finish, SP, get WL() { return WL; }, get R() { return R; }, creature, setMode: (m) => (mode = m), get buy() { return buy; }, showDex, showTank, get order() { return order; }, set pond(v) { pond = v; }, get pond() { return pond; }, get tank() { return tank; }, varSprite, newOrder, get dexVar() { return dexVar; }, makeSaveCode, readSaveCode, applySave, clearSave, get tankSave() { return tank; }, get pondsSave() { return ponds; } };
 }
 </script>
 </body>
