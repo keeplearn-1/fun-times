@@ -184,6 +184,8 @@
     <div class="list" id="bookZones"></div>
     <h3 id="bookCrTitle">海里的朋友</h3>
     <div class="chips" id="bookCr"></div>
+    <h3>学会的招式</h3>
+    <div class="chips" id="bookMv"></div>
     <h3>宝物</h3>
     <div class="chips" id="bookTr"></div>
     <p class="tip" id="bookWallet"></p>
@@ -209,7 +211,7 @@
 
   // ---------- save ----------
   const SKEY = "keli-deepsea-v1" + (TEST ? "-test" : "");
-  const S = Object.assign({ unlocked: 0, wallet: 0, seen: {}, treasures: {}, best: 0, tut: false, mins: 4, mute: false, start: 0, finale: false, hints: {}, visited: {} },
+  const S = Object.assign({ unlocked: 0, wallet: 0, seen: {}, treasures: {}, best: 0, tut: false, mins: 4, mute: false, start: 0, finale: false, hints: {}, visited: {}, moves: {} },
     (() => { try { return JSON.parse(localStorage.getItem(SKEY) || "{}"); } catch (e) { return {}; } })());
   const save = () => { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) {} };
   // #test&z=3 jumps straight to a deeper sea for checking (no camera needed)
@@ -238,6 +240,13 @@
     }
     return "rgb(3,9,21)";
   }
+  // each sea that opens teaches one more move, and that sea starts using it
+  const MOVES = [
+    { id: "crawl", zone: 1, name: "自由泳冲刺", guide: "crawl", need: 4, big: "两只手轮流往上伸，像自由泳", small: "一只手举过头顶再放下，换另一只，一下一下交替。洋流会把你往上推，靠它冲过去" },
+    { id: "twist", zone: 2, name: "转体躲漩涡", guide: "twist", need: 4, big: "双手抱胸，上身往左转、往右转", small: "腰和脚别动，只转肩膀，转到能看见旁边。被漩涡卷住时转 4 下就能挣脱" },
+    { id: "squat", zone: 3, name: "下蹲深潜", guide: "squat", need: 3, big: "往下蹲一下，再站起来", small: "背挺直，像坐椅子那样往后坐，头要留在画面里。蹲下去就猛地往下扎，能挖出沙里的大珍珠。这招要站着" },
+  ];
+  const pendingMoves = () => MOVES.filter((m) => m.zone <= S.unlocked && !S.moves[m.id]);
   const CREATURES = [
     { id: "school", name: "银光小鱼群", zone: 0, kind: "school", col: "#dff4ff", size: 9, speed: 0.12 },
     { id: "turtle", name: "慢吞吞海龟", zone: 0, kind: "turtle", col: "#6fbf73", size: 28, speed: 0.05 },
@@ -318,8 +327,9 @@
   // Works in camera pixel space, mirrored so "left on screen" is the player's left.
   let camW = 720, camH = 1280;
   const Det = { cal: null, vis: false, lastSeen: 0, sw: 0, cx: 0, sy: 0, pts: null, out: [-0.5, -0.5], outT: [0, 0], open: 0,
-    raised: false, raiseSince: 0, lean: 0, closed: false, state: "idle", tLeave: 0, pk: [-1, -1], wristsOK: false };
-  function detect(lm, now) {
+    raised: false, raiseSince: 0, lean: 0, closed: false, state: "idle", tLeave: 0, pk: [-1, -1], wristsOK: false,
+    wz: 0, crUp: [false, false], crSince: [0, 0], lastCrawl: -1, lastCrawlT: 0, tw: { on: false, dir: 0 }, sq: { on: false, t: 0, swMax: 1 }, rawSy: 0 };
+  function detect(lm, now, wl) {
     const ev = [];
     const P = (i) => { const p = lm[i]; return { x: (1 - p.x) * camW, y: p.y * camH, v: p.visibility == null ? 1 : p.visibility, off: p.x < -0.02 || p.x > 1.02 || p.y < -0.02 || p.y > 1.02 }; };
     const a = P(11), b = P(12), nose = P(0);
@@ -327,7 +337,12 @@
     const sh = [a, b], el = [P(13), P(14)], wr = [P(15), P(16)];
     const sw = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), cx = (a.x + b.x) / 2, sy = (a.y + b.y) / 2;
     const first = !Det.vis && now - Det.lastSeen > 1000;
-    Det.vis = true; Det.lastSeen = now;
+    Det.vis = true; Det.lastSeen = now; Det.rawSy = sy;
+    // which way the shoulders face: world landmarks when the camera gives them, else the image depth
+    let wz = null;
+    if (wl && wl[11] && wl[12]) { const A = wl[11], B = wl[12], dd = Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); if (dd > 0.05) wz = (B.z - A.z) / dd; }
+    else if (lm[11].z != null && lm[12].z != null) { const dx = lm[12].x - lm[11].x, dz = lm[12].z - lm[11].z, dd = Math.hypot(dx, dz); if (dd > 0.02) wz = dz / dd; }
+    if (wz != null) Det.wz = wz;
     Det.sw = first || !Det.sw ? sw : lerp(Det.sw, sw, 0.2);
     Det.cx = first || !Det.cx ? cx : lerp(Det.cx, cx, 0.35);
     Det.sy = first || !Det.sy ? sy : lerp(Det.sy, sy, 0.35);
@@ -347,9 +362,36 @@
     // arms over the head = swim up
     if (hi[0] && hi[1]) { if (!Det.raiseSince) Det.raiseSince = now; } else Det.raiseSince = 0;
     const wasR = Det.raised;
-    Det.raised = !!Det.raiseSince && now - Det.raiseSince > 150;
+    Det.raised = !!Det.raiseSince && now - Det.raiseSince > 300;
     if (Det.raised && !wasR) ev.push({ t: "raise" });
     if (!Det.raised && wasR) ev.push({ t: "lower" });
+    // freestyle: one arm reaches up over the shoulder while the other stays low, then swap
+    for (let k = 0; k < 2; k++) {
+      const up = (wr[k].v > 0.3 && wr[k].y < sh[k].y - 0.5 * s) || (wr[k].off && wr[k].y < 0 && wr[k].v > 0.05) || (el[k].v > 0.3 && el[k].y < sh[k].y - 0.35 * s);
+      const o2 = 1 - k, otherLow = !(wr[o2].v > 0.3) || wr[o2].y > sh[o2].y - 0.1 * s;
+      if (up && otherLow && !Det.raised) {
+        if (!Det.crSince[k]) Det.crSince[k] = now;
+        if (!Det.crUp[k] && now - Det.crSince[k] > 120) { Det.crUp[k] = true; ev.push({ t: "crawl", side: k, alt: Det.lastCrawl !== k }); Det.lastCrawl = k; Det.lastCrawlT = now; }
+      } else { Det.crSince[k] = 0; if (!up) Det.crUp[k] = false; }
+    }
+    // torso twist: the shoulder line turns toward or away from the camera
+    if (Det.cal) {
+      const ratio = sw / Det.cal.sw;
+      const twv = wz != null ? wz - (Det.cal.wz || 0) : 0;
+      const on = wz != null ? Math.abs(twv) > 0.42 : ratio < 0.78;
+      const off = wz != null ? Math.abs(twv) < 0.2 : ratio > 0.9;
+      if (on && !Det.tw.on && !Det.raised) { Det.tw.on = true; Det.tw.dir = Math.sign(twv) || 1; ev.push({ t: "twist", dir: Det.tw.dir }); }
+      else if (Det.tw.on && off) Det.tw.on = false;
+      // squat: shoulders drop well below where they stood
+      const dip = (sy - Det.cal.sy) / Det.cal.sw;
+      if (!Det.sq.on && dip > 0.55) { Det.sq.on = true; Det.sq.t = now; Det.sq.swMax = ratio; ev.push({ t: "squatdown" }); }
+      else if (Det.sq.on) {
+        Det.sq.swMax = Math.max(Det.sq.swMax, ratio);
+        if (dip < 0.25) { Det.sq.on = false; ev.push({ t: "squat", bent: Det.sq.swMax > 1.22 }); }
+        else if (now - Det.sq.t > 6000) Det.sq.on = false;
+      }
+      if (!Det.sq.on && dip < 0.25 && !Det.raised) Det.cal.sy += (sy - Det.cal.sy) * 0.02;
+    }
     const avg = (Det.out[0] + Det.out[1]) / 2;
     Det.open = lerp(Det.open, clamp((avg + 0.45) / 1.35), 0.5);
     // hands together in front of the chest
@@ -383,15 +425,15 @@
     return ev;
   }
   function calibrate() {
-    Det.cal = { cx: Det.cx, sw: Det.sw, ns: Det.pts ? (Det.sy - Det.pts.nose.y) / Det.sw : 0.6 };
+    Det.cal = { cx: Det.cx, sw: Det.sw, sy: Det.sy, wz: Det.wz || 0, ns: Det.pts ? (Det.sy - Det.pts.nose.y) / Det.sw : 0.6 };
     Det.lean = 0;
   }
 
   // ---------- puppet (for the guide figure and the no-camera test) ----------
-  function puppet(o, r, l) {
+  function puppet(o, r, l, c = 0, tw = 0, sq = 0) {
     const lm = []; for (let i = 0; i < 33; i++) lm.push({ x: 0.5, y: 0.5, visibility: 0 });
-    const cx = 0.5 + l * 0.08, sy = 0.56, half = 0.17, t = l * 0.025;
-    const SH = [{ x: cx - half, y: sy - t }, { x: cx + half, y: sy + t }];
+    const th = tw * 0.9, cx = 0.5 + l * 0.08, sy = 0.56 + sq * 0.18, half = 0.17 * Math.cos(th), t = l * 0.025;
+    const SH = [{ x: cx - half, y: sy - t, z: -0.17 * Math.sin(th) }, { x: cx + half, y: sy + t, z: 0.17 * Math.sin(th) }];
     const out = [];
     out[0] = { x: cx + l * 0.04, y: sy - 0.13 };
     for (let k = 0; k < 2; k++) {
@@ -401,12 +443,17 @@
       let w = { x: lerp(wC.x, wO.x, o), y: lerp(wC.y, wO.y, o) }, e = { x: lerp(eC.x, eO.x, o), y: lerp(eC.y, eO.y, o) };
       const wR = { x: sh.x + dir * 0.02, y: sy - 0.3 }, eR = { x: sh.x + dir * 0.06, y: sy - 0.14 };
       w = { x: lerp(w.x, wR.x, r), y: lerp(w.y, wR.y, r) }; e = { x: lerp(e.x, eR.x, r), y: lerp(e.y, eR.y, r) };
+      const cu = k ? Math.max(0, c) : Math.max(0, -c), cdn = k ? Math.max(0, -c) : Math.max(0, c);
+      const wU = { x: sh.x + dir * 0.01, y: sy - 0.32 }, eU = { x: sh.x + dir * 0.05, y: sy - 0.16 };
+      const wD = { x: sh.x + dir * 0.05, y: sy + 0.24 }, eD = { x: sh.x + dir * 0.04, y: sy + 0.12 };
+      w = { x: lerp(lerp(w.x, wU.x, cu), wD.x, cdn), y: lerp(lerp(w.y, wU.y, cu), wD.y, cdn) };
+      e = { x: lerp(lerp(e.x, eU.x, cu), eD.x, cdn), y: lerp(lerp(e.y, eU.y, cu), eD.y, cdn) };
       out[11 + k] = sh; out[13 + k] = e; out[15 + k] = w;
     }
-    for (const i of [0, 11, 12, 13, 14, 15, 16]) lm[i] = { x: 1 - out[i].x, y: out[i].y, visibility: 0.99 };
+    for (const i of [0, 11, 12, 13, 14, 15, 16]) lm[i] = { x: 1 - out[i].x, y: out[i].y, z: out[i].z || 0, visibility: 0.99 };
     return lm;
   }
-  const SIM = { o: 0, r: 0, l: 0, st: -1, dur: 1.6, max: 1, keys: {} };
+  const SIM = { o: 0, r: 0, l: 0, st: -1, dur: 1.6, max: 1, keys: {}, cp: null, tp: null, twDir: 1, sp: null };
   function simStroke(dur, max) { if (SIM.st < 0) { SIM.st = 0; SIM.dur = dur; SIM.max = max; } }
   function simLm(dt) {
     if (SIM.st >= 0) {
@@ -418,7 +465,11 @@
     SIM.r += ((K.w || K.arrowup ? 1 : 0) - SIM.r) * Math.min(1, dt * 8);
     const lt = (K.a || K.arrowleft ? -1 : 0) + (K.d || K.arrowright ? 1 : 0);
     SIM.l += (lt - SIM.l) * Math.min(1, dt * 6);
-    return puppet(SIM.o, SIM.r, SIM.l);
+    const pulse = (P, len) => { if (!P) return 0; P.t += dt; return P.t >= len ? 0 : Math.sin(Math.PI * P.t / len); };
+    const c = SIM.cp ? SIM.cp.side * pulse(SIM.cp, 0.55) : 0; if (SIM.cp && SIM.cp.t >= 0.55) SIM.cp = null;
+    const tw = SIM.tp ? SIM.tp.dir * pulse(SIM.tp, 0.9) : 0; if (SIM.tp && SIM.tp.t >= 0.9) SIM.tp = null;
+    const sq = SIM.sp ? pulse(SIM.sp, 1.4) : 0; if (SIM.sp && SIM.sp.t >= 1.4) SIM.sp = null;
+    return puppet(SIM.o, SIM.r, SIM.l, c, tw, sq);
   }
   if (TEST) {
     addEventListener("keydown", (e) => {
@@ -426,11 +477,15 @@
       if (k === " " || k === "s") simStroke(1.6, 1);
       if (k === "f") simStroke(0.55, 1);
       if (k === "g") simStroke(1.6, 0.55);
+      if (k === "q" && !SIM.cp) SIM.cp = { side: -1, t: 0 };
+      if (k === "e" && !SIM.cp) SIM.cp = { side: 1, t: 0 };
+      if (k === "t" && !SIM.tp) { SIM.tp = { dir: SIM.twDir, t: 0 }; SIM.twDir *= -1; }
+      if (k === "x" && !SIM.sp) SIM.sp = { t: 0 };
       if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
     });
     addEventListener("keyup", (e) => { SIM.keys[e.key.toLowerCase()] = false; });
     const tk = document.createElement("div"); tk.className = "testkeys";
-    tk.textContent = "测试：空格=划水 F=太快 G=太小 A/D=左右歪 W=举手";
+    tk.textContent = "测试：空格=划水 F=太快 G=太小 A/D=歪 W=举手 Q/E=自由泳 T=转体 X=下蹲";
     document.body.appendChild(tk);
   }
 
@@ -479,7 +534,7 @@
   let paused = false, lost = false;
   const G = { d: 6, vd: 0, x: 0.5, ox: 100, carried: 0, deepZone: 0, curZone: 0, timeLeft: 240, items: [], gen: 0, crs: [], crT: 2,
     stung: 0, ang: 0, kick: 0, armO: 0, bub: [], fx: [], cd: {}, breathT: 0, slideFrom: 0, slideTo: 0, slideT: 0, chest: null,
-    dived: false, banner: null, shrugT: 0, oxWarned: false, stats: null, fromTut: false, guideMode: "stroke", blocked: false };
+    dived: false, banner: null, shrugT: 0, sprint: 0, dash: 0, dashCD: 0, whirl: null, whirlCD: 0, spin: 0, inCurrent: false, oxWarned: false, stats: null, fromTut: false, guideMode: "stroke", blocked: false };
   const snow = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), z: rand(0.3, 1), s: rand(0.6, 2) }));
 
   const gateDepth = () => (S.unlocked < ZONES.length - 1 ? ZONES[S.unlocked + 1].top : FLOOR);
@@ -496,6 +551,11 @@
     while (G.gen < limit) {
       const dep = G.gen; G.gen += 3;
       const z = zoneAt(dep), Z = ZONES[z];
+      if (z >= 1 && S.moves.crawl && dep > Z.top + 6 && dep + 8 < limit && Math.random() < 0.07 && !G.items.some((it) => it.type === "current" && Math.abs(it.depth - dep) < 20)) {
+        G.items.push({ type: "current", depth: dep, h: 5, ph: rand(0, TAU) }); G.gen += 5; continue;
+      }
+      if (z >= 2 && S.moves.twist && Math.random() < 0.07) G.items.push({ type: "whirl", depth: dep + 1.5, x: rand(0.22, 0.78), ph: rand(0, TAU) });
+      else if (z >= 3 && S.moves.squat && Math.random() < 0.07) { G.items.push({ type: "big", depth: dep + 1.5, x: rand(0.2, 0.8), ph: rand(0, TAU) }); continue; }
       if (Math.random() < 0.72) {
         if (Math.random() < 0.55) addPearl(dep, rand(0.14, 0.86), z);
         else {
@@ -515,17 +575,46 @@
     G.items = G.items.filter((it) => it.depth > G.d - 14 && !it.gone);
   }
 
-  function newStats() { return { strokes: 0, good: 0, rises: 0, maxD: 0, pearls: 0, newSeen: [], unlocked: [], stings: 0 }; }
+  function newStats() { return { strokes: 0, good: 0, rises: 0, maxD: 0, pearls: 0, newSeen: [], unlocked: [], stings: 0, crawls: 0, twists: 0, squats: 0 }; }
 
   function startRound() {
     const sz = clamp(S.start | 0, 0, S.unlocked);
     G.d = 0; G.vd = 0; G.x = 0.5; G.ox = 100; G.carried = 0; G.deepZone = sz; G.curZone = sz; G.timeLeft = S.mins * 60;
     G.items = []; G.crs = []; G.bub = []; G.fx = []; G.stung = 0; G.dived = false; G.oxWarned = false; G.stats = newStats(); G.blocked = false;
+    G.sprint = 0; G.dash = 0; G.dashCD = 0; G.whirl = null; G.whirlCD = 0; G.inCurrent = false;
     paused = false; showHud(true); keepAwake(true);
     if (AU.amb) AU.amb.gain.setTargetAtTime(0.22, AU.ctx.currentTime, 0.5);
-    if (TEST && /[#&]f=1/.test(location.hash)) { phase = "slide"; G.slideFrom = 0; G.slideTo = gateDepth() - 6; G.slideT = 0; G.deepZone = zoneAt(G.slideTo); return; }
-    if (sz > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[sz].top + 1; G.slideT = 0; toast(`顺着下潜绳滑到「${ZONES[sz].name}」`); }
+    if (TEST && /[#&]f=1/.test(location.hash)) { phase = "slide"; G.slideFrom = 0; G.slideTo = gateDepth() - 6; G.slideT = 0; G.deepZone = zoneAt(G.slideTo); }
+    else if (sz > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[sz].top + 1; G.slideT = 0; toast(`顺着下潜绳滑到「${ZONES[sz].name}」`); }
     else { phase = "dive"; resetItems(1); hintOnce("start", "两手胸前合拢，往两边划开再收回，就往下游了"); }
+    startLearn(phase);
+  }
+
+  // ---------- learning a new move ----------
+  const L = { m: null, count: 0, t: 0, after: "dive" };
+  function startLearn(after) {
+    const m = pendingMoves()[0]; if (!m) return false;
+    L.m = m; L.count = 0; L.t = 0; L.after = after; phase = "learn";
+    $("tutBox").hidden = false; $("skipBtn").hidden = false; $("skipBtn").textContent = "先跳过";
+    learnShow(); SFX.chest(); return true;
+  }
+  function learnShow() {
+    $("tutStep").textContent = `新招式 · ${L.m.name}`; $("tutBig").textContent = L.m.big; $("tutSmall").textContent = L.m.small;
+    $("tutProg").textContent = `${L.count} / ${L.m.need}`;
+  }
+  function endLearn() {
+    S.moves[L.m.id] = 1; save();
+    $("tutBox").hidden = true; $("skipBtn").hidden = true;
+    if (!startLearn(L.after)) { phase = L.after; toast("新招学好啦，后面的海里会用上", 2400); }
+  }
+  function learnEvent(e) {
+    const id = L.m.id; let ok = false;
+    if (id === "crawl" && e.t === "crawl") { if (e.alt || L.count === 0) ok = true; else floatText("换另一只手", "#ffd3a6"); }
+    else if (id === "twist" && e.t === "twist") ok = true;
+    else if (id === "squat" && e.t === "squat") { ok = true; if (e.bent) floatText("背挺直，屁股往后坐", "#ffd3a6"); }
+    if (!ok) return;
+    L.count++; G.kick = 1; SFX.ok(); if (id !== "squat" || !e.bent) floatText(L.count >= L.m.need ? "学会啦！" : "好！", "#ffe58a"); learnShow();
+    if (L.count >= L.m.need) setTimeout(() => { if (phase === "learn") endLearn(); }, 700);
   }
   function hintOnce(k, text) { if (!S.hints[k]) { S.hints[k] = 1; save(); toast(text, 3600); } }
   function showHud(on) { $("hud").hidden = !on; }
@@ -545,14 +634,42 @@
     SFX.stroke();
     for (let i = 0; i < 6; i++) G.bub.push({ depth: G.d - 0.8 + rand(-0.4, 0.4), x: G.x * W + rand(-14, 14), r: rand(2, 5), vy: rand(1.2, 2.4) });
   }
+  function onCrawl(e) {
+    if (G.whirl) return;
+    const f = e.alt ? 1 : 0.5;
+    G.vd = Math.max(G.vd, 0) + (G.inCurrent ? 3.0 : 2.2) * f; G.sprint = 0.9; G.kick = 1; G.stats.crawls++;
+    if (!e.alt && cdOK("alt", 2500)) floatText("两只手轮流来", "#ffd3a6");
+    else if (G.inCurrent) floatText("冲！", "#7ff0d0");
+    whoosh(0.35, 900, 0.4);
+    for (let i = 0; i < 4; i++) G.bub.push({ depth: G.d - 0.6 + rand(-0.3, 0.3), x: G.x * W + rand(-12, 12), r: rand(2, 4), vy: rand(1.2, 2.2) });
+  }
+  function onTwist(e) {
+    G.stats.twists++;
+    if (!G.whirl) return;
+    G.whirl.n++; SFX.tick();
+    if (G.whirl.n >= 4) { G.whirl.it.gone = true; G.whirl = null; G.whirlCD = 1.5; G.vd = 3.5; floatText("挣脱了！", "#7ff0d0"); SFX.ok(); }
+    else floatText(`拧出来 ${G.whirl.n} / 4`, "#ffe58a");
+  }
+  function onDash() {
+    if (G.dashCD > 0 || G.whirl) return;
+    G.vd = Math.max(G.vd, 0) + 7; G.dash = 1.1; G.dashCD = 1.0; G.kick = 1;
+    floatText("深潜！", "#7ff0d0"); whoosh(0.6, 500, 0.7);
+    for (let i = 0; i < 10; i++) G.bub.push({ depth: G.d - rand(0, 2), x: G.x * W + rand(-16, 16), r: rand(2, 5), vy: rand(1.5, 3) });
+  }
   function floatText(t, col) { G.fx.push({ t, col, x: G.x * W, y: H * 0.38 - 70, age: 0 }); }
   function bodyEvents(evs) {
     for (const e of evs) {
       if (phase === "tutorial") { tutEvent(e); continue; }
+      if (phase === "learn") { learnEvent(e); continue; }
       if (phase !== "dive") continue;
-      if (e.t === "stroke") onStroke(e);
-      else if (e.t === "small" && cdOK("small", 2500)) { floatText("再张开一点，划到肩膀外面", "#ffd3a6"); SFX.weak(); }
-      else if (e.t === "onesided" && cdOK("one", 3000)) { floatText("两只手一起划", "#ffd3a6"); SFX.weak(); }
+      const crawling = performance.now() - Det.lastCrawlT < 1500;
+      if (e.t === "stroke") { if (!G.whirl) onStroke(e); }
+      else if (e.t === "small" && !crawling && cdOK("small", 2500)) { floatText("再张开一点，划到肩膀外面", "#ffd3a6"); SFX.weak(); }
+      else if (e.t === "onesided" && !crawling && cdOK("one", 3000)) { floatText("两只手一起划", "#ffd3a6"); SFX.weak(); }
+      else if (e.t === "crawl" && S.moves.crawl) onCrawl(e);
+      else if (e.t === "twist" && S.moves.twist) onTwist(e);
+      else if (e.t === "squatdown" && S.moves.squat) onDash();
+      else if (e.t === "squat" && S.moves.squat) { G.stats.squats++; if (e.bent && cdOK("bent", 8000)) floatText("背挺直，屁股往后坐", "#ffd3a6"); }
       else if (e.t === "raise" && G.d > 2) G.stats.rises++;
     }
   }
@@ -571,12 +688,13 @@
 
     if (phase === "menu") { G.d = 6 + Math.sin(now / 4000) * 2; G.x = 0.5 + Math.sin(now / 2600) * 0.15; updCreatures(dt); return; }
     if (phase === "tutorial" || phase === "calib") { updTut(dt, now); return; }
+    if (phase === "learn") { L.t += dt; G.x += (0.5 + Det.lean * 0.4 - G.x) * (1 - Math.exp(-6 * dt)); G.vd = 0; updCreatures(dt); return; }
     if (phase === "summary") return;
     const inRound = ["dive", "breathe", "slide", "rescue", "ending", "chest"].includes(phase);
     if (!inRound) return;
     if (phase === "dive" || phase === "breathe" || phase === "slide") {
       G.timeLeft = Math.max(0, G.timeLeft - dt);
-      if (G.timeLeft <= 0 && phase === "dive") { phase = "ending"; toast("时间到啦，慢慢浮上去"); }
+      if (G.timeLeft <= 0 && phase === "dive") { phase = "ending"; G.whirl = null; toast("时间到啦，慢慢浮上去"); }
     }
     if (AU.lp) AU.lp.frequency.setTargetAtTime(lerp(900, 220, clamp(G.d / 300)), AU.ctx.currentTime, 0.3);
 
@@ -589,7 +707,7 @@
     } else if (phase === "breathe") {
       G.breathT += dt; G.ox = Math.min(100, G.ox + dt * 55);
       if (G.breathT >= 2.8) {
-        if (Det.cal && Det.vis) { Det.cal.cx = Det.cx; Det.cal.sw = lerp(Det.cal.sw, Det.sw, 0.5); }
+        if (Det.cal && Det.vis) { Det.cal.cx = Det.cx; Det.cal.sw = lerp(Det.cal.sw, Det.sw, 0.5); Det.cal.sy = Det.rawSy || Det.sy; Det.cal.wz = Det.wz || 0; }
         G.ox = 100; G.oxWarned = false;
         if (G.timeLeft <= 0) { finishRound(); return; }
         if (G.deepZone > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[G.deepZone].top + 1; G.slideT = 0; toast(`抓着下潜绳，滑回「${ZONES[G.deepZone].name}」`, 2000); }
@@ -605,12 +723,26 @@
 
   function updDive(dt, now) {
     const raised = Det.raised;
+    G.sprint = Math.max(0, G.sprint - dt); G.dash = Math.max(0, G.dash - dt); G.dashCD = Math.max(0, G.dashCD - dt); G.whirlCD = Math.max(0, G.whirlCD - dt);
+    // caught in a whirlpool: spin in place until four twists free you
+    if (G.whirl) {
+      const w = G.whirl; w.t += dt; G.spin += dt * 7;
+      G.x = lerp(G.x, w.it.x, 1 - Math.exp(-5 * dt)); G.d = lerp(G.d, w.it.depth, 1 - Math.exp(-5 * dt)); G.vd = 0;
+      G.ox -= dt * (100 / 45) * 0.6;
+    }
     // steering
     const tx = 0.5 + Det.lean * 0.4;
-    G.x += (tx - G.x) * (1 - Math.exp(-6 * dt));
-    if (raised) { const vUp = -Math.max(5, G.d / 2.2); G.vd += (vUp - G.vd) * (1 - Math.exp(-3 * dt)); if (Math.random() < dt * 25) G.bub.push({ depth: G.d + 0.5, x: G.x * W + rand(-14, 14), r: rand(2, 4), vy: rand(1, 2) }); }
+    if (!G.whirl) G.x += (tx - G.x) * (1 - Math.exp(-6 * dt));
+    // currents push back up; freestyle sprints through
+    const cur = G.items.find((it) => it.type === "current" && G.d >= it.depth - 0.5 && G.d <= it.depth + it.h);
+    G.inCurrent = !!cur;
+    if (cur) { hintOnce("current", "洋流把你往上推！两只手轮流往上伸，用自由泳冲过去"); if (!cur.met) { cur.met = true; floatText("洋流！", "#9fe3ff"); } }
+    if (G.whirl) {}
+    else if (raised) { const vUp = -Math.max(5, G.d / 2.2); G.vd += (vUp - G.vd) * (1 - Math.exp(-3 * dt)); if (Math.random() < dt * 25) G.bub.push({ depth: G.d + 0.5, x: G.x * W + rand(-14, 14), r: rand(2, 4), vy: rand(1, 2) }); }
+    else if (cur && G.sprint <= 0 && G.dash <= 0) G.vd += (-2.2 - G.vd) * (1 - Math.exp(-3 * dt));
     else G.vd += (-0.35 - 1.1 * G.vd) * dt;
     G.d += G.vd * dt;
+    for (const it of G.items) if (it.type === "current" && !it.passed && G.d > it.depth + it.h) { it.passed = true; floatText("冲过洋流了！", "#7ff0d0"); SFX.ok(); }
     if (G.d > 3) G.dived = true;
     const gd = gateDepth();
     G.blocked = false;
@@ -629,7 +761,7 @@
     if (G.ox < 30 && !G.oxWarned) { G.oxWarned = true; SFX.warn(); toast("氧气不多了！双手举过头顶，往上游换气", 3200); }
     if (G.ox < 30 && cdOK("warnbeep", 4000)) SFX.warn();
     if (G.ox <= 0) {
-      G.ox = 0; phase = "rescue";
+      G.ox = 0; phase = "rescue"; G.whirl = null;
       const lostP = Math.ceil(G.carried / 2); G.carried -= lostP;
       toast(lostP ? `克里把你拉上来啦，掉了 ${lostP} 颗珍珠。氧气快没的时候，记得举手往上游` : "克里把你拉上来啦。氧气快没的时候，记得举手往上游", 3600);
       return;
@@ -653,6 +785,17 @@
         it.gone = true; const v = it.gold ? 3 : 1; G.carried += v;
         floatText(it.gold ? "+3 金珍珠" : "+1", it.gold ? "#ffe066" : "#fff3dc");
         it.gold ? SFX.gold() : SFX.pearl();
+      } else if (it.type === "whirl") {
+        if (!G.whirl && G.whirlCD <= 0 && dist < 46) {
+          G.whirl = { it, n: 0, t: 0 }; SFX.sting();
+          hintOnce("whirl", "被漩涡卷住了！双手抱胸，上身左右转 4 下，就能挣脱");
+          floatText("被漩涡卷住了！", "#ffd3a6");
+        }
+      } else if (it.type === "big") {
+        if (dist < R + 18) {
+          if (G.dash > 0) { it.gone = true; G.carried += 5; floatText("挖到大珍珠 +5", "#ffe066"); SFX.gold(); }
+          else if (cdOK("bighint", 4000)) { floatText("埋在沙里！蹲下深潜才挖得出来", "#ffd3a6"); hintOnce("big", "大珍珠埋在沙里。快游到它上面时往下蹲一下，深潜就能挖出来"); }
+        }
       } else if (it.type === "jelly") {
         if (dist < 150 && it.depth > G.d) nearJelly = true;
         if (dist < 30 && G.stung <= 0) {
@@ -686,6 +829,7 @@
         G.stats.unlocked.push(ZONES[c.zone].name);
         toast(`宝箱开啦！得到「${ZONES[c.zone].treasure}」，「${ZONES[c.zone].name}」的门打开了`, 3800);
         phase = "dive"; G.chest = null; G.gen = Math.max(G.gen, G.d + 3);
+        setTimeout(() => { if (phase === "dive") startLearn("dive"); }, 1500);
       }
     }
   }
@@ -704,6 +848,8 @@
     $("sStroke").textContent = st.strokes; $("sRise").textContent = st.rises;
     const notes = [];
     if (st.good) notes.push(`其中 ${st.good} 下划得又慢又开，很标准`);
+    const mv = [st.crawls ? `自由泳 ${st.crawls} 下` : "", st.twists ? `转体 ${st.twists} 次` : "", st.squats ? `下蹲 ${st.squats} 个` : ""].filter(Boolean);
+    if (mv.length) notes.push(mv.join("、"));
     if (st.unlocked.length) notes.push(`打开了：${st.unlocked.join("、")}`);
     if (st.newSeen.length) notes.push(`新认识：${st.newSeen.join("、")}`);
     notes.push(`珍珠一共存了 ${S.wallet} 颗`);
@@ -813,6 +959,7 @@
     }
   }
   $("skipBtn").onclick = () => {
+    if (phase === "learn") { endLearn(); return; }
     if (T.quick) { if (Det.vis) calibrate(); endTutorial(true); return; }
     if (Det.vis && !Det.cal) calibrate();
     endTutorial(true);
@@ -880,6 +1027,9 @@
     for (const it of G.items) {
       if (it.gone) continue; const y = wy(it.depth); if (y < -40 || y > H + 40) continue;
       if (it.type === "pearl") drawPearl(it.x * W, y, it.gold, t + it.ph);
+      else if (it.type === "current") drawCurrent(y, it.h * pxm, t + it.ph);
+      else if (it.type === "whirl") drawWhirl(it.x * W, y, t + it.ph, G.whirl && G.whirl.it === it);
+      else if (it.type === "big") drawBig(it.x * W, y, t + it.ph);
       else drawJelly(it.x * W, y, JELLY_COL[it.z], t + it.ph, it.z >= 3);
     }
     for (const o of G.crs) if (o.c.kind !== "whale") drawCreature(o, wy(o.depth), t);
@@ -889,7 +1039,11 @@
     // diver
     const up = Det.raised || G.vd < -1.5 || phase === "rescue" || phase === "ending" || phase === "breathe";
     G.ang = lerp(G.ang, up ? Math.PI : 0, 0.12);
-    if (phase !== "summary") drawDiver(G.x * W, phase === "breathe" ? Math.max(dY, y0 - 10) : dY, G.ang, G.armO, G.kick, t, G.stung);
+    if (G.dash > 0) {
+      g.strokeStyle = `rgba(220,245,255,${G.dash * 0.5})`; g.lineWidth = 2;
+      for (let i = 0; i < 6; i++) { const lx = G.x * W + (i - 2.5) * 10; g.beginPath(); g.moveTo(lx, dY - 50 - i * 7); g.lineTo(lx, dY - 120 - i * 7); g.stroke(); }
+    }
+    if (phase !== "summary") drawDiver(G.x * W, phase === "breathe" ? Math.max(dY, y0 - 10) : dY, G.ang + (G.whirl ? G.spin : 0), G.armO, G.kick, t, G.stung);
     // floating words
     g.textAlign = "center"; g.font = "700 18px " + getComputedStyle(document.body).fontFamily;
     for (const f of G.fx) { g.globalAlpha = clamp(1.4 - f.age); g.fillStyle = f.col; g.fillText(f.t, f.x, f.y - f.age * 30); }
@@ -914,19 +1068,23 @@
     }
     // guide figure + camera picture
     if (phase === "dive" || phase === "breathe" || phase === "slide" || phase === "rescue") {
-      let mode = "stroke";
-      if (phase === "dive" && (G.ox < 30 || G.blocked && gateCost() > G.carried + S.wallet)) mode = "rise";
+      let mode = "stroke", label = "蛙泳往下";
+      const ahead = (type, m) => G.items.some((it) => it.type === type && !it.gone && it.depth - G.d > -0.5 && it.depth - G.d < m && (type === "current" || Math.abs(it.x - G.x) < 0.3));
+      if (G.whirl) { mode = "twist"; label = `左右转 ${G.whirl.n} / 4`; }
+      else if (G.ox < 30 || G.blocked && gateCost() > G.carried + S.wallet) { mode = "rise"; label = G.ox < 30 ? "举过头顶往上游" : "浮上去换气"; }
+      else if (S.moves.crawl && (G.inCurrent || ahead("current", 4))) { mode = "crawl"; label = "轮流伸手冲过洋流"; }
+      else if (S.moves.squat && ahead("big", 7)) { mode = "squat"; label = "蹲下深潜挖珍珠"; }
       if (phase !== "dive") mode = "none";
       if (mode !== "none") {
-        const big = mode === "rise";
+        const big = mode !== "stroke";
         const gw = big ? Math.min(150, W * 0.36) : Math.min(118, W * 0.29);
-        drawGuide(W - gw - 10, 102, gw, gw * 1.15, mode, t, big ? (G.ox < 30 ? "举过头顶往上游" : "浮上去换气") : "蛙泳往下", big);
+        drawGuide(W - gw - 10, 102, gw, gw * (mode === "squat" ? 1.35 : 1.15), mode, t, label, big);
       }
       drawPip(10, H - 10, Math.min(110, W * 0.26), false, now);
     }
-    if (phase === "tutorial" || phase === "calib") {
-      const st = TUT[T.step];
-      const mode = st.guide === "left" && T.sub === 1 ? "right" : st.guide;
+    if (phase === "tutorial" || phase === "calib" || phase === "learn") {
+      const st = phase === "learn" ? { guide: L.m.guide } : TUT[T.step];
+      const mode = st.guide === "left" && T.sub === 1 && phase !== "learn" ? "right" : st.guide;
       const gw = Math.min(170, W * 0.42);
       drawGuide(W - gw - 12, H - gw * 1.2 - 70, gw, gw * 1.2, mode, t, "", true);
       drawPip(12, H - 70, Math.min(170, W * 0.42), true, now);
@@ -977,6 +1135,44 @@
     g.beginPath(); g.moveTo(x, y + 40);
     for (let k = 1; k <= 6; k++) g.lineTo(x + Math.sin(t * 1.3 + k * 0.7 + h * 6) * 8 * k / 3, y + 40 - k * 16);
     g.stroke();
+  }
+  function drawCurrent(y, hpx, t) {
+    g.save();
+    const gr2 = g.createLinearGradient(0, y, 0, y + hpx);
+    gr2.addColorStop(0, "rgba(150,230,255,0)"); gr2.addColorStop(0.5, "rgba(150,230,255,0.16)"); gr2.addColorStop(1, "rgba(150,230,255,0)");
+    g.fillStyle = gr2; g.fillRect(0, y, W, hpx);
+    g.strokeStyle = "rgba(210,245,255,0.55)"; g.lineWidth = 2; g.lineCap = "round";
+    for (let i = 0; i < 9; i++) {
+      const lx = ((i * 0.113 + 0.05) % 1) * W, ph = ((t * 0.9 + i * 0.37) % 1);
+      const ly = y + hpx * (1 - ph);
+      g.beginPath(); g.moveTo(lx, ly + 18); g.lineTo(lx, ly - 6); g.moveTo(lx - 5, ly); g.lineTo(lx, ly - 6); g.lineTo(lx + 5, ly); g.stroke();
+    }
+    g.fillStyle = "rgba(220,245,255,0.8)"; g.font = "700 13px " + getComputedStyle(document.body).fontFamily; g.textAlign = "left";
+    g.fillText("洋流", 10, y + hpx / 2);
+    g.restore();
+  }
+  function drawWhirl(x, y, t, caught) {
+    g.save(); g.translate(x, y);
+    const gl = g.createRadialGradient(0, 0, 4, 0, 0, 56); gl.addColorStop(0, "rgba(10,30,60,0.55)"); gl.addColorStop(1, "rgba(10,30,60,0)");
+    g.fillStyle = gl; circle(0, 0, 56); g.fill();
+    g.strokeStyle = caught ? "rgba(255,210,150,0.85)" : "rgba(200,235,255,0.7)"; g.lineWidth = 2.5; g.lineCap = "round";
+    for (let arm = 0; arm < 3; arm++) {
+      g.beginPath();
+      for (let j = 0; j <= 24; j++) { const a = -t * 4 + arm * TAU / 3 + j * 0.28, r = 4 + j * 2; j ? g.lineTo(Math.cos(a) * r, Math.sin(a) * r * 0.8) : g.moveTo(Math.cos(a) * r, Math.sin(a) * r * 0.8); }
+      g.stroke();
+    }
+    g.restore();
+  }
+  function drawBig(x, y, t) {
+    g.save(); g.translate(x, y);
+    g.fillStyle = "#6b5a3e"; g.beginPath(); g.ellipse(0, 10, 40, 16, 0, Math.PI, 0); g.fill();
+    g.fillStyle = "#8a7550"; g.beginPath(); g.ellipse(0, 10, 40, 6, 0, 0, TAU); g.fill();
+    const pg = g.createRadialGradient(-4, -4, 1, 0, 0, 13); pg.addColorStop(0, "#ffffff"); pg.addColorStop(1, "#d8c8f0");
+    g.fillStyle = pg; g.beginPath(); g.arc(0, 2, 13, Math.PI, 0); g.fill();
+    g.fillStyle = `rgba(255,255,255,${0.5 + 0.5 * Math.sin(t * 5)})`; drawStar(9, -12, "rgba(255,255,255,0.9)");
+    g.strokeStyle = "#ffd86b"; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, -46); g.lineTo(0, -26); g.moveTo(-6, -32); g.lineTo(0, -26); g.lineTo(6, -32); g.stroke();
+    g.fillStyle = "#ffd86b"; g.font = "700 12px " + getComputedStyle(document.body).fontFamily; g.textAlign = "center"; g.fillText("蹲", 0, -50);
+    g.restore();
   }
   function drawPearl(x, y, gold, t) {
     const pulse = 1 + Math.sin(t * 3) * 0.08, r = (gold ? 11 : 9) * pulse;
@@ -1163,7 +1359,7 @@
   function drawGuide(x, y, w, h, mode, t, label, big) {
     g.save();
     g.fillStyle = big ? "rgba(5,28,54,0.85)" : "rgba(5,28,54,0.6)"; rr(x, y, w, h, 14); g.fill();
-    if (big && mode === "rise") { g.strokeStyle = `rgba(255,216,107,${0.5 + 0.4 * Math.sin(t * 6)})`; g.lineWidth = 3; rr(x, y, w, h, 14); g.stroke(); }
+    if (big && mode !== "stroke") { g.strokeStyle = `rgba(255,216,107,${0.5 + 0.4 * Math.sin(t * 6)})`; g.lineWidth = 3; rr(x, y, w, h, 14); g.stroke(); }
     let o = 0, r = 0, l = 0, tag = "";
     if (mode === "stroke") {
       const p = (t % 2.4) / 2.4;
@@ -1173,9 +1369,13 @@
     else if (mode === "left") { l = -0.9 * ease((t % 2) / 0.6); tag = "往左歪"; }
     else if (mode === "right") { l = 0.9 * ease((t % 2) / 0.6); tag = "往右歪"; }
     else if (mode === "closed") tag = "合拢";
-    const lm = puppet(o, r, l);
-    const labH = label ? 40 : 24, figH = h - labH - 10;
-    const k = Math.min((w * 0.9) / 700, figH / (0.64 * 1280)), cx = x + w / 2, top = y + 8;
+    let c = 0, tw = 0, sq = 0;
+    if (mode === "crawl") { c = Math.sin((t % 1.3) / 1.3 * TAU); tag = c < 0 ? "左手往上" : "右手往上"; }
+    else if (mode === "twist") { tw = Math.sin(t * 2.4) * 0.95; tag = tw < 0 ? "往左转" : "往右转"; }
+    else if (mode === "squat") { const p = (t % 2.2) / 2.2; sq = p < 0.4 ? ease(p / 0.4) : p < 0.55 ? 1 : 1 - ease((p - 0.55) / 0.45); tag = sq > 0.5 ? "蹲下" : "站起"; }
+    const lm = puppet(o, r, l, c, tw, sq);
+    const labH = label ? 40 : 24, figH = h - labH - 10, spanY = mode === "squat" ? 0.92 : 0.64;
+    const k = Math.min((w * 0.9) / 700, figH / (spanY * 1280)), cx = x + w / 2, top = y + 8;
     const P = (i) => ({ x: cx + ((1 - lm[i].x) - 0.5) * 720 * k, y: top + (lm[i].y - 0.24) * 1280 * k });
     const nose = P(0), a = P(11), b = P(12);
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, lw = Math.max(3, 720 * k * 0.03);
@@ -1184,6 +1384,20 @@
     g.fillStyle = "#cfe9f9"; circle(nose.x, nose.y - 0.02 * 1280 * k, 0.055 * 1280 * k); g.fill();
     g.strokeStyle = "#ffd86b"; g.lineWidth = lw * 1.15;
     for (const [s0, e0, w0] of [[11, 13, 15], [12, 14, 16]]) { const p0 = P(s0), p1 = P(e0), p2 = P(w0); g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.lineTo(p2.x, p2.y); g.stroke(); g.fillStyle = "#ffd86b"; circle(p2.x, p2.y, lw * 1.1); g.fill(); }
+    if (mode === "squat") {
+      // legs: hips sink, knees bend outward, feet stay put
+      const hipY = my + 0.3 * 1280 * k, footY = top + (0.56 + 0.58 - 0.24) * 1280 * k;
+      g.strokeStyle = "#cfe9f9"; g.lineWidth = lw;
+      for (const sd of [-1, 1]) {
+        const hx = mx + sd * 0.05 * 720 * k, fx = mx + sd * 0.08 * 720 * k;
+        const kx = mx + sd * (0.07 + sq * 0.08) * 720 * k, ky = (hipY + footY) / 2 + sq * 0.02 * 1280 * k;
+        g.beginPath(); g.moveTo(hx, hipY); g.lineTo(kx, ky); g.lineTo(fx, footY); g.stroke();
+      }
+    }
+    if (mode === "twist") {
+      g.strokeStyle = "#7ff0d0"; g.lineWidth = 2.5; const ay = my + 0.12 * 1280 * k, rw = 0.2 * 720 * k;
+      g.beginPath(); g.ellipse(mx, ay, rw, rw * 0.28, 0, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    }
     if (mode === "rise") { g.strokeStyle = "#7ff0d0"; g.lineWidth = 3; const ax = x + w * 0.9, ay = y + h * 0.45; g.beginPath(); g.moveTo(ax, ay + 20); g.lineTo(ax, ay - 20); g.moveTo(ax - 7, ay - 12); g.lineTo(ax, ay - 20); g.lineTo(ax + 7, ay - 12); g.stroke(); }
     const fam = getComputedStyle(document.body).fontFamily;
     g.textAlign = "center"; g.fillStyle = "#ffd86b"; g.font = `700 ${Math.round(clamp(w * 0.11, 11, 16))}px ${fam}`;
@@ -1229,9 +1443,9 @@
     if (TEST) { if (phase !== "menu") evs = detect(simLm(dt), now); }
     else if (landmarker && video.readyState >= 2 && video.currentTime !== lastVT) {
       lastVT = video.currentTime; camW = video.videoWidth || camW; camH = video.videoHeight || camH;
-      try { const r = landmarker.detectForVideo(video, now); const lm = r.landmarks && r.landmarks[0]; if (lm) evs = detect(lm, now); else Det.vis = false; } catch (e) {}
+      try { const r = landmarker.detectForVideo(video, now); const lm = r.landmarks && r.landmarks[0]; if (lm) evs = detect(lm, now, r.worldLandmarks && r.worldLandmarks[0]); else Det.vis = false; } catch (e) {}
     }
-    const playing = ["dive", "chest", "breathe", "slide", "rescue", "ending"].includes(phase);
+    const playing = ["dive", "chest", "breathe", "slide", "rescue", "ending", "learn"].includes(phase);
     lost = playing && !TEST && now - Det.lastSeen > 900;
     $("lost").hidden = !lost || paused;
     if (!paused && !lost) { bodyEvents(evs); update(dt, now); }
@@ -1275,7 +1489,7 @@
   $("resumeBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; if (AU.ctx) AU.ctx.resume(); last = performance.now(); };
   $("endBtn").onclick = () => { paused = false; $("pauseScreen").hidden = true; if (AU.ctx) AU.ctx.resume(); finishRound(); };
   $("letterBtn").onclick = () => { $("letterScreen").hidden = true; paused = false; last = performance.now(); };
-  document.addEventListener("visibilitychange", () => { if (document.hidden && ["dive", "chest", "breathe", "slide", "rescue", "ending"].includes(phase) && !paused) $("pauseBtn").onclick(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && ["dive", "chest", "breathe", "slide", "rescue", "ending", "learn"].includes(phase) && !paused) $("pauseBtn").onclick(); });
   $("bookBtn").onclick = () => {
     const bz = $("bookZones"); bz.innerHTML = "";
     ZONES.forEach((z, i) => { const d = document.createElement("div"); d.innerHTML = "<b></b><span></span>"; d.querySelector("b").textContent = z.name; d.querySelector("span").textContent = i <= S.unlocked ? `${z.top}–${z.bottom} 米 · 已打开` : `要 ${z.cost} 颗珍珠开宝箱`; bz.appendChild(d); });
@@ -1284,6 +1498,8 @@
     $("bookCrTitle").textContent = `海里的朋友（${n} / ${CREATURES.length}）`;
     const bt = $("bookTr"); bt.innerHTML = "";
     ZONES.forEach((z, i) => { if (!z.treasure) return; const s = document.createElement("span"); if (S.treasures[i]) s.textContent = z.treasure; else { s.textContent = "？？？"; s.className = "no"; } bt.appendChild(s); });
+    const bm = $("bookMv"); bm.innerHTML = "";
+    for (const m of [{ name: "蛙泳划水" }, ...MOVES]) { const s2 = document.createElement("span"); const ok = !m.id || S.moves[m.id]; s2.textContent = ok ? m.name : `开「${ZONES[m.zone].name}」学`; if (!ok) s2.className = "no"; bm.appendChild(s2); }
     const fin = document.createElement("span"); if (S.finale) fin.textContent = "克里的信"; else { fin.textContent = "？？？"; fin.className = "no"; } bt.appendChild(fin);
     $("bookWallet").textContent = `存着 ${S.wallet} 颗珍珠 · 最深到过 ${S.best} 米`;
     $("book").hidden = false;
