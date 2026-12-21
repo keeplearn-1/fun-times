@@ -254,7 +254,7 @@ const LEVELS = {
 let lvKey = store.get("keli-balloon-lv", "normal"); if (!LEVELS[lvKey]) lvKey = "normal";
 let LV = LEVELS[lvKey];
 let mapIdx = clamp(store.get("keli-balloon-map", 0), 0, 2), M = MAPS[mapIdx];
-const unlocked = () => clamp(store.get("keli-balloon-unlock", 1), 1, 3);
+const unlocked = () => (location.hash.includes("map=") && location.hash.startsWith("#test") ? 3 : clamp(store.get("keli-balloon-unlock", 1), 1, 3));
 const det = window.BalloonDetect.create();
 // 踮脚：踮着的时候目标高度每秒 +RISE_V，一次最多 +RAISE_MAX；顶端停稳（≥0.8 秒）再送 +STEADY_BONUS
 // 下蹲：蹲着的时候目标高度每秒 -VENT_V。燃料按升高的米数扣。
@@ -1466,6 +1466,8 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 const _afterCalib = afterCalib;
 afterCalib = function () { if (resumeAfterWait) { resumeAfterWait = false; phase = "play"; chip(""); return; } _afterCalib(); };
 
+// 测试：网址加 #test&map=1 直接看第 2 张地图（不存进本机）
+{ const mm = testMode && location.hash.match(/map=(\d)/); if (mm) { mapIdx = clamp(+mm[1], 0, 2); M = MAPS[mapIdx]; } }
 resize(); setLevel(lvKey); g = newRun(); camX = g.b.x; showStart();
 requestAnimationFrame(loop);
 window.__balloon = { get g() { return g; }, get phase() { return phase; }, det, act, begin, onEvent, endGame, setMap, get T() { return T; }, update, currentHint, get M() { return M; }, LEVELS, set LV(v) { LV = v; }, get LV() { return LV; } };
