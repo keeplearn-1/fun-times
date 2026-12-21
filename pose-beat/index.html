@@ -43,7 +43,7 @@
 
 <div class="screen" id="startScreen">
   <h1>节奏摆姿势</h1>
-  <p class="lede">姿势卡片跟着音乐滑过来，<br>卡片进框的那一拍，摆好同样的姿势。</p>
+  <p class="lede">金框里出现姿势卡片，<br>外圈缩到框上的那一拍，摆好同样的姿势。</p>
   <div class="poseRow" id="poseRow"></div>
   <div class="panel">
     <button class="btn" id="fullBtn">完整一局</button>
@@ -54,8 +54,14 @@
       <button data-song="fast">快速<small>快</small></button>
       <button data-song="cool">拉伸<small>慢</small></button>
     </div>
+    <p class="dim" style="margin-top:14px">想多练腿和腰，可以加这些动作（混进歌里）：</p>
+    <div class="seg" id="extras">
+      <button data-ex="S" aria-pressed="false">下蹲</button>
+      <button data-ex="B" aria-pressed="false">侧弯腰</button>
+      <button data-ex="T" aria-pressed="false">左右转体</button>
+    </div>
     <div class="row"><button class="btn ghost" id="demoBtn">先看演示（不开摄像头）</button><button class="btn ghost" id="tutBtn">新手教学</button></div>
-    <p class="tips">手机竖着立稳，人往后站，让画面拍到<b>头、肩膀和举高的两只手</b>。只认上半身，脚不用进画面。<br>想多出点汗：脚下跟着拍子原地踏步（不计分）。</p>
+    <p class="tips">手机竖着立稳，人往后站，让画面拍到<b>头、肩膀和举高的两只手</b>。只认上半身，脚不用进画面。加了下蹲的话，蹲下时头也要在画面里。<br>想多出点汗：脚下跟着拍子原地踏步（不计分）。</p>
     <div class="msg" id="startMsg"></div>
   </div>
 </div>
@@ -66,8 +72,8 @@
   <div class="panel">
     <h2>怎么玩</h2>
     <ol>
-      <li>下面的轨道上，<b>姿势卡片</b>从右往左滑。</li>
-      <li>卡片滑进左边的<b>金色框</b>、外圈缩到最小，就是那一拍：这时候摆好卡片上的姿势。</li>
+      <li>下面的<b>金色框</b>里会出现姿势卡片，右边的小卡片是下一个。</li>
+      <li>框外面有一圈光，慢慢缩到框上，就是那一拍：这时候摆好卡片上的姿势。</li>
       <li>你身上会出现一个<b>蓝色小人</b>，照着它摆就对了。摆对了小人变绿。</li>
       <li>踩在拍子上是<b>完美</b>，晚一点是<b>不错</b>。左右以镜子里的你为准。</li>
     </ol>
@@ -173,18 +179,33 @@ const MUSIC = {
   },
 };
 
+// 勾上的可选动作，按一组一组插进谱里：下蹲一个，弯腰和转体左右成对（下一组反过来），左右还是一样多
+const GAP = { warm: 4, mid: 5, fast: 6 };
+function mixExtras(key, ids, ex) {
+  const on = ["S", "B", "T"].filter((k) => ex[k]); if (!on.length || !GAP[key]) return ids;
+  const flip = { B: false, T: false }, out = []; let k = 0;
+  ids.forEach((id, i) => {
+    out.push(id);
+    if ((i + 1) % GAP[key] === 0 && i < ids.length - 1) {
+      const e = on[k++ % on.length];
+      if (e === "S") out.push("S");
+      else { const a = e + "L", b = e + "R"; out.push(...(flip[e] ? [b, a] : [a, b])); flip[e] = !flip[e]; }
+    }
+  });
+  return out;
+}
 function buildSong(key, limit) {
   const S = Object.assign({}, SONGS[key]);
   S.spb = 60 / S.bpm;
   let ids = CHARTS[key].split(" "); if (limit) ids = ids.slice(0, limit);
+  ids = mixExtras(key, ids, isDemo ? {} : extras);
   S.notes = ids.map((id, i) => ({ id, t: (S.intro + i * S.every) * S.spb, beat: S.intro + i * S.every, kind: S.kind, dur: S.kind === "hold" ? S.every * S.spb : 0,
-    judged: false, res: null, okRun: 0, firstOk: null, held: 0, shownAt: 0 }));
+    judged: false, res: null, okRun: 0, firstOk: null, held: 0, shownAt: null, sawOff: i === 0, jst: null }));
   S.beats = S.intro + ids.length * S.every + (S.kind === "hold" ? 2 : 4);
   S.len = S.beats * S.spb;
   const sp = S.every * S.spb;
   S.early = Math.min(0.5, sp * 0.42);       // 拍子前多早开始看
   S.late = Math.min(0.8, sp * 0.6);         // 拍子后多久还算"不错"
-  S.lead = Math.max(2.3, sp * 1.8);         // 卡片提前多久出现
   return S;
 }
 
@@ -246,6 +267,22 @@ function track(now) {
   lastVideoTime = video.currentTime;
   let res; try { res = landmarker.detectForVideo(video, now); } catch { return; }
   ingest(res.landmarks && res.landmarks[0], now);
+  const wl = res.worldLandmarks && res.worldLandmarks[0];
+  if (wl && wl[11] && wl[12]) { const a = wl[11], b = wl[12], d = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z); body.wz = d > 0.05 ? (b.z - a.z) / d : null; } else body.wz = null;
+  adaptBase();
+}
+// 站直的样子（下蹲、转体都跟它比）。站着不动的时候慢慢跟上，人往前往后挪一点也不乱
+function measureBase() {
+  if (!body.ls || !body.rs || !body.nose) return null;
+  const mid = { x: (body.ls.x + body.rs.x) / 2, y: (body.ls.y + body.rs.y) / 2 }, w = Math.hypot(body.rs.x - body.ls.x, body.rs.y - body.ls.y);
+  return { w, neck: Math.max(10, Math.hypot(body.nose.x - mid.x, body.nose.y - mid.y)), midY: mid.y, midX: mid.x, off: (body.nose.x - mid.x) / Math.max(1, w), wz: body.wz != null ? body.wz : 0 };
+}
+const med = (a) => { const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
+function setBase(samples) { if (!samples.length) return; const B = {}; for (const k of Object.keys(samples[0])) B[k] = med(samples.map((m) => m[k])); body.base = B; }
+function adaptBase() {
+  const B = body.base, m = B && measureBase(); if (!m) return;
+  const M = PoseBeat.bodyM(body); if (!M || Math.abs(M.drop) > 0.15 || M.ratio < 0.93 || Math.abs(PoseBeat.leanOf(body)) > 0.08) return;
+  B.midY += (m.midY - B.midY) * 0.03; B.w += (m.w - B.w) * 0.015; B.neck += (m.neck - B.neck) * 0.015; B.off += (m.off - B.off) * 0.01; B.wz += (m.wz - B.wz) * 0.01;
 }
 const seen = () => body.ls && body.rs && performance.now() - body.seen < 700;
 
@@ -257,13 +294,16 @@ function botStep() {
   if (!bot.cur) bot.cur = tgt;
   const k = 1 - Math.exp(-Kit.dt * 14);
   for (const key of ["nose", "ls", "rs", "le", "lw", "re", "rw"]) bot.cur[key] = { x: lerp(bot.cur[key].x, tgt[key].x, k), y: lerp(bot.cur[key].y, tgt[key].y, k) };
-  Object.assign(body, bot.cur, { lh: null, rh: null, sw: a.sw, seen: performance.now() });
+  bot.cur.wz = (bot.cur.wz || 0) + ((tgt.wz || 0) - (bot.cur.wz || 0)) * k;
+  Object.assign(body, bot.cur, { lh: null, rh: null, sw: a.sw, seen: performance.now(), base: { w: a.sw, neck: a.sw * 0.65, midY: a.ls.y, midX: W / 2, off: 0, wz: 0 } });
 }
 function setFake(id) { bot.target = id && POSES[id] ? POSES[id] : REST; }
 
 // ---------------- 状态 ----------------
 let mode = "idle"; // idle | cal | play | break | end
 let plan = [], planIdx = 0, song = null, isDemo = false, wantTut = false;
+let moves = { squat: 0, bend: 0, twist: 0 };
+let extras = Object.assign({ S: false, B: false, T: false }, Beat.store.get("posebeat-extra", {}));
 let score = 0, combo = 0, maxCombo = 0, tally = { p: 0, g: 0, m: 0 }, songTally = null, raises = 0, holdSec = 0, activeSec = 0;
 let cal = null, lastHint = "", brTimer = 0, calDone = false;
 
@@ -279,7 +319,7 @@ function say(text) { if (Beat.muted || !("speechSynthesis" in window)) return; t
 async function begin(keys, opts = {}) {
   Beat.init();
   isDemo = !!opts.demo; plan = keys.slice(); planIdx = 0;
-  score = 0; combo = 0; maxCombo = 0; tally = { p: 0, g: 0, m: 0 }; raises = 0; holdSec = 0; activeSec = 0;
+  score = 0; combo = 0; maxCombo = 0; tally = { p: 0, g: 0, m: 0 }; raises = 0; holdSec = 0; activeSec = 0; moves = { squat: 0, bend: 0, twist: 0 };
   wantTut = !isDemo && (opts.tut || !Beat.store.get("posebeat-tut", false));
   Kit.clear();
   if (isDemo) { bot.on = true; bot.cur = null; setFake(null); hideAll(); return playSong(plan[0], { limit: opts.limit }); }
@@ -289,16 +329,17 @@ async function begin(keys, opts = {}) {
 }
 // 校准：先看到人，再举高双手、侧平举各停一下，确认手在画面里
 function startCal() {
-  hideAll(); mode = "cal"; cal = { step: 0, t: 0, ok: 0, since: performance.now(), wristsHigh: true };
+  hideAll(); mode = "cal"; cal = { step: 0, t: 0, ok: 0, since: performance.now(), samples: [] };
   $("skipBtn").hidden = true; say("站到能看见头和肩膀的地方");
 }
 function calStep(dt) {
   const steps = [
-    { need: () => seen(), hint: "往后站一点，让我看到你的头和肩膀", good: "看到你啦，站好…", hold: 0.8 },
+    { need: () => seen(), hint: "往后站一点，让我看到你的头和肩膀", good: "看到你啦，站直别动…", hold: 1 },
     { pose: "Y", hint: "举起两只手，举过头", good: "很好，停一下…", hold: 0.6 },
     { pose: "T", hint: "两只手往两边伸平", good: "很好，停一下…", hold: 0.6 },
   ];
   const s = steps[cal.step];
+  if (cal.step === 0 && seen()) { const m = measureBase(); if (m) cal.samples.push(m); }
   let ok, hint = s.hint;
   if (!seen()) { ok = false; hint = steps[0].hint; }
   else if (s.pose) { const r = evalPose(s.pose, body); ok = r.ok;
@@ -311,10 +352,11 @@ function calStep(dt) {
   if (cal.ok >= s.hold) nextCal();
 }
 function nextCal() {
+  if (cal.step === 0) setBase(cal.samples.slice(-25));
   cal.step++; cal.ok = 0; cal.since = performance.now(); Beat.I.marimba(Beat.t, 72 + cal.step * 4, 0.25, Beat.sfx);
   if (cal.step === 1 && !calDone) say("举起两只手");
   if (cal.step === 2) say("两手往两边伸平");
-  if (cal.step >= 3 || (calDone && cal.step >= 1)) { calDone = true; chip(""); afterCal(); }
+  if (cal.step >= 3 || (calDone && cal.step >= 1)) { calDone = true; if (!body.base) setBase([measureBase()].filter(Boolean)); chip(""); afterCal(); }
 }
 function afterCal() {
   $("skipBtn").hidden = true; chip("");
@@ -341,13 +383,13 @@ function playSong(key, opts = {}) {
 // 判定
 const LAT = () => (bot.on || testMode ? 0 : 0.15); // 摄像头和识别大概晚 0.15 秒
 function judge(n, res) {
-  n.judged = true; n.res = res;
+  n.judged = true; n.res = res; n.jst = Beat.now();
   const P = POSES[n.id];
   if (res === "p" || res === "g") {
     combo++; maxCombo = Math.max(maxCombo, combo);
     const base = res === "p" ? 100 : 50, add = Math.round(base * (1 + Math.min(combo, 20) * 0.05));
     songTally[res]++;
-    if (!song.isTut) { score += add; tally[res]++; raises += P.raise || 0; }
+    if (!song.isTut) { score += add; tally[res]++; raises += P.raise || 0; if (P.count) moves[P.count]++; }
     const t = Beat.t;
     if (res === "p") { Beat.I.bell(t, 88, 0.1, 0.6, Beat.sfx, 0.25); Beat.I.bell(t + 0.07, 95, 0.06, 0.5, Beat.sfx, 0.25); Beat.buzz(18); }
     else Beat.I.marimba(t, 79, 0.2, Beat.sfx);
@@ -378,10 +420,12 @@ function updatePlay(dt) {
   for (const n of song.notes) {
     if (n.judged) continue;
     if (n.kind === "hit") {
+      // 要先离开这个姿势、再摆进来才算（比如连着两个下蹲，中间要站起来）
+      const r = evalPose(n.id, body), okNow = r.ok && seen();
+      if (!okNow) n.sawOff = true;
       if (st < n.t - song.early) break;
-      const r = evalPose(n.id, body);
-      if (r.ok && seen()) { n.okRun += dt; if (n.okRun >= 0.1 && n.firstOk == null) n.firstOk = st - lat - 0.1; }
-      else { n.okRun = 0; if (!hint) hint = seen() ? r.hint : "我看不到你了，回到画面里"; }
+      if (okNow && n.sawOff) { n.okRun += dt; if (n.okRun >= 0.1 && n.firstOk == null) n.firstOk = st - lat - 0.1; }
+      else { n.okRun = 0; if (!hint) hint = !seen() ? "我看不到你了，回到画面里" : okNow ? (POSES[n.id].drop ? "先站起来，再蹲下去" : "先动一下，再摆回来") : r.hint; }
       if (n.firstOk != null) { const res = n.firstOk <= n.t + 0.25 ? "p" : "g"; if (st >= n.t - 0.05 || res === "g") judge(n, res); }
       else if (st > n.t + song.late) judge(n, "m");
       break;
@@ -425,7 +469,8 @@ function endGame() {
   $("endBest").textContent = isDemo ? "这是小人自己跳的。换你来的时候，照着身上的蓝色小人摆。" : b.isNew && b.old > 0 ? `新纪录！之前最高 ${b.old}` : `最高 ${b.best}`;
   $("endCounts").innerHTML = countsHTML(tally, plan.length === 1 && plan[0] === "cool");
   const min = Math.max(1, Math.round(activeSec / 60));
-  $("endTrained").textContent = isDemo ? "" : `这一局动了约 ${min} 分钟，摆了 ${tally.p + tally.g} 个姿势，手举过头 ${raises} 次${holdSec > 3 ? `，拉伸停住 ${Math.round(holdSec)} 秒` : ""}。最高连击 ${maxCombo}。`;
+  const mv = [moves.squat ? `下蹲 ${moves.squat} 次` : "", moves.bend ? `侧弯腰 ${moves.bend} 次` : "", moves.twist ? `转体 ${moves.twist} 次` : ""].filter(Boolean).join("，");
+  $("endTrained").textContent = isDemo ? "" : `这一局动了约 ${min} 分钟，摆了 ${tally.p + tally.g} 个姿势，手举过头 ${raises} 次${mv ? "，" + mv : ""}${holdSec > 3 ? `，拉伸停住 ${Math.round(holdSec)} 秒` : ""}。最高连击 ${maxCombo}。`;
   const lines = tally.m === 0 && tally.p + tally.g > 0 ? ["一个都没漏。克里在台下鼓掌，鼓得手都红了。", plan.length > 1 ? "一个不落跳完一整局，厉害！" : "全部跟上了！下次试试完整一局？"]
     : ["肩膀热起来了吧？喝口水。", "跟拍子跳舞这件事，你已经会了。", "克里说：明天还一起踩拍子。"];
   $("endLine").textContent = isDemo ? "" : Kit.pick(lines);
@@ -440,7 +485,7 @@ function readSafe() { const d = document.createElement("div"); d.style.cssText =
 readSafe(); addEventListener("resize", readSafe);
 function frameGeo() {
   const s = clamp(Math.min(W, H) * 0.2, 72, 118), y = H - SAB - s * 0.72 - 18;
-  return { x: Math.max(s * 0.75 + 12, W * 0.22), y, s };
+  return { x: Math.max(s * 0.75 + 12, W / 2 - s * 0.55), y, s };
 }
 function drawVideo(g) {
   if (bot.on || testMode || !stream || video.readyState < 2) {
@@ -472,6 +517,15 @@ function figure(g, id, cx, cy, size, color, lw) {
   seg(g, j.ls, j.rs); seg(g, j.ls, j.le); seg(g, j.le, j.lw); seg(g, j.rs, j.re); seg(g, j.re, j.rw);
   const hip = { x: (j.lh.x + j.rh.x) / 2, y: j.lh.y - sw * 0.5 }, mid = { x: (j.ls.x + j.rs.x) / 2, y: (j.ls.y + j.rs.y) / 2 };
   seg(g, mid, hip);
+  const P = POSES[id] || {};
+  if (P.drop) { // 弯着的腿
+    for (const d of [-1, 1]) { g.beginPath(); g.moveTo(hip.x + d * sw * 0.15, hip.y); g.lineTo(hip.x + d * sw * 0.75, hip.y + sw * 0.15); g.lineTo(hip.x + d * sw * 0.55, hip.y + sw * 0.75); g.stroke(); }
+  }
+  if (P.turn) { // 转身的弧形箭头
+    const r = sw * 1.1, y0 = j.nose.y - sw * 0.75, d = P.turn;
+    g.beginPath(); g.moveTo(cx - d * r * 0.7, y0 + r * 0.1); g.quadraticCurveTo(cx, y0 - r * 0.45, cx + d * r * 0.7, y0 + r * 0.1); g.stroke();
+    const tx = cx + d * r * 0.7, ty = y0 + r * 0.1; g.beginPath(); g.moveTo(tx, ty); g.lineTo(tx - d * sw * 0.32, ty - sw * 0.12); g.moveTo(tx, ty); g.lineTo(tx - d * sw * 0.12, ty - sw * 0.36); g.stroke();
+  }
   g.beginPath(); g.arc(j.nose.x, j.nose.y - sw * 0.05, sw * 0.32, 0, 6.29); g.fill();
   g.restore();
 }
@@ -489,39 +543,29 @@ function card(g, n, x, y, s, alpha, glow) {
 }
 function drawTrack(g, st) {
   const f = frameGeo(), s = f.s;
-  // 轨道
-  g.save(); g.fillStyle = "rgba(20,14,44,.55)"; rrect(g, 8, f.y - s * 0.8, W - 16, s * 1.6, s * 0.3); g.fill();
-  // 拍子点
-  const beatF = st / song.spb, ph = beatF - Math.floor(beatF);
-  const span = (W - f.x) / song.lead * song.spb;
-  g.fillStyle = "rgba(255,246,230,.25)";
-  for (let k = Math.ceil(beatF); k < beatF + song.lead / song.spb + 1; k++) { const x = f.x + (k - beatF) * span; if (x > W - 10) break; g.beginPath(); g.arc(x, f.y + s * 0.7, k % 4 === 0 ? 3.5 : 2, 0, 6.29); g.fill(); }
-  g.restore();
-  // 金色框，跟着拍子轻轻一跳
-  const pulse = Math.max(0, 1 - ph * 3.5);
-  g.save(); g.translate(f.x, f.y); g.strokeStyle = "#ffd36b"; g.lineWidth = 4 + pulse * 3; g.shadowColor = "#ffd36b"; g.shadowBlur = 12 + pulse * 18;
-  rrect(g, -s * 0.58 - pulse * 4, -s * 0.72 - pulse * 4, s * 1.16 + pulse * 8, s * 1.44 + pulse * 8, s * 0.2); g.stroke(); g.restore();
-  // 卡片
-  const cur = curNote(st);
-  for (let i = song.notes.length - 1; i >= 0; i--) {
-    const n = song.notes[i], dtn = n.t - st;
-    if (dtn > song.lead + 0.2) continue;
-    const fade = Math.max(0.45, song.late);
-    if (n.kind === "hit" && dtn < -fade) continue;
-    if (n.kind === "hold" && st > n.t + n.dur + 0.2) continue;
-    let x = f.x + Math.max(0, dtn) / song.lead * (W - f.x + s), a = 1, sc = 1;
-    if (dtn < 0 && n.kind === "hit") { const k = -dtn / fade; a = n.judged ? 1 - k : 1 - k * k; sc = 1 + (n.judged ? k * 0.25 : 0); }
-    if (dtn > song.lead - 0.4) a = clamp((song.lead + 0.2 - dtn) / 0.6, 0, 1);
-    card(g, n, x, f.y, s * sc * (n === cur ? 1 : 0.86), a, n === cur ? 0.6 + pulse * 0.4 : 0);
-    if (n.res && dtn < 0) { g.save(); g.globalAlpha = a; g.strokeStyle = n.res === "p" ? "#ffd36b" : n.res === "g" ? "#8fe8c0" : "#ff9fb2"; g.lineWidth = 5; rrect(g, x - s * sc / 2, f.y - s * sc * 0.62, s * sc, s * sc * 1.24, s * 0.16); g.stroke(); g.restore(); }
+  g.save(); g.fillStyle = "rgba(20,14,44,.55)"; rrect(g, 8, f.y - s * 0.8, W - 16, s * 1.6, s * 0.3); g.fill(); g.restore();
+  // 金框：卡片不滑动，直接在框里出现；拍子到的时候框轻轻亮一下
+  const beatF = st / song.spb, ph = beatF - Math.floor(beatF), pulse = Math.max(0, 1 - ph * 3) * 0.6;
+  g.save(); g.translate(f.x, f.y); g.strokeStyle = "#ffd36b"; g.lineWidth = 4 + pulse * 2; g.shadowColor = "#ffd36b"; g.shadowBlur = 10 + pulse * 14;
+  rrect(g, -s * 0.6, -s * 0.74, s * 1.2, s * 1.48, s * 0.2); g.stroke(); g.restore();
+  const cur = curNote(st), idx = cur ? song.notes.indexOf(cur) : song.notes.length;
+  // 刚判完的那张，原地淡出
+  const prev = song.notes[idx - 1];
+  if (prev && prev.jst != null && st - prev.jst < 0.45) {
+    const k = (st - prev.jst) / 0.45, a = 1 - k;
+    card(g, prev, f.x, f.y, s, a, 0);
+    g.save(); g.globalAlpha = a; g.strokeStyle = prev.res === "p" ? "#ffd36b" : prev.res === "g" ? "#8fe8c0" : "#ff9fb2"; g.lineWidth = 6; rrect(g, f.x - s / 2, f.y - s * 0.62, s, s * 1.24, s * 0.16); g.stroke(); g.restore();
   }
-  // 外圈：缩到框上就是那一拍
   if (cur) {
+    if (cur.shownAt == null) cur.shownAt = st;
+    const a = clamp((st - cur.shownAt) / 0.3, 0, 1) * (prev && prev.jst != null && st - prev.jst < 0.2 ? 0.4 : 1);
+    card(g, cur, f.x, f.y, s, a, 0.35 + pulse * 0.4);
+    // 外圈慢慢缩到框上：缩到底就是那一拍
     const dtn = cur.t - st, win = Math.max(song.every * song.spb, 1.2);
     g.save(); g.translate(f.x, f.y);
     if (cur.kind === "hit" && dtn > 0 && dtn < win) {
-      const k = dtn / win, r = s * (0.95 + k * 1.1);
-      g.strokeStyle = `rgba(255,211,107,${0.35 + (1 - k) * 0.6})`; g.lineWidth = 3 + (1 - k) * 4; g.beginPath(); g.arc(0, 0, r, 0, 6.29); g.stroke();
+      const k = dtn / win, r = s * (0.98 + k * 0.6);
+      g.strokeStyle = `rgba(255,211,107,${0.3 + (1 - k) * 0.65})`; g.lineWidth = 3 + (1 - k) * 4; g.beginPath(); g.arc(0, 0, r, 0, 6.29); g.stroke();
     }
     if (cur.kind === "hold" && st >= cur.t) {
       const k = clamp(cur.held / Math.max(1, cur.dur - 0.8), 0, 1);
@@ -530,6 +574,12 @@ function drawTrack(g, st) {
     }
     g.restore();
   }
+  // 右边：静止的「下一个」小卡片
+  const nx = song.notes[idx + 1];
+  const px = Math.min(W - s * 0.5, f.x + s * 1.45), sc = 0.66;
+  g.save(); g.textAlign = "center"; g.textBaseline = "middle"; g.font = `${Math.round(s * 0.17)}px ${FONT}`; g.fillStyle = "rgba(255,246,230,.7)";
+  g.fillText(nx ? "下一个" : idx < song.notes.length ? "最后一个" : "", px, f.y - s * 0.62); g.restore();
+  if (nx) { const a = cur && cur.shownAt != null ? clamp((st - cur.shownAt) / 0.3, 0, 1) : 1; card(g, nx, px, f.y + s * 0.12, s * sc, 0.85 * a, 0); }
 }
 // 身上的指导小人
 function drawGuide(g, st) {
@@ -537,9 +587,11 @@ function drawGuide(g, st) {
   const dtn = cur.t - st, win = Math.min(1.6, Math.max(0.9, song.every * song.spb * 0.9));
   let a = cur.kind === "hold" ? 1 : clamp(1 - (dtn - 0.1) / win, 0, 1);
   if (a <= 0) return;
-  const sw = body.sw || fakeAnchor().sw, fa = fakeAnchor();
-  const ls = body.ls || fa.ls, rs = body.rs || fa.rs;
-  const j = poseJoints(POSES[cur.id], ls, rs, sw); j.lh = j.rh = null;
+  let sw = body.sw || fakeAnchor().sw, fa = fakeAnchor();
+  let ls = body.ls || fa.ls, rs = body.rs || fa.rs;
+  const P = POSES[cur.id];
+  if (P.extra && body.base && body.ls && body.rs) { const B = body.base, mx = (body.ls.x + body.rs.x) / 2; sw = B.w; ls = { x: mx - sw / 2, y: B.midY }; rs = { x: mx + sw / 2, y: B.midY }; }
+  const j = poseJoints(P, ls, rs, sw); j.lh = j.rh = null;
   const ok = evalPose(cur.id, body).ok && seen();
   skeleton(g, j, ok ? `rgba(143,232,192,${0.85 * a})` : `rgba(169,216,255,${0.75 * a})`, Math.max(8, sw * 0.12), ok ? null : [sw * 0.18, sw * 0.12]);
 }
@@ -599,6 +651,11 @@ $("brWait").onclick = () => { clearInterval(brTimer); $("brGo").textContent = "�
 $("againBtn").onclick = () => begin(plan.length ? plan : FULL, { demo: isDemo, limit: isDemo ? 16 : 0 });
 $("homeBtn").onclick = () => backToStart();
 
+// 可选动作的开关，记住上次的选择
+document.querySelectorAll("#extras button").forEach((b) => {
+  const k = b.dataset.ex; b.setAttribute("aria-pressed", String(!!extras[k]));
+  b.onclick = () => { extras[k] = !extras[k]; b.setAttribute("aria-pressed", String(extras[k])); Beat.store.set("posebeat-extra", extras); };
+});
 // 开头的姿势图
 for (const id of ["Y", "T", "M", "L", "R", "F", "C", "SL"]) {
   const d = document.createElement("div"), c = document.createElement("canvas"); c.width = 128; c.height = 112;
