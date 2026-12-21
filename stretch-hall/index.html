@@ -45,6 +45,13 @@
   .seg button { flex:1; background:#fff; border:1px solid var(--line); color:var(--ink); border-radius:14px; padding:8px 4px; font-size:15px; font-family:inherit; cursor:pointer; }
   .seg button small { display:block; font-size:11px; color:var(--dim); }
   .seg button.on { background:#ffd76b; border-color:transparent; font-weight:700; }
+  .sec { font-family:var(--title); font-weight:400; font-size:22px; margin:8px 2px 8px; text-align:left; display:flex; justify-content:space-between; align-items:baseline; }
+  .sec small { font-family:var(--font); font-size:12.5px; color:var(--dim); }
+  .gal { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  .gal div { position:relative; border-radius:10px; overflow:hidden; aspect-ratio:4/3; background:#f1e6d4; display:grid; place-items:center; color:#c7ab84; font-size:20px; }
+  .gal canvas { width:100%; height:100%; display:block; }
+  .gal small { position:absolute; left:0; right:0; bottom:0; font-size:10.5px; background:rgba(255,255,255,.82); color:#3b2b22; text-align:center; line-height:1.5; }
+  #endPic { width:min(80vw,320px); border-radius:16px; box-shadow:0 6px 18px rgba(0,0,0,.15); display:block; margin:8px auto; }
   .tips { font-size:13.5px; color:var(--dim); line-height:1.65; text-align:left; margin:6px 4px 10px; }
   .tips b { color:var(--ink); }
   .btn { background:linear-gradient(#ffd97a,#ffb547); color:#4a2c00; border:none; border-radius:999px; font-size:20px; font-weight:700;
@@ -93,7 +100,12 @@
       <div class="stamps" id="stamps"></div>
       <div class="badges" id="badges"></div>
     </div>
+    <div class="sec">坐着做 <small>脖子、肩膀、腰侧、手臂</small></div>
     <div class="grid" id="lvGrid"></div>
+    <div class="sec">站着做 <small>拉腿和臀部 · 人往后站，拍到全身</small></div>
+    <div class="grid" id="standGrid"></div>
+    <div class="card"><h3>拼图图鉴 <small id="galCount"></small></h3><div class="gal" id="gal"></div>
+      <p class="tips" style="margin:8px 0 0">站着做的每一关拼一幅图。左右两边都做完才算拼好一块，停得稳图才会清楚，晃了会糊掉、往回退。</p></div>
     <div class="seg" id="lvSeg"><span>强度</span>
       <button data-v="easy">轻松<small>停得短</small></button><button data-v="normal" class="on">标准</button><button data-v="deep">深一点<small>停得久</small></button>
     </div>
@@ -126,6 +138,7 @@
 <div class="screen dim" id="endScreen" hidden>
   <h2 id="endTitle">今天的花开好了</h2>
   <div class="flowers" id="endFlowers"></div>
+  <canvas id="endPic" width="640" height="480" hidden></canvas>
   <div class="stats" id="endStats"></div>
   <p class="say" id="endLine"></p>
   <div class="row"><button class="btn" id="againBtn">再来一次</button></div>
@@ -216,7 +229,7 @@ function mapPoint(x, y) {
 
 // Everything is seen as in a mirror: "left" = the left of the screen = her own left.
 // yaw/roll/tilt > 0 means toward the left of the screen.
-const D = { faceT: -1e9, poseT: -1e9, yaw: 0, roll: 0, tilt: 0, headX: 0, sw: 0, w: false, wHint: "", down: true,
+const D = { P: null, mid: null, standT: -1e9, shake: 0, faceT: -1e9, poseT: -1e9, yaw: 0, roll: 0, tilt: 0, headX: 0, sw: 0, w: false, wHint: "", down: true,
   crossL: 0, crossR: 0, crossHint: "", wr: { L: { c: null, a: null, acc: 0 }, R: { c: null, a: null, acc: 0 } } };
 const base = { yaw: 0, roll: 0, tilt: 0, headX: 0 };
 function ingestFace(lm, now) {
@@ -237,6 +250,17 @@ function ingestPose(lm, now) {
   if (!lm) return;
   const vis = (i) => (lm[i].visibility == null ? 1 : lm[i].visibility);
   const g = (i, th = 0.5) => (vis(i) > th ? mapPoint(lm[i].x, lm[i].y) : null);
+  // whole body, for the standing rooms, and how much the body is swaying
+  const SPI = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24, lk: 25, rk: 26, la: 27, ra: 28 }, P = {};
+  for (const k in SPI) { const q = lm[SPI[k]]; if (q) { const m = mapPoint(q.x, q.y); P[k] = { x: m.x, y: m.y, z: q.z, v: vis(SPI[k]) }; } }
+  const okp = (q) => q && q.v > 0.35;
+  if (okp(P.ls) && okp(P.rs) && okp(P.lh) && okp(P.rh)) {
+    const mid = { x: (P.ls.x + P.rs.x + P.lh.x + P.rh.x) / 4, y: (P.ls.y + P.rs.y + P.lh.y + P.rh.y) / 4 }, tor = Math.max(30, Math.abs(P.lh.y + P.rh.y - P.ls.y - P.rs.y) / 2);
+    const dtp = (now - D.standT) / 1000;
+    if (D.mid && dtp > 0 && dtp < 0.5) D.shake = lerp(D.shake, Math.hypot(mid.x - D.mid.x, mid.y - D.mid.y) / dtp / (base.st ? base.st.torso : tor), 0.25);
+    D.mid = mid; D.standT = now;
+  }
+  D.P = P;
   const s11 = g(11, 0.4), s12 = g(12, 0.4), nose = g(0, 0.4), le = g(13, 0.3), re = g(14, 0.3), lw = g(15, 0.4), rw = g(16, 0.4);
   if (!s11 || !s12) return;
   const [A, B] = s11.x < s12.x ? [s11, s12] : [s12, s11];
@@ -279,12 +303,12 @@ function track(now, dt) {
     D.yaw = lerp(D.yaw, fake.yaw, 0.15); D.roll = lerp(D.roll, fake.roll, 0.15); D.tilt = lerp(D.tilt, fake.tilt, 0.15);
     D.headX = lerp(D.headX, fake.tilt / 60, 0.15); D.crossL = lerp(D.crossL, fake.crossL, 0.15); D.crossR = lerp(D.crossR, fake.crossR, 0.15);
     D.w = fake.w; D.down = !fake.w; D.wHint = fake.w ? "就这样，挺胸撑住" : "两只手再抬高，到肩膀上面";
-    D.wr.L.acc += fake.spin * TAU / 1.6 * dt; D.faceT = now; D.poseT = now; D.sw = 120; return;
+    D.wr.L.acc += fake.spin * TAU / 1.6 * dt; D.faceT = now; D.poseT = now; D.sw = 120; D.standT = now; D.shake = fake.shake ? 1 : 0.05; return;
   }
   if (!stream || video.readyState < 2 || video.currentTime === lastVT) return;
   lastVT = video.currentTime; frameN++;
   const needF = phase === "calib" ? calNeed.face : L && L.uses === "face";
-  const needP = phase === "calib" ? calNeed.pose : L && L.uses === "pose";
+  const needP = phase === "calib" ? calNeed.pose || calNeed.stand : L && (L.uses === "pose" || L.uses === "stand");
   const both = needF && needP;
   if (faceLM && needF && (!both || frameN % 2 === 0)) { try { const r = faceLM.detectForVideo(video, now); ingestFace(r.faceLandmarks && r.faceLandmarks[0], now); } catch {} }
   if (poseLM && needP && (!both || frameN % 2 === 1)) { try { const r = poseLM.detectForVideo(video, now + 0.5); ingestPose(r.landmarks && r.landmarks[0], now); } catch {} }
@@ -294,12 +318,12 @@ const poseOK = (now) => now - D.poseT < 900;
 
 // ---------------- moves ----------------
 const LV_INT = {
-  easy: { hold: 2, turn: 25, tilt: 13, bend: 10, cross: 0.12 },
-  normal: { hold: 3, turn: 30, tilt: 16, bend: 13, cross: 0.22 },
-  deep: { hold: 4, turn: 34, tilt: 19, bend: 16, cross: 0.32 },
+  easy: { hold: 2, turn: 25, tilt: 13, bend: 10, cross: 0.12, fold: 0.22, lunge: 0.15, quad: 0.5, raise: 0.4, sHold: 4, reps: 2 },
+  normal: { hold: 3, turn: 30, tilt: 16, bend: 13, cross: 0.22, fold: 0.3, lunge: 0.2, quad: 0.65, raise: 0.55, sHold: 6, reps: 3 },
+  deep: { hold: 4, turn: 34, tilt: 19, bend: 16, cross: 0.32, fold: 0.38, lunge: 0.27, quad: 0.8, raise: 0.7, sHold: 8, reps: 4 },
 };
 let intKey = store.get("hall-int", "normal"); if (!LV_INT[intKey]) intKey = "normal";
-const assist = { turn: 1, tilt: 1, bend: 1, cross: 1 };
+const assist = { turn: 1, tilt: 1, bend: 1, cross: 1, fold: 1, lunge: 1, quad: 1, raise: 1 };
 const goal = (k) => LV_INT[intKey][k] * assist[k];
 const sideWord = (s) => (s > 0 ? "左" : "右");
 // how far she is toward the move right now: 1 = in position
@@ -310,10 +334,11 @@ function amount(m) {
     case "bend": return ((D.tilt - base.tilt) * m.side) / goal("bend");
     case "wing": return D.w ? 1 : 0;
     case "cross": return Math.max(0, (m.side > 0 ? D.crossL : D.crossR) + 0.3) / (goal("cross") + 0.3);
+    case "fold": case "lunge": case "quad": case "raise": return standAmt(m);
     default: return 0;
   }
 }
-function ready(m, now) { return m.kind === "turn" || m.kind === "tilt" ? faceOK(now) : poseOK(now); }
+function ready(m, now) { if (STAND_KINDS.has(m.kind)) { const s = standM(); return !!s && (m.kind === "fold" || s.legs); } return m.kind === "turn" || m.kind === "tilt" ? faceOK(now) : poseOK(now); }
 function moveText(m) {
   const s = sideWord(m.side), o = sideWord(-m.side);
   switch (m.kind) {
@@ -324,6 +349,10 @@ function moveText(m) {
     case "flap": return ["慢慢举成 W，再慢慢放下", "像蝴蝶扇一下翅膀"];
     case "cross": return [`${s}手伸到${o}边，横过胸前`, `${o}手扶着手肘，往身上轻轻压`];
     case "circle": return [`两只手在胸前${m.side > 0 ? "顺时针" : "逆时针"}画圈`, "跟着箭头，手腕手臂一起转"];
+    case "fold": return [`背挺直往前弯，手伸向${s}脚`, "膝盖可以微弯，大腿后面有拉伸感就停"];
+    case "lunge": return [`${s}脚在前弓步，后腿伸直`, "身体往下沉，前膝不超过脚尖"];
+    case "quad": return [`扶着椅子，${s}手拉${s}脚背`, "脚跟贴向屁股，两个膝盖靠拢朝下"];
+    case "raise": return [`扶着椅子，${s}腿往旁边抬`, "腿伸直，慢慢抬，停一下，慢慢放"];
   }
   return ["", ""];
 }
@@ -383,7 +412,274 @@ function renderHall() {
   $("badges").innerHTML = `做完一组盖一个章，集满 7 个换一枚印章　${st.badges ? `已有 <b>${Array.from({ length: st.badges }, (_, i) => BADGES[i % BADGES.length]).join("")}</b>` : ""}`;
   const plays = store.get("hall-plays", {});
   $("lvGrid").innerHTML = ORDER.map((id) => { const L = LEVELS[id]; return `<button class="lvl" data-id="${id}"><span class="ic" style="background:${L.tint}">${L.icon}</span><span><b>${L.name}</b><small>${L.desc}${plays[id] ? `<br>做过 ${plays[id]} 次` : ""}</small></span></button>`; }).join("");
-  $("lvGrid").querySelectorAll(".lvl").forEach((b) => (b.onclick = () => go([b.dataset.id], false)));
+  $("standGrid").innerHTML = STAND_ORDER.map((id) => { const L = LEVELS[id]; return `<button class="lvl" data-id="${id}"><span class="ic" style="background:${L.tint}">${L.icon}</span><span><b>${L.name}</b><small>${L.desc}${plays[id] ? `<br>做过 ${plays[id]} 次` : ""}</small></span></button>`; }).join("");
+  document.querySelectorAll("#lvGrid .lvl, #standGrid .lvl").forEach((b) => (b.onclick = () => go([b.dataset.id], false)));
+  const gs = galState(); $("galCount").textContent = `已拼 ${gs.got.filter((n) => n > 0).length}/${PICS.length}`;
+  $("gal").innerHTML = PICS.map((p, i) => (gs.got[i] ? `<div><canvas width="160" height="120" data-i="${i}"></canvas><small>${p.name}${gs.got[i] > 1 ? " ×" + gs.got[i] : ""}</small></div>` : `<div>?</div>`)).join("");
+  $("gal").querySelectorAll("canvas").forEach((c) => c.getContext("2d").drawImage(picCanvas(+c.dataset.i), 0, 0, 160, 120));
+}
+
+// ---------------- standing rooms (whole body in view) ----------------
+const pairs = (n, f) => { const s0 = pick([1, -1]), out = []; for (let i = 0; i < n; i++) out.push(f(s0), f(-s0)); return out; };
+Object.assign(LEVELS, {
+  mushroom: { name: "摘蘑菇", icon: "🍄", tint: "#ffe6dc", part: "大腿后面", uses: "stand", stand: true,
+    desc: "体前屈，往左右脚边摘蘑菇",
+    how: ["站直，双脚和肩膀一样宽", "背挺直，从屁股那里往前弯，手往一边的脚伸", "膝盖可以微弯，大腿后面有拉伸感就停住，别弹"],
+    gen(I) { return pairs(4, (s) => ({ kind: "fold", side: s, hold: I.sHold })); } },
+  lunge: { name: "弓步压腿", icon: "🏹", tint: "#e6ecff", part: "大腿根前面", uses: "stand", stand: true,
+    desc: "一脚在前弓步，身体往下沉",
+    how: ["扶着椅背，一只脚往前迈，另一只脚往后迈一大步", "身体慢慢往下沉，后腿伸直，上身挺直", "前膝盖不超过脚尖，大腿根前面有拉伸感就停住"],
+    gen(I) { return pairs(4, (s) => ({ kind: "lunge", side: s, hold: I.sHold })); } },
+  flamingo: { name: "火烈鸟", icon: "🦩", tint: "#ffe0ec", part: "大腿前面", uses: "stand", stand: true,
+    desc: "扶椅，手拉脚背贴向屁股",
+    how: ["一只手扶着椅背或墙站稳", "另一只手拉住同一边的脚背，脚跟往屁股贴", "两个膝盖靠拢朝下，身体站直别往前倒"],
+    gen(I) { return pairs(4, (s) => ({ kind: "quad", side: s, hold: I.sHold })); } },
+  kick: { name: "侧边踢球", icon: "⚽", tint: "#e4f5dc", part: "屁股侧面", uses: "stand", stand: true,
+    desc: "扶椅，腿往旁边慢慢抬，练臀",
+    how: ["扶着椅背站直", "一条腿伸直，往旁边慢慢抬起来，停一下，再慢慢放下", "身体别往另一边歪，脚尖朝前"],
+    gen(I) { return pairs(4, (s) => ({ kind: "raise", side: s, reps: I.reps })); } },
+});
+const STAND_ORDER = ["mushroom", "lunge", "flamingo", "kick"];
+const STAND_KINDS = new Set(["fold", "lunge", "quad", "raise"]);
+const SHAKE = 0.45;
+let intf = null, gold = [], picIdx = 0, shakeBlur = 0;
+
+function standM() {
+  if (testMode) return { fake: true, legs: true };
+  const P = D.P; if (!P || performance.now() - D.standT > 900) return null;
+  const ok = (p, t = 0.35) => p && p.v > t;
+  if (!ok(P.ls) || !ok(P.rs) || !ok(P.lh) || !ok(P.rh)) return null;
+  const sh = { x: (P.ls.x + P.rs.x) / 2, y: (P.ls.y + P.rs.y) / 2 }, hp = { x: (P.lh.x + P.rh.x) / 2, y: (P.lh.y + P.rh.y) / 2 };
+  return { P, sh, hp, torso: hp.y - sh.y, hipW: Math.max(10, Math.abs(P.lh.x - P.rh.x)), legs: ok(P.lk, 0.3) && ok(P.rk, 0.3) && ok(P.la, 0.3) && ok(P.ra, 0.3) };
+}
+function standAmt(m) {
+  if (testMode) return fake.st && fake.st * m.side > 0 ? 1.3 : 0;
+  const s = standM(), B = base.st; if (!s || !B) return 0; const P = s.P;
+  switch (m.kind) {
+    case "fold": {
+      const hinge = 1 - s.torso / B.torso;
+      const reach = P.lw && P.rw && P.lw.v > 0.3 && P.rw.v > 0.3 ? (P.lw.x + P.rw.x) / 2 : P.nose ? P.nose.x : s.hp.x;
+      const dx = ((s.hp.x - reach) / B.hipW) * m.side, a1 = hinge / goal("fold"), a2 = clamp((dx + 0.1) / 0.35, 0, 1.5);
+      m.hint = a1 < a2 ? "背挺直，从屁股那里往前弯" : `手往${sideWord(m.side)}脚那边伸`;
+      return Math.min(a1, a2); }
+    case "lunge": {
+      if (!s.legs) return 0;
+      const drop = (s.hp.y - B.hipY) / B.thigh;
+      // the front foot is nearer the camera: lower on the screen, knee higher, smaller z
+      const sc = ((P.rk.y - P.lk.y) + (P.la.y - P.ra.y) * 0.5) / B.thigh + (P.rk.z - P.lk.z) * 1.5;
+      const a2 = clamp((sc * m.side + 0.05) / 0.15, 0, 1.5), a1 = drop / goal("lunge");
+      m.hint = a2 < 1 ? `${sideWord(m.side)}脚在前，后脚往后迈一大步` : "身体往下沉，后腿伸直";
+      return Math.min(a1, a2); }
+    case "quad": {
+      if (!s.legs) return 0;
+      const a = m.side > 0 ? P.la : P.ra, o = m.side > 0 ? P.ra : P.la;
+      m.hint = `${sideWord(m.side)}手拉住${sideWord(m.side)}脚背，脚跟往屁股贴`;
+      return (o.y - a.y) / B.shin / goal("quad"); }
+    case "raise": {
+      if (!s.legs) return 0;
+      const off = m.side > 0 ? s.hp.x - P.la.x : P.ra.x - s.hp.x;
+      m.hint = `${sideWord(m.side)}腿伸直，往旁边慢慢抬`;
+      return (off - (m.side > 0 ? B.offL : B.offR)) / B.hipW / goal("raise"); }
+  }
+  return 0;
+}
+
+// ---------------- pictures for the puzzle ----------------
+function rng(seed) { let a = seed | 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function lin(g, x0, y0, x1, y1, stops) { const gr = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr; }
+function ridge(g, w, h, y, amp, col, seed, n = 7) {
+  const r = rng(seed); g.fillStyle = col; g.beginPath(); g.moveTo(0, h); g.lineTo(0, y);
+  for (let i = 0; i <= n; i++) { const x = (i / n) * w, py = y - r() * amp; g.quadraticCurveTo(x - w / n / 2, py - amp * 0.3 * r(), x, py + amp * 0.2); }
+  g.lineTo(w, h); g.closePath(); g.fill();
+}
+function cloud(g, x, y, s, a = 0.9) { g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath(); g.arc(x, y, 18 * s, 0, TAU); g.arc(x + 22 * s, y - 10 * s, 24 * s, 0, TAU); g.arc(x + 48 * s, y, 18 * s, 0, TAU); g.rect(x, y, 48 * s, 18 * s); g.fill(); }
+function pine(g, x, y, h, col, snow) {
+  g.fillStyle = col; for (let k = 0; k < 3; k++) { const yy = y - h * (0.3 + k * 0.28), ww = h * (0.42 - k * 0.1); g.beginPath(); g.moveTo(x, yy - h * 0.32); g.lineTo(x - ww, yy + h * 0.12); g.lineTo(x + ww, yy + h * 0.12); g.fill();
+    if (snow) { g.fillStyle = "rgba(255,255,255,.9)"; g.beginPath(); g.moveTo(x, yy - h * 0.32); g.lineTo(x - ww * 0.45, yy - h * 0.12); g.lineTo(x + ww * 0.45, yy - h * 0.12); g.fill(); g.fillStyle = col; } }
+  g.fillStyle = "#4a3326"; g.fillRect(x - h * 0.03, y - h * 0.08, h * 0.06, h * 0.08);
+}
+const PICS = [
+  { name: "日出山谷", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h * 0.6, [[0, "#35407a"], [0.55, "#e98a6c"], [1, "#ffd9a0"]]); g.fillRect(0, 0, w, h);
+    const sg = g.createRadialGradient(w * 0.5, h * 0.5, 10, w * 0.5, h * 0.5, 170); sg.addColorStop(0, "rgba(255,240,190,.95)"); sg.addColorStop(1, "rgba(255,200,150,0)"); g.fillStyle = sg; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#fff1c4"; g.beginPath(); g.arc(w * 0.5, h * 0.52, 46, 0, TAU); g.fill();
+    ridge(g, w, h, h * 0.55, 90, "#8c79a8", 3, 6); g.fillStyle = "rgba(255,230,210,.18)"; g.fillRect(0, h * 0.55, w, 40);
+    ridge(g, w, h, h * 0.66, 70, "#6a5a8e", 9, 8); ridge(g, w, h, h * 0.78, 60, "#4a3f6e", 17, 9); ridge(g, w, h, h * 0.9, 40, "#2f2a4f", 23, 10);
+    g.strokeStyle = "#3b2f55"; g.lineWidth = 2.5; for (const [x, y, s] of [[0.3, 0.3, 1], [0.35, 0.27, 0.8], [0.62, 0.22, 0.9]]) { g.beginPath(); g.moveTo(w * x - 10 * s, h * y - 5 * s); g.quadraticCurveTo(w * x - 4 * s, h * y - 9 * s, w * x, h * y); g.quadraticCurveTo(w * x + 4 * s, h * y - 9 * s, w * x + 10 * s, h * y - 5 * s); g.stroke(); } } },
+  { name: "海边灯塔", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h * 0.6, [[0, "#7fc7f5"], [1, "#fff0d8"]]); g.fillRect(0, 0, w, h);
+    cloud(g, w * 0.12, h * 0.2, 1.3); cloud(g, w * 0.45, h * 0.12, 0.9, 0.8);
+    g.fillStyle = lin(g, 0, h * 0.58, 0, h, [[0, "#3a9fd6"], [1, "#1d6a9e"]]); g.fillRect(0, h * 0.58, w, h);
+    g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 3; const r = rng(5); for (let i = 0; i < 26; i++) { const x = r() * w * 0.75, y = h * (0.62 + r() * 0.36); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 12, y - 6, x + 24, y); g.stroke(); }
+    g.fillStyle = "#5b7a4a"; g.beginPath(); g.moveTo(w * 0.6, h); g.lineTo(w * 0.66, h * 0.66); g.quadraticCurveTo(w * 0.8, h * 0.56, w, h * 0.58); g.lineTo(w, h); g.fill();
+    g.fillStyle = "#3f5a35"; g.beginPath(); g.moveTo(w * 0.6, h); g.lineTo(w * 0.66, h * 0.66); g.lineTo(w * 0.7, h); g.fill();
+    const lx = w * 0.82, ly = h * 0.58; g.fillStyle = "rgba(255,240,170,.35)"; g.beginPath(); g.moveTo(lx, ly - 170); g.lineTo(lx - 260, ly - 230); g.lineTo(lx - 260, ly - 120); g.fill();
+    for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? "#e2483d" : "#fff"; const t0 = ly - i * 30, t1 = ly - (i + 1) * 30, wa = 26 - i * 2.2, wb = 26 - (i + 1) * 2.2; g.beginPath(); g.moveTo(lx - wa, t0); g.lineTo(lx + wa, t0); g.lineTo(lx + wb, t1); g.lineTo(lx - wb, t1); g.fill(); }
+    g.fillStyle = "#333"; g.fillRect(lx - 16, ly - 172, 32, 22); g.fillStyle = "#ffe27a"; g.fillRect(lx - 12, ly - 168, 24, 14); g.fillStyle = "#e2483d"; g.beginPath(); g.moveTo(lx - 20, ly - 172); g.lineTo(lx, ly - 192); g.lineTo(lx + 20, ly - 172); g.fill();
+    g.strokeStyle = "#fff"; g.lineWidth = 2.5; for (const [x, y] of [[0.3, 0.42], [0.36, 0.38]]) { g.beginPath(); g.moveTo(w * x - 9, h * y - 4); g.quadraticCurveTo(w * x - 3, h * y - 9, w * x, h * y); g.quadraticCurveTo(w * x + 3, h * y - 9, w * x + 9, h * y - 4); g.stroke(); } } },
+  { name: "樱花小路", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h, [[0, "#ffe3ee"], [0.55, "#fff7f0"], [1, "#fff7f0"]]); g.fillRect(0, 0, w, h);
+    g.fillStyle = "#b9e3a0"; g.fillRect(0, h * 0.55, w, h); g.fillStyle = "#a2d488"; g.fillRect(0, h * 0.8, w, h);
+    g.fillStyle = "#f4dcc2"; g.beginPath(); g.moveTo(w * 0.47, h * 0.55); g.lineTo(w * 0.53, h * 0.55); g.lineTo(w * 0.78, h); g.lineTo(w * 0.22, h); g.fill();
+    const r = rng(11);
+    for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const k = i / 3, x = w * 0.5 + side * (w * 0.08 + k * w * 0.33), y = h * (0.58 + k * 0.32), s = 0.45 + k * 0.85;
+      g.fillStyle = "#7a5442"; g.fillRect(x - 5 * s, y - 60 * s, 10 * s, 60 * s);
+      for (let j = 0; j < 9; j++) { g.fillStyle = ["#ffb7cf", "#ff9fbf", "#ffd3e2"][j % 3]; g.beginPath(); g.arc(x + (r() - 0.5) * 90 * s, y - 80 * s + (r() - 0.5) * 50 * s, (22 + r() * 14) * s, 0, TAU); g.fill(); }
+    }
+    for (let i = 0; i < 40; i++) { g.fillStyle = "rgba(255,160,190,.8)"; g.beginPath(); g.ellipse(r() * w, r() * h, 4, 2.5, r() * 3, 0, TAU); g.fill(); } } },
+  { name: "雪夜木屋", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h * 0.7, [[0, "#0f1d3d"], [1, "#3c5a8c"]]); g.fillRect(0, 0, w, h);
+    const r = rng(21); g.fillStyle = "#fff"; for (let i = 0; i < 70; i++) { g.globalAlpha = 0.4 + r() * 0.6; g.beginPath(); g.arc(r() * w, r() * h * 0.55, r() * 1.6 + 0.4, 0, TAU); g.fill(); } g.globalAlpha = 1;
+    g.fillStyle = "#fff6d6"; g.beginPath(); g.arc(w * 0.18, h * 0.18, 30, 0, TAU); g.fill(); g.fillStyle = "#1a2a4f"; g.beginPath(); g.arc(w * 0.2, h * 0.16, 26, 0, TAU); g.fill();
+    ridge(g, w, h, h * 0.62, 40, "#c9d8ee", 4, 5); g.fillStyle = lin(g, 0, h * 0.7, 0, h, [[0, "#eef4ff"], [1, "#cfdcf2"]]); g.beginPath(); g.moveTo(0, h * 0.78); g.quadraticCurveTo(w * 0.5, h * 0.66, w, h * 0.76); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+    for (const [x, s] of [[0.08, 1], [0.16, 0.8], [0.86, 1.1], [0.94, 0.85], [0.3, 0.6]]) pine(g, w * x, h * 0.8, 120 * s, "#22405a", true);
+    const cx = w * 0.58, cy = h * 0.74; g.fillStyle = "#7b4d33"; g.fillRect(cx - 60, cy - 60, 120, 60);
+    g.fillStyle = "#fff"; g.beginPath(); g.moveTo(cx - 78, cy - 56); g.lineTo(cx, cy - 112); g.lineTo(cx + 78, cy - 56); g.fill();
+    g.fillStyle = "#5b3826"; g.fillRect(cx + 30, cy - 120, 14, 36);
+    const wg = g.createRadialGradient(cx - 22, cy - 32, 2, cx - 22, cy - 32, 70); wg.addColorStop(0, "rgba(255,200,90,.7)"); wg.addColorStop(1, "rgba(255,200,90,0)"); g.fillStyle = wg; g.fillRect(cx - 100, cy - 110, 160, 160);
+    g.fillStyle = "#ffcf6a"; g.fillRect(cx - 36, cy - 46, 28, 24); g.fillStyle = "#4a2c1c"; g.fillRect(cx + 10, cy - 40, 24, 40);
+    g.fillStyle = "rgba(220,230,250,.6)"; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(cx + 37 + i * 8, cy - 132 - i * 18, 8 + i * 3, 0, TAU); g.fill(); } } },
+  { name: "向日葵田", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h * 0.5, [[0, "#5db8f5"], [1, "#d8f0ff"]]); g.fillRect(0, 0, w, h);
+    cloud(g, w * 0.1, h * 0.15, 1.2); cloud(g, w * 0.62, h * 0.1, 1);
+    ridge(g, w, h, h * 0.48, 30, "#8bc66a", 6, 4); g.fillStyle = "#6fae4f"; g.fillRect(0, h * 0.5, w, h);
+    const r = rng(31);
+    for (let row = 0; row < 6; row++) { const k = row / 5, y = h * (0.52 + k * 0.42), s = 0.35 + k * 1.1, n = Math.round(14 - k * 7);
+      for (let i = 0; i < n; i++) { const x = (i + 0.5 + (r() - 0.5) * 0.4) / n * w;
+        g.strokeStyle = "#3f7d2e"; g.lineWidth = 3 * s; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 40 * s); g.stroke();
+        g.fillStyle = "#ffc928"; for (let p = 0; p < 12; p++) { const a = p * TAU / 12; g.beginPath(); g.ellipse(x + Math.cos(a) * 13 * s, y + Math.sin(a) * 13 * s, 8 * s, 4 * s, a, 0, TAU); g.fill(); }
+        g.fillStyle = "#6b3e1e"; g.beginPath(); g.arc(x, y, 9 * s, 0, TAU); g.fill(); } } } },
+  { name: "星空露营", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h, [[0, "#0b1030"], [0.6, "#2b2160"], [1, "#4b3b7c"]]); g.fillRect(0, 0, w, h);
+    const r = rng(41);
+    for (let i = 0; i < 260; i++) { const t = r(), x = t * w, y = h * 0.1 + t * h * 0.35 + (r() - 0.5) * 70; g.fillStyle = `rgba(230,220,255,${0.2 + r() * 0.5})`; g.fillRect(x, y, 1.5, 1.5); }
+    g.fillStyle = "#fff"; for (let i = 0; i < 80; i++) { g.globalAlpha = 0.4 + r() * 0.6; g.beginPath(); g.arc(r() * w, r() * h * 0.6, r() * 1.5 + 0.4, 0, TAU); g.fill(); } g.globalAlpha = 1;
+    ridge(g, w, h, h * 0.68, 80, "#231c45", 8, 6); g.fillStyle = "#1a1536"; g.fillRect(0, h * 0.82, w, h);
+    const tx = w * 0.42, ty = h * 0.84; const tg = g.createRadialGradient(tx, ty - 30, 5, tx, ty - 30, 140); tg.addColorStop(0, "rgba(255,170,80,.45)"); tg.addColorStop(1, "rgba(255,170,80,0)"); g.fillStyle = tg; g.fillRect(tx - 150, ty - 170, 300, 220);
+    g.fillStyle = "#f08a3c"; g.beginPath(); g.moveTo(tx - 70, ty); g.lineTo(tx, ty - 80); g.lineTo(tx + 70, ty); g.fill(); g.fillStyle = "#ffcf7a"; g.beginPath(); g.moveTo(tx - 16, ty); g.lineTo(tx, ty - 50); g.lineTo(tx + 16, ty); g.fill();
+    const fx0 = w * 0.66; g.fillStyle = "#ffb03a"; g.beginPath(); g.moveTo(fx0 - 14, ty); g.quadraticCurveTo(fx0, ty - 44, fx0 + 14, ty); g.fill(); g.fillStyle = "#ffe08a"; g.beginPath(); g.moveTo(fx0 - 7, ty); g.quadraticCurveTo(fx0, ty - 24, fx0 + 7, ty); g.fill();
+    g.strokeStyle = "#5b3a2a"; g.lineWidth = 5; g.beginPath(); g.moveTo(fx0 - 20, ty + 4); g.lineTo(fx0 + 20, ty - 2); g.moveTo(fx0 - 20, ty - 2); g.lineTo(fx0 + 20, ty + 4); g.stroke(); } },
+  { name: "秋天湖边", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h * 0.5, [[0, "#ffc98f"], [1, "#fff1dd"]]); g.fillRect(0, 0, w, h);
+    ridge(g, w, h, h * 0.42, 50, "#c9a5a0", 13, 5);
+    g.fillStyle = lin(g, 0, h * 0.5, 0, h, [[0, "#7fb3c9"], [1, "#4d8aa6"]]); g.fillRect(0, h * 0.5, w, h);
+    const r = rng(51), trees = [];
+    for (let i = 0; i < 11; i++) trees.push({ x: (i + 0.5) / 11 * w + (r() - 0.5) * 20, s: 0.7 + r() * 0.6, c: ["#e8642c", "#f2a33a", "#d8452f", "#f6c445"][i % 4] });
+    for (const t of trees) { // reflections
+      g.globalAlpha = 0.35; g.fillStyle = t.c; g.beginPath(); g.ellipse(t.x, h * 0.5 + 40 * t.s, 26 * t.s, 34 * t.s, 0, 0, TAU); g.fill(); g.globalAlpha = 1; }
+    g.fillStyle = "#c9b27a"; g.fillRect(0, h * 0.47, w, h * 0.035);
+    for (const t of trees) { g.fillStyle = "#6a4433"; g.fillRect(t.x - 3, h * 0.49 - 20 * t.s, 6, 20 * t.s); g.fillStyle = t.c; g.beginPath(); g.ellipse(t.x, h * 0.49 - 44 * t.s, 26 * t.s, 34 * t.s, 0, 0, TAU); g.fill(); }
+    g.strokeStyle = "rgba(255,255,255,.45)"; g.lineWidth = 2; for (let i = 0; i < 14; i++) { const x = r() * w, y = h * (0.62 + r() * 0.35); g.beginPath(); g.moveTo(x, y); g.lineTo(x + 30, y); g.stroke(); }
+    const bx = w * 0.32, by = h * 0.74; g.fillStyle = "#8a4b2e"; g.beginPath(); g.moveTo(bx - 40, by); g.lineTo(bx + 40, by); g.lineTo(bx + 28, by + 14); g.lineTo(bx - 28, by + 14); g.fill(); } },
+  { name: "热气球", draw(g, w, h) {
+    g.fillStyle = lin(g, 0, 0, 0, h, [[0, "#6fbff7"], [0.7, "#fff0de"], [1, "#fff0de"]]); g.fillRect(0, 0, w, h);
+    cloud(g, w * 0.05, h * 0.3, 1.1, 0.85); cloud(g, w * 0.7, h * 0.4, 0.8, 0.8);
+    ridge(g, w, h, h * 0.8, 50, "#a8d98a", 2, 5); ridge(g, w, h, h * 0.9, 30, "#86c46a", 7, 6);
+    const balloon = (x, y, s, cols) => {
+      for (let i = 0; i < 6; i++) { g.fillStyle = cols[i % cols.length]; g.beginPath(); const a0 = -Math.PI / 2 - 1.3 + i * 2.6 / 6, a1 = a0 + 2.6 / 6;
+        g.moveTo(x, y + 62 * s); g.lineTo(x + Math.cos(a0) * 45 * s, y + Math.sin(a0) * 45 * s + 10 * s);
+        g.ellipse(x, y, 45 * s, 50 * s, 0, a0 - 0.6, a1 - 0.6); g.closePath(); g.fill(); }
+      g.fillStyle = cols[0]; g.beginPath(); g.ellipse(x, y, 45 * s, 50 * s, 0, Math.PI, TAU); g.fill();
+      for (let i = 0; i < 3; i++) { g.fillStyle = cols[(i + 1) % cols.length]; g.beginPath(); g.ellipse(x, y, 45 * s * (1 - i * 0.33), 50 * s, 0, 0, TAU); g.globalAlpha = 0.55; g.fill(); g.globalAlpha = 1; }
+      g.strokeStyle = "#6b4a32"; g.lineWidth = 1.5 * s; g.beginPath(); g.moveTo(x - 20 * s, y + 46 * s); g.lineTo(x - 9 * s, y + 70 * s); g.moveTo(x + 20 * s, y + 46 * s); g.lineTo(x + 9 * s, y + 70 * s); g.stroke();
+      g.fillStyle = "#9b6a3e"; g.fillRect(x - 10 * s, y + 70 * s, 20 * s, 14 * s); };
+    balloon(w * 0.3, h * 0.3, 1.3, ["#ff6b6b", "#ffd166", "#ffffff"]); balloon(w * 0.68, h * 0.2, 0.9, ["#4dabf7", "#ffffff", "#69db7c"]); balloon(w * 0.82, h * 0.52, 0.6, ["#b197fc", "#ffd166"]); } },
+];
+const picCache = {};
+function picCanvas(i) { if (!picCache[i]) { const c = document.createElement("canvas"); c.width = 640; c.height = 480; PICS[i].draw(c.getContext("2d"), 640, 480); picCache[i] = c; } return picCache[i]; }
+function galState() { return store.get("hall-gallery", { next: 0, got: [0, 0, 0, 0, 0, 0, 0, 0] }); }
+function galFinish(i) { const g = galState(); g.got[i] = (g.got[i] || 0) + 1; const miss = g.got.findIndex((n) => !n); g.next = miss >= 0 ? miss : (i + 1) % PICS.length; store.set("hall-gallery", g); return g; }
+
+// ---------------- standing room drawing ----------------
+function boardRect() {
+  const sz = clamp(Math.min(W, H) * 0.24, 80, 140), top = (parseFloat(getComputedStyle($("hud")).paddingTop) || 10) + (W < 560 ? 62 : 8) + sz + 12;
+  const w = Math.min(W * 0.88, 480, (H * 0.36) * 4 / 3), h = w * 0.75; return { x: (W - w) / 2, y: top, w, h };
+}
+function pieceProg(i) {
+  if (phase === "bloom" || phase === "end") return 1;
+  const done = Math.floor(si / 2); if (i < done) return 1; if (i > done || !cur) return 0;
+  return (si % 2) * 0.5 + curFrac() * 0.5;
+}
+function drawBoard() {
+  const { x, y, w, h } = boardRect(), img = picCanvas(picIdx), gap = 6, pw = (w - gap) / 2, ph = (h - gap) / 2;
+  ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.roundRect(x - 8, y - 8, w + 16, h + 16, 18); ctx.fill();
+  for (let i = 0; i < 4; i++) {
+    const cx = i % 2, cy = Math.floor(i / 2), px = x + cx * (pw + gap), py = y + cy * (ph + gap), p = pieceProg(i);
+    ctx.save(); ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.clip();
+    if (p > 0) {
+      const blur = (1 - p) * 14 + (i === Math.floor(si / 2) ? shakeBlur * 10 : 0);
+      if (blur > 0.5) ctx.filter = `blur(${blur.toFixed(1)}px)`;
+      ctx.globalAlpha = 0.3 + 0.7 * p;
+      ctx.drawImage(img, cx * 320, cy * 240, 320, 240, px, py, pw, ph);
+      ctx.filter = "none"; ctx.globalAlpha = 1;
+      if (p < 1) { ctx.fillStyle = `rgba(255,250,240,${(1 - p) * 0.55})`; ctx.fillRect(px, py, pw, ph); }
+    } else {
+      ctx.fillStyle = "#f3e7d3"; ctx.fillRect(px, py, pw, ph);
+      ctx.fillStyle = "#e3d2b6"; ctx.font = `400 ${ph * 0.4}px KuaiLe, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("?", px + pw / 2, py + ph / 2);
+    }
+    ctx.restore();
+    if (gold[i]) { ctx.strokeStyle = "#f5b82e"; ctx.lineWidth = 5; ctx.beginPath(); ctx.roundRect(px + 2, py + 2, pw - 4, ph - 4, 9); ctx.stroke(); }
+    if (phase === "play" && i === Math.floor(si / 2)) {
+      ctx.save(); ctx.setLineDash([8, 6]); ctx.lineDashOffset = -T * 20; ctx.strokeStyle = "#ff9f43"; ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(px + 1, py + 1, pw - 2, ph - 2, 10); ctx.stroke(); ctx.restore();
+      // left half / right half of this piece
+      ctx.font = "600 13px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const half = (k, label, x0) => { const on = k < si % 2 || (k === si % 2 && false); ctx.fillStyle = on ? "#4fc28e" : "rgba(59,43,34,.55)"; ctx.beginPath(); ctx.roundRect(x0 - 22, py + ph - 26, 44, 20, 10); ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(label + (on ? " ✓" : ""), x0, py + ph - 16); };
+      half(0, "一边", px + pw * 0.3); half(1, "另一边", px + pw * 0.7);
+    }
+  }
+}
+function drawSkeleton() {
+  const b = boardRect(), top = b.y + b.h + 18, ph = clamp(H - top - 100, 110, 300), pw = ph * 0.62, px = W / 2 - pw / 2;
+  ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.beginPath(); ctx.roundRect(px, top, pw, ph, 16); ctx.fill();
+  ctx.fillStyle = "#7d6a5d"; ctx.font = "12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillText("镜头里的你", W / 2, top + 6);
+  let P = D.P;
+  if (testMode) { const k = fake.st || 0; P = { nose: { x: 0, y: -1.7 }, ls: { x: -0.45, y: -1.3 }, rs: { x: 0.45, y: -1.3 }, le: { x: -0.55, y: -0.8 }, re: { x: 0.55, y: -0.8 }, lw: { x: -0.6, y: -0.3 }, rw: { x: 0.6, y: -0.3 }, lh: { x: -0.3, y: 0 }, rh: { x: 0.3, y: 0 }, lk: { x: -0.3 - (k > 0 ? 0.4 : 0), y: 0.8 }, rk: { x: 0.3 + (k < 0 ? 0.4 : 0), y: 0.8 }, la: { x: -0.3 - (k > 0 ? 0.8 : 0), y: 1.6 - (k > 0 ? 0.3 : 0) }, ra: { x: 0.3 + (k < 0 ? 0.8 : 0), y: 1.6 - (k < 0 ? 0.3 : 0) } }; for (const q in P) P[q].v = 1; }
+  if (!P || (!testMode && performance.now() - D.standT > 900)) { ctx.fillStyle = "#c0504d"; ctx.textBaseline = "middle"; ctx.fillText("往后站，让镜头看到全身", W / 2, top + ph / 2); return; }
+  const pts = Object.values(P).filter((q) => q.v > 0.3); if (pts.length < 4) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+  const s = Math.min((pw - 30) / Math.max(1e-3, x1 - x0), (ph - 44) / Math.max(1e-3, y1 - y0)), ox = W / 2 - ((x0 + x1) / 2) * s, oy = top + 26 + (ph - 40) / 2 - ((y0 + y1) / 2) * s;
+  const M = (q) => ({ x: ox + q.x * s, y: oy + q.y * s });
+  const shaky = D.shake > SHAKE && !testMode || (testMode && fake.shake);
+  ctx.strokeStyle = shaky ? "#ff9f43" : "#4fc28e"; ctx.lineWidth = 5; ctx.lineCap = "round";
+  for (const [a, b2] of [["ls", "rs"], ["ls", "le"], ["le", "lw"], ["rs", "re"], ["re", "rw"], ["ls", "lh"], ["rs", "rh"], ["lh", "rh"], ["lh", "lk"], ["lk", "la"], ["rh", "rk"], ["rk", "ra"]]) {
+    const p = P[a], q = P[b2]; if (!p || !q || p.v < 0.3 || q.v < 0.3) continue; const A = M(p), B2 = M(q); ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B2.x, B2.y); ctx.stroke(); }
+  if (P.nose && P.nose.v > 0.3 && P.ls && P.rs) { const n = M(P.nose), r = Math.max(6, Math.abs(P.ls.x - P.rs.x) * s * 0.32); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, TAU); ctx.fill(); ctx.stroke(); }
+  if (intf && intf.active) { const w2 = P.lw && P.lw.v > 0.3 ? P.lw : P.rw && P.rw.v > 0.3 ? P.rw : P.ls; const h2 = M(w2); drawMiniFly(h2.x, h2.y - 10, 1 - intf.t / 3); }
+}
+function drawMiniFly(x, y, k) {
+  const f = 0.5 + Math.abs(Math.sin(T * 9)) * 0.5;
+  ctx.save(); ctx.translate(x, y);
+  for (const sd of [-1, 1]) { ctx.save(); ctx.scale(sd * f, 1); ctx.fillStyle = "#ff7fb0"; ctx.beginPath(); ctx.ellipse(10, -6, 11, 9, -0.4, 0, TAU); ctx.fill(); ctx.fillStyle = "#ffc2dc"; ctx.beginPath(); ctx.ellipse(8, 7, 7, 6, 0.4, 0, TAU); ctx.fill(); ctx.restore(); }
+  ctx.fillStyle = "#5a3d5c"; ctx.fillRect(-1.5, -10, 3, 20);
+  ctx.restore();
+  ring(x, y, 26, 1 - k);
+}
+function drawStandScene() { drawBoard(); drawSkeleton(); }
+
+// a little whole-body figure showing the standing move. side 1 = her left = left of the screen (x < 0)
+function drawDemoStand(c, x, y, sz, m, t) {
+  const k = (Math.sin(t * 1.4 - Math.PI / 2) + 1) / 2, e = k * k * (3 - 2 * k), u = sz / 100, s = m.side || 1, L = -s; // L = x sign of the moving leg / arm
+  c.save(); c.translate(x, y);
+  c.fillStyle = "rgba(255,255,255,.8)"; c.beginPath(); c.roundRect(-sz / 2, -sz / 2, sz, sz, sz * 0.18); c.fill();
+  c.strokeStyle = "#3b2b22"; c.lineWidth = 3.5 * u; c.lineCap = "round"; c.lineJoin = "round";
+  const J = { head: [0, -38], ls: [-10, -28], rs: [10, -28], lh: [-6, 0], rh: [6, 0], lk: [-6, 20], rk: [6, 20], la: [-6, 40], ra: [6, 40], lw: [-13, -4], rw: [13, -4], le: [-12, -16], re: [12, -16] };
+  const set = (k2, xx, yy) => (J[k2] = [xx, yy]);
+  const side = (a, b2) => (L < 0 ? a : b2); // pick the key of the moving side
+  let chair = 0;
+  if (m.kind === "fold") { const dy = 20 * e; for (const q of ["head", "ls", "rs", "le", "re"]) J[q] = [J[q][0], J[q][1] + dy]; J.head[0] += L * 4 * e;
+    set("lw", lerp(-13, L * 6 - 3, e), lerp(-4, 34, e)); set("rw", lerp(13, L * 6 + 3, e), lerp(-4, 34, e)); set("le", lerp(-12, L * 4 - 6, e), lerp(-16, 16, e)); set("re", lerp(12, L * 4 + 6, e), lerp(-16, 16, e)); }
+  if (m.kind === "lunge") { const dy = 7 * e; for (const q of ["head", "ls", "rs", "le", "re", "lw", "rw", "lh", "rh"]) J[q] = [J[q][0], J[q][1] + dy];
+    const f = side("lk", "rk"), fa = side("la", "ra"), bk = side("rk", "lk"), ba = side("ra", "la");
+    set(f, J[f][0], 20 + dy - 2 * e); set(fa, J[fa][0], 40 + 4 * e); set(bk, J[bk][0], 20 + dy + 10 * e); set(ba, J[ba][0], 40 - 3 * e); set("lw", -7, dy + 2); set("rw", 7, dy + 2); set("le", -14, -12 + dy); set("re", 14, -12 + dy); }
+  if (m.kind === "quad") { const a = side("la", "ra"), w2 = side("lw", "rw"), el = side("le", "re"); set(a, L * 7, lerp(40, 6, e)); set(side("lk", "rk"), L * 6, 20); set(w2, lerp(L * 13, L * 11, e), lerp(-4, 6, e)); set(el, L * 14, lerp(-16, -6, e)); chair = -L; }
+  if (m.kind === "raise") { const a = side("la", "ra"), kn = side("lk", "rk"); set(kn, lerp(L * 6, L * 14, e), lerp(20, 19, e)); set(a, lerp(L * 6, L * 24, e), lerp(40, 35, e)); chair = -L; }
+  if (chair) { set(chair < 0 ? "lw" : "rw", chair * 28, -2); set(chair < 0 ? "le" : "re", chair * 20, -14); c.strokeStyle = "#b08a6a"; c.beginPath(); c.moveTo(chair * 26, 0); c.lineTo(chair * 30, 42); c.moveTo(chair * 34, -4); c.lineTo(chair * 38, 42); c.moveTo(chair * 26, 0); c.lineTo(chair * 40, 0); c.stroke(); c.strokeStyle = "#3b2b22"; }
+  const P2 = (q) => [J[q][0] * u, J[q][1] * u];
+  for (const [a, b2] of [["ls", "rs"], ["ls", "lh"], ["rs", "rh"], ["lh", "rh"], ["lh", "lk"], ["lk", "la"], ["rh", "rk"], ["rk", "ra"], ["ls", "le"], ["le", "lw"], ["rs", "re"], ["re", "rw"]]) { const A = P2(a), B2 = P2(b2); c.beginPath(); c.moveTo(A[0], A[1]); c.lineTo(B2[0], B2[1]); c.stroke(); }
+  const hd = P2("head"); c.fillStyle = "#fff"; c.beginPath(); c.arc(hd[0], hd[1], 7 * u, 0, TAU); c.fill(); c.stroke();
+  c.strokeStyle = "#2f9e6e"; c.lineWidth = 3 * u; const ay = -46 * u; c.beginPath(); c.moveTo(L * 6 * u, ay); c.lineTo(L * 28 * u, ay); c.moveTo(L * 20 * u, ay - 6 * u); c.lineTo(L * 28 * u, ay); c.lineTo(L * 20 * u, ay + 6 * u); c.stroke();
+  c.restore();
 }
 
 // ---------------- game flow ----------------
@@ -395,18 +691,23 @@ const level = () => LEVELS[playlist[pi]];
 
 function go(list, combo) {
   playlist = list; pi = 0; isCombo = combo; stretchSec = 0; petalsDone = 0;
-  calNeed = { face: list.some((id) => LEVELS[id].uses === "face"), pose: list.some((id) => LEVELS[id].uses === "pose") };
+  calNeed = { face: list.some((id) => LEVELS[id].uses === "face"), pose: list.some((id) => LEVELS[id].uses === "pose"), stand: list.some((id) => LEVELS[id].uses === "stand") };
   startCamera(() => beginCalib());
 }
 function showGame() { ["hall", "endScreen", "pauseScreen", "loadScreen", "intro"].forEach((id) => ($(id).hidden = true)); $("hud").hidden = false; $("chip").hidden = false; paused = false; startPad(); }
 function beginCalib() {
-  showGame(); phase = "calib"; calib = { t: 0, ys: [], rs: [], ts: [], hx: [] }; $("lvName").textContent = "先坐正"; $("lvStep").textContent = "";
-  say("先坐正，看着屏幕中间，手放下，肩膀放松");
+  showGame(); phase = "calib"; calib = { t: 0, ys: [], rs: [], ts: [], hx: [], st: [] }; $("lvName").textContent = calNeed.stand ? "先站好" : "先坐正"; $("lvStep").textContent = "";
+  say(calNeed.stand ? "往后站，让镜头拍到头和脚，站直别动" : "先坐正，看着屏幕中间，手放下，肩膀放松");
 }
 function finishCalib() {
   const avg = (a) => (a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0);
   if (calNeed.face) { base.yaw = avg(calib.ys); base.roll = avg(calib.rs); }
   if (calNeed.pose) { base.tilt = avg(calib.ts); base.headX = avg(calib.hx); }
+  if (calNeed.stand) {
+    const a2 = (k) => avg(calib.st.map((q) => q[k]));
+    base.st = testMode || !calib.st.length ? { torso: 200, hipY: 400, hipW: 60, thigh: 120, shin: 120, offL: 30, offR: 30 }
+      : { torso: Math.max(20, a2("torso")), hipY: a2("hipY"), hipW: Math.max(10, a2("hipW")), thigh: Math.max(20, a2("thigh")), shin: Math.max(20, a2("shin")), offL: a2("offL"), offR: a2("offR") };
+  }
   word(W / 2, H * 0.3, "记住你啦", "#2f9e6e", 28);
   showIntro();
 }
@@ -424,43 +725,49 @@ function beginLevel() {
   const L = level(); $("intro").hidden = true; $("hud").hidden = false; $("chip").hidden = false;
   steps = L.gen(LV_INT[intKey]); si = 0; phase = "play"; $("lvName").textContent = L.name;
   for (const k in assist) assist[k] = Math.max(assist[k], 0.85);
+  if (L.stand) { picIdx = galState().next || 0; gold = [false, false, false, false]; const at = 2 + Math.floor(Math.random() * 5);
+    intf = { at, kind: steps[at].kind === "raise" ? "wind" : pick(["bfly", "bfly", "wind"]), done: false, active: false, t: 0 }; }
+  else intf = null;
   startStep();
 }
 function startStep() {
   const st = steps[si];
   cur = Object.assign({}, st, { t: 0, hold: 0, reps: 0, tried: 0, need: st.hold || st.reps });
   if (cur.kind === "circle") cur.acc0 = { L: D.wr.L.acc, R: D.wr.R.acc };
-  if (cur.kind === "flap") cur.fs = "down";
-  needNeutral = si > 0 && cur.kind !== "circle" && cur.kind !== "flap";
+  if (cur.kind === "flap" || cur.kind === "raise") cur.fs = "down";
+  needNeutral = si > 0 && cur.kind !== "circle" && cur.kind !== "flap" && cur.kind !== "raise";
   $("lvStep").textContent = `${si + 1}/${steps.length}`;
   const [a] = moveText(cur);
   say((cur.big ? (cur.kind === "bend" ? "风大了，" : cur.kind === "turn" || cur.kind === "tilt" ? "这次多停一会儿，" : "多撑一会儿，") : "") + a);
 }
 function levelProg() { if (!steps.length) return 0; return clamp((si + (cur ? curFrac() : 0)) / steps.length, 0, 1); }
-function curFrac() { if (!cur) return 0; return cur.kind === "flap" || cur.kind === "circle" ? clamp(cur.reps / cur.need, 0, 1) : clamp(cur.hold / cur.need, 0, 1); }
+function curFrac() { if (!cur) return 0; return cur.kind === "flap" || cur.kind === "circle" || cur.kind === "raise" ? clamp(cur.reps / cur.need, 0, 1) : clamp(cur.hold / cur.need, 0, 1); }
 function chip(main, small) { const h = small ? `${main}<small>${small}</small>` : main; if ($("chip").innerHTML !== h) $("chip").innerHTML = h; }
 function word(x, y, text, c = "#e2553a", size = 26) { words.push({ x, y, text, c, size, t: 0 }); }
 function burst(x, y, cols, n = 16, sp = 170) { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random() * 0.8); fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, t: 0, l: 0.6 + Math.random() * 0.6, c: pick(cols), s: 2 + Math.random() * 3.5 }); } }
 
 function update(dt, now) {
-  T += dt; flowerPulse = Math.max(0, flowerPulse - dt * 2);
+  T += dt; flowerPulse = Math.max(0, flowerPulse - dt * 2); shakeBlur = Math.max(0, shakeBlur - dt * 1.5);
   for (const f of fx) { f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 160 * dt; } fx = fx.filter((f) => f.t < f.l);
   for (const w of words) w.t += dt; words = words.filter((w) => w.t < 1.3);
   if (paused || phase === "idle" || phase === "end") return;
   track(now, dt);
   if (phase === "intro") { introT += dt; $("inCount").textContent = `${Math.max(0, Math.ceil(6 - introT))} 秒后自动开始`; if (introT >= 6) beginLevel(); return; }
   if (phase === "calib") {
-    const fOK = !calNeed.face || faceOK(now), pOK = !calNeed.pose || poseOK(now);
-    if (!fOK || !pOK) { calib = { t: 0, ys: [], rs: [], ts: [], hx: [] }; chip(!fOK ? "看不到脸，往镜头前挪一挪" : "让镜头拍到两边肩膀", "手机竖着立好，人在画面中间"); return; }
+    const fOK = !calNeed.face || faceOK(now), pOK = !calNeed.pose || poseOK(now), sm = calNeed.stand ? standM() : null, sOK = !calNeed.stand || (sm && sm.legs);
+    if (!fOK || !pOK || !sOK) { calib = { t: 0, ys: [], rs: [], ts: [], hx: [], st: [] }; chip(!sOK ? "往后站，让镜头拍到头和脚" : !fOK ? "看不到脸，往镜头前挪一挪" : "让镜头拍到两边肩膀", calNeed.stand ? "手机竖着立在地上或矮桌上，离远一点" : "手机竖着立好，人在画面中间"); return; }
+    if (calNeed.stand && !testMode && D.shake > 0.35) { calib = { t: 0, ys: [], rs: [], ts: [], hx: [], st: [] }; chip("站直，先别动", "双脚和肩膀一样宽，手放两边"); return; }
     calib.t += dt; calib.ys.push(D.yaw); calib.rs.push(D.roll); calib.ts.push(D.tilt); calib.hx.push(D.headX);
+    if (sm && !sm.fake) calib.st.push({ torso: sm.torso, hipY: sm.hp.y, hipW: sm.hipW, thigh: (sm.P.lk.y + sm.P.rk.y) / 2 - sm.hp.y, shin: (sm.P.la.y + sm.P.ra.y - sm.P.lk.y - sm.P.rk.y) / 2, offL: sm.hp.x - sm.P.la.x, offR: sm.P.ra.x - sm.hp.x });
     if (calib.ys.length > 8) { const ys = calib.ys.slice(-8), ts = calib.ts.slice(-8);
-      if ((calNeed.face && Math.max(...ys) - Math.min(...ys) > 6) || (calNeed.pose && Math.max(...ts) - Math.min(...ts) > 5)) { calib = { t: 0, ys: [], rs: [], ts: [], hx: [] }; } }
-    chip(`坐正，看着屏幕中间，别动 ${Math.max(0, Math.ceil(2 - calib.t))}`, "手放下，肩膀放松");
+      if ((calNeed.face && Math.max(...ys) - Math.min(...ys) > 6) || (calNeed.pose && Math.max(...ts) - Math.min(...ts) > 5)) { calib = { t: 0, ys: [], rs: [], ts: [], hx: [], st: [] }; } }
+    if (calNeed.stand) chip(`站直，别动 ${Math.max(0, Math.ceil(2 - calib.t))}`, "双脚和肩膀一样宽，手放两边");
+    else chip(`坐正，看着屏幕中间，别动 ${Math.max(0, Math.ceil(2 - calib.t))}`, "手放下，肩膀放松");
     if (calib.t >= 2) finishCalib();
     return;
   }
   if (phase === "bloom") {
-    bloomT += dt; chip("花开满了", isCombo && pi < playlist.length - 1 ? "下一关马上来" : "");
+    bloomT += dt; chip(level().stand ? `拼好了：${PICS[picIdx].name}` : "花开满了", isCombo && pi < playlist.length - 1 ? "下一关马上来" : level().stand ? "收进图鉴了" : "");
     if (bloomT > 2.6) { pi++; if (pi < playlist.length) showIntro(); else endAll(); }
     return;
   }
@@ -468,7 +775,7 @@ function update(dt, now) {
   const c = cur; if (!c) return;
   c.t += dt;
   const [a, b] = moveText(c);
-  if (!ready(c, now)) { chip(c.kind === "turn" || c.kind === "tilt" ? "看不到脸，往镜头前挪一挪" : "让镜头拍到两边肩膀和双手", "先等你"); return; }
+  if (!ready(c, now)) { chip(c.kind === "turn" || c.kind === "tilt" ? "看不到脸，往镜头前挪一挪" : STAND_KINDS.has(c.kind) ? "往后站，让镜头拍到全身" : "让镜头拍到两边肩膀和双手", "先等你"); return; }
   if (needNeutral) {
     const amt = amount(c), back = c.kind === "wing" ? D.down || !D.w : Math.abs(amt) < 0.45 && (c.kind !== "cross" || amt < 0.6);
     chip(c.kind === "wing" ? "手先放下来" : "先回正，放松一下", "然后：" + a);
@@ -478,6 +785,16 @@ function update(dt, now) {
     // down, then W held a moment = one flap
     if (c.fs === "down") { chip(a, D.down ? "举起来，举成 W" : "先把手放下来"); if (D.down) c.fs = "up"; }
     else if (c.fs === "up") { chip(a, D.w ? "停一下……" : D.wHint); if (D.w) { c.hold += dt; stretchSec += dt; if (c.hold >= 0.9) { c.reps++; c.hold = 0; c.fs = "down"; sfx.rep(); flapKick(); } } else c.hold = Math.max(0, c.hold - dt); }
+    if (c.reps >= c.need) return stepDone();
+    return;
+  }
+  if (c.kind === "raise") {
+    // leg down, then up to the side and held for a second = one lift
+    const amt = amount(c);
+    if (c.fs !== "up") { chip(a, amt < 0.35 ? "慢慢抬起来" : "先把腿放下来"); if (amt < 0.35) c.fs = "up"; }
+    else if (amt >= 1) { c.hold += dt; stretchSec += dt; chip(a, "停一下……"); if (c.hold >= 1) { c.reps++; c.hold = 0; c.fs = "down"; sfx.rep();
+      if (intf && !intf.done && si === intf.at) { c.need += 1; intf.done = true; word(W / 2, H * 0.3, "克里吹来一阵风，多抬一下", "#2f9e6e", 22); } } }
+    else { c.hold = Math.max(0, c.hold - dt); chip(a, amt > 0.55 ? "再抬高一点点" : c.hint || b); if (amt > 0.6) c.tried += dt; ease(c); }
     if (c.reps >= c.need) return stepDone();
     return;
   }
@@ -491,12 +808,24 @@ function update(dt, now) {
     if (c.reps >= c.need) return stepDone();
     return;
   }
-  const amt = amount(c);
-  if (amt >= 1) { const before = c.hold; c.hold += dt; stretchSec += dt; if (Math.floor(before) !== Math.floor(c.hold)) sfx.tick(); }
+  const amt = amount(c), L0 = level(), shaky = !!L0.stand && (testMode ? !!fake.shake : D.shake > SHAKE);
+  if (amt >= 1 && !shaky) { const before = c.hold; c.hold += dt; stretchSec += dt; if (Math.floor(before) !== Math.floor(c.hold)) sfx.tick(); }
+  else if (amt >= 1) { c.hold = Math.max(0, c.hold - dt * 0.6); shakeBlur = 1; }
   else { c.hold = Math.max(0, c.hold - dt * 0.5); if (amt > 0.6) c.tried += dt; }
   ease(c);
-  const hint = amt >= 1 ? `停住 ${Math.max(0, Math.ceil(c.need - c.hold))}　慢慢呼吸` : c.kind === "wing" ? D.wHint : amt > 0.55 ? "再多一点点，慢慢来" : b;
-  chip(a, hint);
+  // 克里 makes trouble once per standing room: a gust (hold two seconds more) or a butterfly on her hand (stay still)
+  if (L0.stand && intf && !intf.done && si === intf.at) {
+    if (!intf.active && c.hold > c.need * 0.3) {
+      if (intf.kind === "wind") { c.need += 2; intf.done = true; word(W / 2, H * 0.3, "克里吹来一阵风，多撑两秒", "#2f9e6e", 22); say("风来了，多撑两秒"); }
+      else { intf.active = true; intf.t = 0; say("一只蝴蝶飞来，停在你手上了，别动"); }
+    } else if (intf.active) {
+      if (shaky || amt < 1) { intf.active = false; intf.done = true; word(W / 2, H * 0.3, "蝴蝶飞走了", "#c0504d", 22); }
+      else { intf.t += dt; c.hold = Math.min(c.hold, c.need - 0.05);
+        if (intf.t >= 3) { intf.active = false; intf.done = true; gold[Math.floor(si / 2)] = true; sfx.bloom(); word(W / 2, H * 0.3, "蝴蝶送你一块金边", "#d99a00", 24); } }
+    }
+  }
+  const hint = intf && intf.active ? `别动 ${Math.max(0, Math.ceil(3 - intf.t))}，蝴蝶在你手上` : amt >= 1 && shaky ? "晃得有点多，扶稳，停住别动" : amt >= 1 ? `停住 ${Math.max(0, Math.ceil(c.need - c.hold))}　慢慢呼吸` : c.kind === "wing" ? D.wHint : amt > 0.55 ? "再多一点点，慢慢来" : c.hint || b;
+  chip(intf && intf.active ? "蝴蝶停在你手上了" : a, hint);
   if (c.hold >= c.need) stepDone();
 }
 function ease(c) {
@@ -505,11 +834,12 @@ function ease(c) {
 }
 function stepDone() {
   petalsDone++; sfx.petal(); flowerPulse = 1;
-  const f = flowerPos(); burst(f.x, f.y, [level().petal || "#ff8fa3", "#ffd76b", "#fff"], 18);
-  word(W / 2, H * 0.32, pick(["真好", "很稳", "就是这样", "舒服吧"]), "#2f9e6e", 26);
+  const st = level().stand, bR = st ? boardRect() : null, f = st ? { x: bR.x + bR.w / 2, y: bR.y + bR.h / 2 } : flowerPos();
+  burst(f.x, f.y, [level().petal || "#ff8fa3", "#ffd76b", "#fff"], 18);
+  word(W / 2, H * 0.32, st ? (si % 2 ? "拼好一块" : "亮了一半，换另一边") : pick(["真好", "很稳", "就是这样", "舒服吧"]), "#2f9e6e", 26);
   if (level() === LEVELS.owl) sfx.hoot(); if (level() === LEVELS.cat) sfx.meow();
   si++;
-  if (si >= steps.length) { cur = null; phase = "bloom"; bloomT = 0; sfx.bloom(); const p = store.get("hall-plays", {}); p[playlist[pi]] = (p[playlist[pi]] || 0) + 1; store.set("hall-plays", p); say("花开满了"); burst(f.x, f.y, ["#ff8fa3", "#ffd76b", "#8fd0ff", "#6fd3a8"], 40, 260); return; }
+  if (si >= steps.length) { cur = null; phase = "bloom"; bloomT = 0; sfx.bloom(); const p = store.get("hall-plays", {}); p[playlist[pi]] = (p[playlist[pi]] || 0) + 1; store.set("hall-plays", p); if (st) { galFinish(picIdx); say("拼好了，" + PICS[picIdx].name); } else say("花开满了"); burst(f.x, f.y, ["#ff8fa3", "#ffd76b", "#8fd0ff", "#6fd3a8"], 40, 260); return; }
   startStep();
 }
 let flapV = 0, introMove = null; function flapKick() { flapV = 1; }
@@ -517,11 +847,14 @@ function endAll() {
   phase = "end"; $("hud").hidden = true; $("chip").hidden = true; stopPad();
   let line = "";
   if (isCombo) { const r = addStamp(); line = r.badge ? `集满 7 个章，换到一枚新印章 ${BADGES[(r.st.badges - 1) % BADGES.length]}` : r.fresh ? `今天的章盖好了，这张卡已经有 ${r.st.card.length} 个。` : "今天已经盖过章了，多做一遍也很好。"; }
-  $("endTitle").textContent = isCombo ? "今天的花开好了" : `${LEVELS[playlist[0]].name} 完成`;
-  $("endFlowers").textContent = playlist.map((id) => LEVELS[id].icon).join(" ");
-  $("endStats").innerHTML = `<div><b>${playlist.length}</b>关</div><div><b>${petalsDone}</b>片花瓣</div><div><b>${Math.round(stretchSec)}</b>秒在位上</div>`;
-  $("endLine").textContent = line || pick(["肩膀和脖子松一点了吧？", "坐久了就来转一转。", "慢慢做，效果最好。"]);
-  $("endScreen").hidden = false; say(isCombo ? "今天的花开好了" : "完成啦");
+  const st = !isCombo && LEVELS[playlist[0]].stand;
+  $("endTitle").textContent = isCombo ? "今天的花开好了" : st ? `拼好了：${PICS[picIdx].name}` : `${LEVELS[playlist[0]].name} 完成`;
+  $("endFlowers").textContent = st ? "" : playlist.map((id) => LEVELS[id].icon).join(" ");
+  $("endPic").hidden = !st; if (st) $("endPic").getContext("2d").drawImage(picCanvas(picIdx), 0, 0);
+  $("endStats").innerHTML = st ? `<div><b>4</b>块拼图</div><div><b>${gold.filter(Boolean).length}</b>块金边</div><div><b>${Math.round(stretchSec)}</b>秒在位上</div>`
+    : `<div><b>${playlist.length}</b>关</div><div><b>${petalsDone}</b>片花瓣</div><div><b>${Math.round(stretchSec)}</b>秒在位上</div>`;
+  $("endLine").textContent = line || (st ? `收进图鉴了。左右都拉到了，${LEVELS[playlist[0]].part}松快些了吧？` : pick(["肩膀和脖子松一点了吧？", "坐久了就来转一转。", "慢慢做，效果最好。"]));
+  $("endScreen").hidden = false; say(isCombo ? "今天的花开好了" : st ? "拼好了" : "完成啦");
 }
 
 // ---------------- drawing ----------------
@@ -532,6 +865,10 @@ const PAL = {
   butterfly: { sky: ["#ffd3e4", "#fff6e0"], ground: "#9ee08a", petal: "#ff8fb8" },
   cat: { sky: ["#ffe2b8", "#fff4e2"], ground: "#e7c39a", petal: "#ff9f6b" },
   windmill: { sky: ["#8fcfff", "#e6f6ff"], ground: "#7fcf7a", petal: "#8fb8ff" },
+  mushroom: { sky: ["#ffe2cf", "#fff8ee"], ground: "#cfe7b8", petal: "#ff9f6b" },
+  lunge: { sky: ["#d9e4ff", "#f6f8ff"], ground: "#c9e2c0", petal: "#8fb8ff" },
+  flamingo: { sky: ["#ffd5e4", "#fff3f7"], ground: "#bfe3cf", petal: "#ff8fb8" },
+  kick: { sky: ["#d2eeff", "#f2fbff"], ground: "#bfe59a", petal: "#6fd3a8" },
 };
 for (const id of ORDER) LEVELS[id].petal = PAL[id].petal;
 function drawBG(id) {
@@ -736,7 +1073,7 @@ function drawFlower(prog) {
 }
 function drawMeter(c) {
   if (!c || !(c.kind in assist)) return;
-  const amt = clamp(amount(c), -0.3, 1.25), bw = Math.min(W * 0.55, 240), bx = W / 2 - bw / 2, f = flowerPos(), by = f.y - f.r - 30;
+  const amt = clamp(amount(c), -0.3, 1.25), bw = Math.min(W * 0.55, 240), bx = W / 2 - bw / 2, f = flowerPos(), bR = level().stand ? boardRect() : null, by = bR ? bR.y + bR.h + 4 : f.y - f.r - 30;
   ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.beginPath(); ctx.roundRect(bx, by, bw, 12, 6); ctx.fill();
   ctx.fillStyle = amt >= 1 ? "#4fc28e" : "#ffb547"; ctx.beginPath(); ctx.roundRect(bx, by, bw * clamp(amt / 1.2, 0, 1), 12, 6); ctx.fill();
   ctx.fillStyle = "#3b2b22"; ctx.fillRect(bx + bw / 1.2 - 1.5, by - 4, 3, 20);
@@ -785,10 +1122,11 @@ const SCENES = { owl: drawOwlScene, reed: drawReedScene, butterfly: drawButterfl
 function draw() {
   const id = phase === "calib" || phase === "idle" || phase === "end" ? (playlist[pi] || "reed") : playlist[pi] || "reed";
   drawBG(id);
-  if (phase !== "idle") { SCENES[id](); drawFlower(phase === "bloom" ? 1 : phase === "play" ? levelProg() : 0); }
+  const L0 = LEVELS[id];
+  if (phase !== "idle") { if (L0.stand) drawStandScene(); else { SCENES[id](); drawFlower(phase === "bloom" ? 1 : phase === "play" ? levelProg() : 0); } }
   if (phase === "play" && cur) {
     const sz = clamp(Math.min(W, H) * 0.24, 80, 140), top = (parseFloat(getComputedStyle($("hud")).paddingTop) || 10) + (W < 560 ? 62 : 8);
-    drawDemo(ctx, W / 2, top + sz / 2, sz, cur, T);
+    (L0.stand ? drawDemoStand : drawDemo)(ctx, W / 2, top + sz / 2, sz, cur, T);
     if (!needNeutral) drawMeter(cur);
   }
   drawCam();
@@ -803,7 +1141,7 @@ let last = performance.now();
 function loop(n) {
   const dt = Math.min(0.05, Math.max(0, (n - last) / 1000)); last = n;
   update(dt, n); draw();
-  if (!$("intro").hidden && introMove) { const m = introMove; inDemo.clearRect(0, 0, 300, 300); drawDemo(inDemo, 150, 150, 290, Object.assign({}, m, { side: Math.sin(n / 1000 * 0.4) > 0 ? 1 : -1 }), n / 1000); }
+  if (!$("intro").hidden && introMove) { const m = introMove; inDemo.clearRect(0, 0, 300, 300); (level().stand ? drawDemoStand : drawDemo)(inDemo, 150, 150, 290, Object.assign({}, m, { side: Math.sin(n / 1000 * 0.4) > 0 ? 1 : -1 }), n / 1000); }
   requestAnimationFrame(loop);
 }
 
@@ -829,13 +1167,14 @@ setMuted(muted);
 const _showIntro = showIntro;
 showIntro = function () { if (finishAfter && phase === "calib") { const k = finishAfter; finishAfter = null; pi = k.pi; $("hud").hidden = false; $("chip").hidden = false; phase = "play"; si = k.si; startStep(); return; } _showIntro(); };
 
-// test mode: no camera. ← → turn, A D tilt, Q E bend, Z C cross, W raise hands, R T circle, N next step
+// test mode: no camera. ← → turn, A D tilt, Q E bend, Z C cross, W raise hands, R T circle, U I standing move to the left / right, O sway, N next step
 if (testMode) {
   const keys = new Set();
   const apply = () => {
     fake.yaw = keys.has("ArrowLeft") ? 42 : keys.has("ArrowRight") ? -42 : 0; fake.roll = keys.has("a") ? 22 : keys.has("d") ? -22 : 0;
     fake.tilt = keys.has("q") ? 20 : keys.has("e") ? -20 : 0; fake.crossL = keys.has("z") ? 0.5 : -0.3; fake.crossR = keys.has("c") ? 0.5 : -0.3;
     fake.w = keys.has("w"); fake.spin = keys.has("r") ? 1 : keys.has("t") ? -1 : 0;
+    fake.st = keys.has("u") ? 1 : keys.has("i") ? -1 : 0; fake.shake = keys.has("o");
   };
   addEventListener("keydown", (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (k === "n" && phase === "play" && cur) { stepDone(); return; } keys.add(k); apply(); });
   addEventListener("keyup", (e) => { keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key); apply(); });
