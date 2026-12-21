@@ -667,18 +667,25 @@ function drawCatScene() {
   const c = cur && phase === "play" && cur.kind === "cross" ? cur : null;
   const ext = c ? clamp(amount(c), 0, 1.2) : 0, side = c ? c.side : 1, happy = c && amount(c) >= 1;
   // yarn
-  ctx.fillStyle = "#7fb7ff"; ctx.beginPath(); ctx.arc(cx - side * s * 1.25, cy + s * 0.75, s * 0.22, 0, TAU); ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx - side * s * 1.25, cy + s * 0.75, s * 0.14, 0.5, 2.6); ctx.stroke();
+  ctx.fillStyle = "#7fb7ff"; ctx.beginPath(); ctx.arc(cx + side * s * 1.3, cy + s * 0.75, s * 0.22, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,.6)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx + side * s * 1.3, cy + s * 0.75, s * 0.14, 0.5, 2.6); ctx.stroke();
   ctx.save(); ctx.translate(cx, cy);
   // tail
   ctx.strokeStyle = "#f2a04a"; ctx.lineWidth = s * 0.13; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(s * 0.45, s * 0.75); ctx.quadraticCurveTo(s * 1.1, s * 0.7 + Math.sin(T * 2) * 10, s * 0.95, s * 0.1); ctx.stroke();
   ctx.fillStyle = "#f5ad5c"; ctx.beginPath(); ctx.ellipse(0, s * 0.45, s * 0.62, s * 0.55, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = "#fff0dc"; ctx.beginPath(); ctx.ellipse(0, s * 0.55, s * 0.32, s * 0.38, 0, 0, TAU); ctx.fill();
-  // stretched paw goes across the chest toward the other side
-  const sx = side * s * 0.38, ex = lerp(side * s * 0.45, -side * s * 1.05, clamp(ext, 0, 1)), ey = lerp(s * 0.75, s * 0.2, clamp(ext, 0, 1));
-  ctx.strokeStyle = "#f5ad5c"; ctx.lineWidth = s * 0.2; ctx.beginPath(); ctx.moveTo(sx, s * 0.25); ctx.lineTo(ex, ey); ctx.stroke();
-  ctx.fillStyle = "#fff0dc"; ctx.beginPath(); ctx.arc(ex, ey, s * 0.12, 0, TAU); ctx.fill();
-  ctx.strokeStyle = "#f5ad5c"; ctx.lineWidth = s * 0.18; ctx.beginPath(); ctx.moveTo(-side * s * 0.38, s * 0.3); ctx.lineTo(lerp(-side * s * 0.35, (sx + ex) / 2, clamp(ext, 0, 1)), lerp(s * 0.8, (s * 0.25 + ey) / 2 + s * 0.08, clamp(ext, 0, 1))); ctx.stroke();
+  // her left arm (side 1) is on the left of the screen and reaches across to the right
+  if (ext < 0.08) {
+    ctx.fillStyle = "#fff0dc"; for (const e of [-1, 1]) { ctx.beginPath(); ctx.ellipse(e * s * 0.22, s * 0.95, s * 0.14, s * 0.09, 0, 0, TAU); ctx.fill(); }
+  } else {
+    const q = clamp(ext, 0, 1), sx = -side * s * 0.4, ex = lerp(-side * s * 0.45, side * s * 1.05, q), ey = lerp(s * 0.8, s * 0.22, q);
+    ctx.strokeStyle = "#f5ad5c"; ctx.lineWidth = s * 0.2; ctx.beginPath(); ctx.moveTo(sx, s * 0.25); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.fillStyle = "#fff0dc"; ctx.beginPath(); ctx.arc(ex, ey, s * 0.12, 0, TAU); ctx.fill();
+    // the other paw holds the elbow
+    const mx = lerp(sx, ex, 0.4), my = lerp(s * 0.25, ey, 0.4) + s * 0.1;
+    ctx.strokeStyle = "#e89a48"; ctx.lineWidth = s * 0.17; ctx.beginPath(); ctx.moveTo(side * s * 0.4, s * 0.35); ctx.lineTo(mx, my + s * 0.08); ctx.stroke();
+    ctx.fillStyle = "#fff0dc"; ctx.beginPath(); ctx.arc(mx, my + s * 0.08, s * 0.1, 0, TAU); ctx.fill();
+  }
   // head
   const hy = -s * 0.2;
   ctx.fillStyle = "#f5ad5c";
@@ -691,7 +698,7 @@ function drawCatScene() {
   ctx.strokeStyle = "#3b2b22"; ctx.lineWidth = 1.5; for (const e of [-1, 1]) for (const k of [-0.03, 0.03]) { ctx.beginPath(); ctx.moveTo(e * s * 0.15, hy + s * 0.15 + k * s); ctx.lineTo(e * s * 0.45, hy + s * 0.12 + k * s * 2); ctx.stroke(); }
   ctx.restore();
   if (happy) { ctx.font = `${s * 0.25}px sans-serif`; ctx.textAlign = "center"; ctx.fillStyle = "#7d6a5d"; ctx.fillText("z", cx + s * 0.6, cy - s * 0.8 - (T * 20 % 20)); }
-  if (c) { arrow(cx - side * s * 0.2, cy - s * 1.05, -side); ring(cx, cy - s * 1.05, s * 0.32, curFrac()); }
+  if (c) { arrow(cx, cy - s * 1.05, -side); ring(cx, cy - s * 1.05, s * 0.32, curFrac()); }
 }
 function drawWindmillScene() {
   const s = S(), cx = W / 2, cy = sceneY() - s * 0.2, live = phase === "play" || phase === "calib";
@@ -747,9 +754,11 @@ function drawDemo(c, x, y, sz, m, t) {
   c.beginPath(); c.moveTo(-30 * u, 22 * u); c.quadraticCurveTo(0, 12 * u, 30 * u, 22 * u); c.lineTo(30 * u, 50 * u); c.moveTo(-30 * u, 22 * u); c.lineTo(-30 * u, 50 * u); c.stroke();
   const arm = (sd, ex, ey, wx, wy) => { c.beginPath(); c.moveTo(sd * 30 * u, 22 * u); c.lineTo(ex * u, ey * u); c.lineTo(wx * u, wy * u); c.stroke(); };
   if (kind === "wing" || kind === "flap") { const q = kind === "wing" ? Math.min(1, e * 1.4) : e; for (const sd of [-1, 1]) arm(sd, lerp(sd * 34, sd * 44, q), lerp(48, 28, q), lerp(sd * 34, sd * 42, q), lerp(70, -2, q)); }
-  if (kind === "bend") { const up = -side; arm(up, up * 34, -6 * e + 10 * (1 - e), up * lerp(34, 22, e), lerp(40, -40, e)); }
-  if (kind === "cross") { const sd = side; arm(sd, lerp(sd * 34, -sd * 4, e), lerp(48, 30, e), lerp(sd * 34, -sd * 40, e), lerp(70, 30, e)); arm(-sd, lerp(-sd * 34, -sd * 30, e), lerp(48, 46, e), lerp(-sd * 34, -sd * 6, e), lerp(70, 34, e)); }
-  if (kind === "circle") { const a = t * 3 * side; for (const sd of [-1, 1]) arm(sd, sd * 26, 46, sd * 18 + Math.cos(a) * 9, 32 + Math.sin(a) * 9); }
+  if (kind === "bend") { const up = side; /* bending left: the arm on the right of the screen goes up */ arm(up, up * 34, -6 * e + 10 * (1 - e), up * lerp(34, 22, e), lerp(40, -40, e)); }
+  if (kind === "cross") { const sd = -side; /* side 1 = her left arm, on the left of the screen */ arm(sd, lerp(sd * 34, -sd * 4, e), lerp(48, 30, e), lerp(sd * 34, -sd * 40, e), lerp(70, 30, e)); arm(-sd, lerp(-sd * 34, -sd * 30, e), lerp(48, 46, e), lerp(-sd * 34, -sd * 6, e), lerp(70, 34, e)); }
+  if (kind === "circle") { const a = t * 3 * side;
+    for (const sd of [-1, 1]) { const hx = sd * 20 + Math.cos(a) * 11, hy = 26 + Math.sin(a) * 11; arm(sd, sd * 36, 48, hx, hy); c.beginPath(); c.arc(hx * u, hy * u, 4.5 * u, 0, TAU); c.fill();
+      c.save(); c.strokeStyle = "#2f9e6e"; c.lineWidth = 2.5 * u; c.setLineDash([4 * u, 4 * u]); c.beginPath(); c.arc(sd * 20 * u, 26 * u, 15 * u, 0, TAU); c.stroke(); c.restore(); } }
   const roll = kind === "tilt" ? side * 22 * e : 0, yaw = kind === "turn" ? side * e : 0;
   c.save(); c.translate(0, 8 * u); c.rotate(-roll * D2R); c.translate(0, -26 * u);
   c.fillStyle = "#fff"; c.beginPath(); c.ellipse(0, 0, 17 * u * (1 - Math.abs(yaw) * 0.12), 20 * u, 0, 0, TAU); c.fill(); c.stroke();
