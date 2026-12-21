@@ -188,11 +188,11 @@ let landmarker = null, lastVideoTime = -1, stream = null, lastSeen = -1e9, lastF
 const testMode = location.hash.startsWith("#test");
 async function startCamera(next) {
   initAudio();
-  if (testMode) { $("startScreen").hidden = true; return next(); } // 测试：不开摄像头，用 window.__fakeF 喂假骨架
+  if (testMode) { $("startScreen").hidden = true; if (window.__fakeVideo) stream = { getTracks: () => [] }; return next(); } // 测试：不开摄像头，用 window.__fakeF 喂假骨架
   $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
   if (!stream) {
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 } }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
       video.srcObject = stream; await video.play();
     } catch (e) { stream = null; return backToStart("没能打开摄像头。在浏览器里允许摄像头之后，再点一次开始。"); }
   }
@@ -238,7 +238,7 @@ const seen = (now) => preview || now - lastSeen < 600;
 
 
 // ---------------- 状态 ----------------
-let phase = "idle", preview = false, paused = false, wantTut = false;
+let phase = "idle", preview = false, paused = false, wantTut = false, seenT = 0;
 let T = 0, playT = 0, countT = 0, lastBeep = 9, calibT = 0, tutStep = 0, tutOkT = 0, lostT = 0;
 let g = null; // 这一局
 let trees = [], clouds = [], hillsFar = [], hillsMid = [], fx = [], pops = [];
@@ -268,7 +268,7 @@ function begin(withCam, tut) {
   ["startScreen", "endScreen", "pauseScreen", "loadScreen"].forEach((id) => ($(id).hidden = true));
   $("hud").hidden = false; $("chip").hidden = false; bigText(""); updateHud();
   if (preview) { phase = tut ? "tut" : "count"; countT = 3.4; lastBeep = 9; if (tut) startTut(); }
-  else { phase = "wait"; calibT = 0; det.reset(); calibPrev = null; }
+  else { phase = "wait"; calibT = 0; seenT = 0; det.reset(); calibPrev = null; }
   sfx.start();
 }
 function updateHud() {
@@ -282,8 +282,8 @@ function updateHud() {
 // ---------------- 站位校准 ----------------
 function framingHint(f) {
   const sw = Math.hypot(f.rs.x - f.ls.x, f.rs.y - f.ls.y) / f.vw, ny = f.nose.y / f.vh;
-  if (sw > 0.62) return "离得太近了，往后退一点";
-  if (sw < 0.14) return "有点远，往前走一步";
+  if (sw > 0.7) return "离得太近了，往后退一点";
+  if (sw < 0.1) return "有点远，往前走一步";
   if (ny < 0.2) return "头太靠上，手举起来会出画面：往后退一点或把手机放高";
   if (ny > 0.62) return "头太靠下了，把手机放低一点";
   return "";
@@ -291,11 +291,12 @@ function framingHint(f) {
 function updateWait(dt, f) {
   if (!f && !seen(performance.now())) { calibT = 0; det.clearCalib(); chip("让我看到你的头和肩膀"); return; }
   if (!f) return;
-  const hint = framingHint(f);
+  seenT += dt; // 看到人 4 秒后，就算站位不完美也直接开始，不卡在这一步
+  const hint = seenT < 4 ? framingHint(f) : "";
   const moved = calibPrev ? Math.hypot(f.nose.x - calibPrev.x, f.nose.y - calibPrev.y) / f.vw : 0;
   calibPrev = { x: f.nose.x, y: f.nose.y };
   if (hint) { calibT = 0; det.clearCalib(); chip(hint); return; }
-  if (moved > 0.025) { calibT = Math.max(0, calibT - 0.3); det.clearCalib(); chip("站好别动，手放下来…"); return; }
+  if (moved > 0.04 && seenT < 4) { calibT = Math.max(0, calibT - 0.3); det.clearCalib(); chip("站好别动，手放下来…"); return; }
   det.collect(f); calibT += dt; chip(`看到你啦，面朝手机站好别动…${Math.max(1, Math.ceil(1.3 - calibT))}`);
   if (calibT >= 1.3 && det.finishCalib()) {
     sfx.good();
@@ -830,20 +831,25 @@ function drawMeter(mt, y) {
   ctx.fillStyle = mt.k >= 0.99 ? "#22b55e" : "#ffd23f"; rr(x + 2, y + 2, Math.max(14, (w - 4) * mt.k), 14, 7); ctx.fill();
   ctx.font = `700 15px ${FONTF}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineWidth = 4; ctx.strokeStyle = OUT; ctx.strokeText(mt.label, W / 2, y + 24); ctx.fillStyle = "#fff"; ctx.fillText(mt.label, W / 2, y + 24);
 }
+// 站位时：游戏画面上放一个小窗看自己（完整画面，不裁切不放大）
 function drawWaitCam() {
-  const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh), dw = vw * sc, dh = vh * sc, ox = (W - dw) / 2, oy = (H - dh) / 2;
-  ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1); ctx.drawImage(video, (W - dw) / 2, oy, dw, dh); ctx.restore();
-  ctx.fillStyle = "rgba(20,40,34,.35)"; ctx.fillRect(0, 0, W, H);
+  const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+  ctx.fillStyle = "rgba(30,20,50,.45)"; ctx.fillRect(0, 0, W, H);
+  const maxW = Math.min(W * 0.72, 320), maxH = H * 0.42, sc = Math.min(maxW / vw, maxH / vh), pw = vw * sc, ph = vh * sc, x = (W - pw) / 2, y = H * 0.2;
+  ctx.save(); rr(x, y, pw, ph, 16); ctx.clip(); ctx.translate(x + pw, y); ctx.scale(-1, 1); ctx.drawImage(video, 0, 0, pw, ph); ctx.restore();
+  ctx.strokeStyle = OUT; ctx.lineWidth = 4; rr(x, y, pw, ph, 16); ctx.stroke();
+  ctx.font = `800 22px ${FONTF}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 6; ctx.strokeStyle = OUT; ctx.fillStyle = "#fff";
+  ctx.strokeText("面朝手机站好，手放下", W / 2, y - 26); ctx.fillText("面朝手机站好，手放下", W / 2, y - 26);
+  const k = clamp(calibT / 1.3, 0, 1); ctx.fillStyle = "rgba(255,255,255,.3)"; rr(x, y + ph + 14, pw, 10, 5); ctx.fill(); ctx.fillStyle = "#ffd23f"; rr(x, y + ph + 14, Math.max(10, pw * k), 10, 5); ctx.fill();
   const f = lastF; if (!f || performance.now() - lastSeen > 600) return;
-  const m = (p) => ({ x: ox + p.x / vw * dw, y: oy + p.y / vh * dh });
+  const m = (p) => ({ x: x + p.x / vw * pw, y: y + p.y / vh * ph });
   const a = m(f.ls), b = m(f.rs), n = m(f.nose);
-  ctx.strokeStyle = "#ffd46b"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-  ctx.fillStyle = "#ffd46b"; ctx.beginPath(); ctx.arc(n.x, n.y, 8, 0, 6.28); ctx.fill();
+  ctx.strokeStyle = "#ffd23f"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  ctx.fillStyle = "#ffd23f"; ctx.beginPath(); ctx.arc(n.x, n.y, 6, 0, 6.28); ctx.fill();
 }
 function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); } ctx.closePath(); ctx.fill(); }
 
 function draw() {
-  if (phase === "wait" && stream && video.readyState >= 2) { drawWaitCam(); return; }
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * 10 * shake, (Math.random() - 0.5) * 6 * shake);
   drawSky(); drawGround();
@@ -879,7 +885,7 @@ function draw() {
   if (cue) { const b = blocker(); drawGuideCard(cue.move, cue.dir || 1, cue.k, false, b === cue.o && g.speed < 0.6 && b.z < STOPZ + 0.6); }
   if (phase === "tut") { const s = TUT[tutStep]; const yb = drawGuideCard(s.need, s.dir || (Math.floor(T / 1.4) % 2 ? 1 : -1), null, true); const mt = tutMeter(); if (mt) drawMeter(mt, yb + 12);
     const tt = $("tut"), want = Math.round(yb + 58) + "px"; if (tt.style.top !== want) { tt.style.top = want; tt.style.bottom = "auto"; } }
-  drawPip();
+  if (phase === "wait" && stream && video.readyState >= 2) drawWaitCam(); else drawPip();
 }
 
 // ---------------- 主循环 ----------------
@@ -924,7 +930,7 @@ $("previewBtn").onclick = () => { initAudio(); begin(false, false); };
 $("skipBtn").onclick = () => { if (phase === "tut") endTut(); };
 $("pauseBtn").onclick = () => setPause(true);
 $("resumeBtn").onclick = () => setPause(false);
-$("restandBtn").onclick = () => { setPause(false); if (preview) return; phase = "wait"; calibT = 0; det.reset(); calibPrev = null; wantTut = false; store.set("keli-runner-tut", true); };
+$("restandBtn").onclick = () => { setPause(false); if (preview) return; phase = "wait"; calibT = 0; seenT = 0; det.reset(); calibPrev = null; wantTut = false; store.set("keli-runner-tut", true); };
 $("quitBtn").onclick = () => { setPause(false); if (phase === "tut") { $("tut").hidden = true; $("skipBtn").hidden = true; } endGame(); };
 $("muteBtn").onclick = () => { muted = !muted; $("muteBtn").textContent = muted ? "🔇" : "🔊"; try { if (muted) speechSynthesis.cancel(); } catch {} };
 $("againBtn").onclick = () => (preview ? begin(false, false) : startCamera(() => begin(true, false)));
