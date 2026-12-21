@@ -311,7 +311,7 @@ function burst(x, y, cols, n = 16, sp = 160) { for (let i = 0; i < n; i++) { con
 
 function showGame() { ["startScreen", "endScreen", "pauseScreen", "loadScreen"].forEach((id) => ($(id).hidden = true)); $("hud").hidden = false; $("chip").hidden = false; paused = false; startPad(); }
 function beginCalib(next) {
-  showGame(); phase = "calib"; calib = { t: 0, ys: [], rs: [] }; afterCalib = next; $("skipBtn").hidden = true;
+  showGame(); hud(); phase = "calib"; calib = { t: 0, ys: [], rs: [] }; afterCalib = next; $("skipBtn").hidden = true;
   say("先坐正，看着屏幕中间，肩膀放松");
 }
 function finishCalib() {
@@ -460,7 +460,7 @@ function easeIfStuck(m, amt, o, dt) {
 function evPos(e) {
   if (e.type === "thief") return { x: e.move.side > 0 ? W * 0.13 : W * 0.87, y: H * 0.74 };
   if (e.type === "wolf") return { x: W / 2, y: H * 0.86 };
-  const o = owlPos(); return { x: o.x - e.move.side * o.s * 0.5, y: o.y - o.s * 1.25 };
+  const o = owlPos(); return { x: o.x + e.move.side * o.s * 0.35, y: o.y - o.s * 1.25 };
 }
 function winEvent(e) {
   e.state = "win"; e.stT = 0; handled++; combo++;
@@ -636,12 +636,12 @@ function drawThief(e, o) {
   if (e.state === "act") ring(p.x, p.y - s * 0.1, s * 0.85, prog);
 }
 function drawLeaf(e, o) {
-  const p = evPos(e), s = o.s * 0.32, dir = e.move.side; // tilt toward dir: leaf comes from the other side
+  const p = evPos(e), s = o.s * 0.32, dir = e.move.side; // tilt toward dir (1 = left of the screen): the leaf comes from the other side
   let x, y, rot = Math.sin(T * 2) * 0.5;
-  const start = { x: o.x + dir * -o.s * 2.2, y: o.y - o.s * 2.6 };
+  const start = { x: o.x + dir * o.s * 2.2, y: o.y - o.s * 2.6 };
   if (e.state === "in") { const k = Math.min(1, e.stT / 1.2); x = lerp(start.x, p.x, k); y = lerp(start.y, p.y, k) + Math.sin(k * 6) * 8; }
   else if (e.state === "act") { const sink = clamp(e.live / e.window, 0, 1); x = p.x + Math.sin(T * 1.6) * 10; y = p.y + sink * o.s * 0.35; }
-  else if (e.state === "win") { x = p.x - dir * e.stT * o.s * 1.6; y = p.y + e.stT * o.s * 2.4; rot += e.stT * 4; }
+  else if (e.state === "win") { x = p.x + dir * e.stT * o.s * 0.7; y = p.y + e.stT * o.s * 2.4; rot += e.stT * 4; }
   else { x = o.x; y = o.y - o.s * 0.95; rot = 0.3; }
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
   ctx.fillStyle = "#e8a25c"; ctx.beginPath();
@@ -651,8 +651,8 @@ function drawLeaf(e, o) {
   ctx.restore();
   if (e.state === "act") {
     // arrow: which way to tilt
-    const ax = o.x + dir * o.s * 0.95, ay = o.y - o.s * 0.75, pulse = 1 + Math.sin(T * 5) * 0.08;
-    ctx.save(); ctx.translate(ax, ay); ctx.scale(pulse * dir, pulse);
+    const ax = o.x - dir * o.s * 0.95, ay = o.y - o.s * 0.75, pulse = 1 + Math.sin(T * 5) * 0.08;
+    ctx.save(); ctx.translate(ax, ay); ctx.scale(-pulse * dir, pulse);
     ctx.fillStyle = "rgba(159,227,196,.9)"; ctx.beginPath(); ctx.moveTo(-18, -8); ctx.lineTo(6, -8); ctx.lineTo(6, -18); ctx.lineTo(26, 0); ctx.lineTo(6, 18); ctx.lineTo(6, 8); ctx.lineTo(-18, 8); ctx.closePath(); ctx.fill();
     ctx.restore();
     ring(p.x, p.y, s * 1.6, e.hold / e.need);
@@ -717,7 +717,7 @@ function drawDemo(c, x, y, sz, kind, side, t) {
   c.restore();
   // arrow
   if (kind !== "wing") { c.strokeStyle = "#9fe3c4"; c.lineWidth = 3.5 * u; const ay = -42 * u;
-    c.beginPath(); c.moveTo(side * 6 * u, ay); c.lineTo(side * 30 * u, ay); c.moveTo(side * 22 * u, ay - 7 * u); c.lineTo(side * 30 * u, ay); c.lineTo(side * 22 * u, ay + 7 * u); c.stroke(); }
+    const d = -side; c.beginPath(); c.moveTo(d * 6 * u, ay); c.lineTo(d * 30 * u, ay); c.moveTo(d * 22 * u, ay - 7 * u); c.lineTo(d * 30 * u, ay); c.lineTo(d * 22 * u, ay + 7 * u); c.stroke(); }
   else { c.strokeStyle = "#9fe3c4"; c.lineWidth = 3 * u; for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 12 * u, 40 * u); c.lineTo(sd * 22 * u, 40 * u); c.stroke(); } }
   c.restore();
 }
