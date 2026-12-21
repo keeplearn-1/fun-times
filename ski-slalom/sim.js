@@ -11,7 +11,7 @@
   // gap 旗门间距（前→后）、amp 旗子离中线多远、half 雪道半宽、pen 漏一面旗扣几秒
   const LEVELS = {
     easy: { name: "轻松", D: 750, limit: 130, p3: 78, p2: 96, s0: 8, sMax: 13, lat: 6.2, gap: [30, 25], amp: [1.1, 1.8], half: 7, pen: 2,
-      det: { dead: 0.1, full: 0.45, lungeDrop: 0.05, tuckDrop: 0.18, lift: 0.34, reach: 1.1 } },
+      det: { dead: 0.1, full: 0.42, lungeDrop: 0.08, tuckDrop: 0.35, lift: 0.34, cross: -0.15, low: 0.2 } },
     normal: { name: "普通", D: 1100, limit: 160, p3: 102, p2: 125, s0: 9, sMax: 15, lat: 5.8, gap: [27, 22], amp: [1.6, 2.6], half: 7.5, pen: 2,
       det: {} },
   };
