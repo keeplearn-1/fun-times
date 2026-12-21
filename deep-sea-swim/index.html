@@ -585,7 +585,7 @@
     paused = false; showHud(true); keepAwake(true);
     if (AU.amb) AU.amb.gain.setTargetAtTime(0.22, AU.ctx.currentTime, 0.5);
     if (TEST && /[#&]f=1/.test(location.hash)) { phase = "slide"; G.slideFrom = 0; G.slideTo = gateDepth() - 6; G.slideT = 0; G.deepZone = zoneAt(G.slideTo); }
-    else if (sz > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[sz].top + 1; G.slideT = 0; toast(`顺着下潜绳滑到「${ZONES[sz].name}」`); }
+    else if (sz > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[sz].top + 1; G.slideT = 0; if (!pendingMoves().length) toast(`顺着下潜绳滑到「${ZONES[sz].name}」`); }
     else { phase = "dive"; resetItems(1); hintOnce("start", "两手胸前合拢，往两边划开再收回，就往下游了"); }
     startLearn(phase);
   }
@@ -594,7 +594,7 @@
   const L = { m: null, count: 0, t: 0, after: "dive" };
   function startLearn(after) {
     const m = pendingMoves()[0]; if (!m) return false;
-    L.m = m; L.count = 0; L.t = 0; L.after = after; phase = "learn";
+    L.m = m; L.count = 0; L.t = 0; L.after = after; phase = "learn"; showHud(false);
     $("tutBox").hidden = false; $("skipBtn").hidden = false; $("skipBtn").textContent = "先跳过";
     learnShow(); SFX.chest(); return true;
   }
@@ -602,10 +602,10 @@
     $("tutStep").textContent = `新招式 · ${L.m.name}`; $("tutBig").textContent = L.m.big; $("tutSmall").textContent = L.m.small;
     $("tutProg").textContent = `${L.count} / ${L.m.need}`;
   }
-  function endLearn() {
+  function endLearn(skipped) {
     S.moves[L.m.id] = 1; save();
     $("tutBox").hidden = true; $("skipBtn").hidden = true;
-    if (!startLearn(L.after)) { phase = L.after; toast("新招学好啦，后面的海里会用上", 2400); }
+    if (!startLearn(L.after)) { phase = L.after; showHud(true); toast(skipped ? "先跳过了，到时右上角的小人会示范怎么做" : "新招学好啦，后面的海里会用上", 2600); }
   }
   function learnEvent(e) {
     const id = L.m.id; let ok = false;
@@ -959,7 +959,7 @@
     }
   }
   $("skipBtn").onclick = () => {
-    if (phase === "learn") { endLearn(); return; }
+    if (phase === "learn") { endLearn(true); return; }
     if (T.quick) { if (Det.vis) calibrate(); endTutorial(true); return; }
     if (Det.vis && !Det.cal) calibrate();
     endTutorial(true);
@@ -1085,8 +1085,8 @@
     if (phase === "tutorial" || phase === "calib" || phase === "learn") {
       const st = phase === "learn" ? { guide: L.m.guide } : TUT[T.step];
       const mode = st.guide === "left" && T.sub === 1 && phase !== "learn" ? "right" : st.guide;
-      const gw = Math.min(170, W * 0.42);
-      drawGuide(W - gw - 12, H - gw * 1.2 - 70, gw, gw * 1.2, mode, t, "", true);
+      const gw = Math.min(170, W * 0.42), gh = gw * (mode === "squat" ? 1.5 : 1.2);
+      drawGuide(W - gw - 12, H - gh - 70, gw, gh, mode, t, "", true);
       drawPip(12, H - 70, Math.min(170, W * 0.42), true, now);
     }
   }
@@ -1397,6 +1397,8 @@
     if (mode === "twist") {
       g.strokeStyle = "#7ff0d0"; g.lineWidth = 2.5; const ay = my + 0.12 * 1280 * k, rw = 0.2 * 720 * k;
       g.beginPath(); g.ellipse(mx, ay, rw, rw * 0.28, 0, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+      const end = tw < 0 ? 0.85 * Math.PI : 0.15 * Math.PI, ex = mx + Math.cos(end) * rw, ey = ay + Math.sin(end) * rw * 0.28, dx = tw < 0 ? -1 : 1;
+      g.beginPath(); g.moveTo(ex - dx * 7, ey - 6); g.lineTo(ex + dx * 1, ey); g.lineTo(ex - dx * 8, ey + 3); g.stroke();
     }
     if (mode === "rise") { g.strokeStyle = "#7ff0d0"; g.lineWidth = 3; const ax = x + w * 0.9, ay = y + h * 0.45; g.beginPath(); g.moveTo(ax, ay + 20); g.lineTo(ax, ay - 20); g.moveTo(ax - 7, ay - 12); g.lineTo(ax, ay - 20); g.lineTo(ax + 7, ay - 12); g.stroke(); }
     const fam = getComputedStyle(document.body).fontFamily;
