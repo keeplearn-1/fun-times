@@ -535,7 +535,7 @@ function sportPlay(dt) {
     return;
   }
   e.y = lerp(e.y, lerp(e.y0, WL + R * 0.8, e.got / e.need), 1 - Math.exp(-dt * 4));
-  if (e.got >= e.need) { const f = { sp: e.sp, x: e.x, y: e.y, z: 2, state: "swim", dir: e.dir }; Kit.burst(e.x, WL, ["#8fd0c8", "#d8f1ff", "#ffe27a"], 30, 320, 700, 4); splash(0.14); bank([f], 2); endEv(e.k === "squat" ? "深水大鱼上来了！" : "鲤鱼拉上来了！"); }
+  if (e.got >= e.need) { const f = { sp: e.sp, x: e.x, y: e.y, z: 2, state: "swim", dir: e.dir }; Kit.burst(e.x, WL, ["#8fd0c8", "#d8f1ff", "#ffe27a"], 30, 320, 700, 4); splash(0.14); bank([f], 2); endEv(e.k === "squat" ? "深水大鱼上来了！" : "大鱼拉上来了！"); }
   else if (e.t > e.limit) endEv("大鱼挣脱跑了，下次再来");
 }
 function bigSp() { const pool = SP.filter((x) => x.p === pond && x.t !== 3); const big = pool.filter((x) => x.s === 3); return pick(big.length ? big : pool.filter((x) => x.s >= 2).length ? pool.filter((x) => x.s >= 2) : pool); }
@@ -544,7 +544,7 @@ function startEv() {
   const k = s.order.shift(), n = SN(); s.lastK = k; for (const f of net.held.slice()) release(f); net.y = WL - R * 2.5; net.inW = false;
   if (k === "tip") s.ev = { k, need: n.tip, got: 0, t: 0, launched: 0, launchT: 1.2 };
   else { const y0 = tub.b - R * 1.4; s.ev = { k, need: n[k], got: 0, t: 0, limit: k === "squat" ? 40 : 30, sp: bigSp(), x: Kit.W * 0.55, y0, y: y0, dir: Math.random() < 0.5 ? 1 : -1, downT: -9 }; }
-  sayText(k === "squat" ? "深水里有条大鱼！蹲下去捞" : k === "pull" ? "鲤鱼咬钩了！拉绳子" : "跳跳鱼要来了，准备踮脚", 4);
+  sayText(k === "squat" ? "深水里有条大鱼！蹲下去捞" : k === "pull" ? "大鱼咬钩了！拉绳子拔河" : "跳跳鱼要来了，准备踮脚", 4);
   if (ok()) [67, 72, 79].forEach((m, i) => I.bell(now() + i * 0.1, m, 0.1, 0.9, sfx()));
 }
 function launchJumper(e) {
@@ -567,7 +567,7 @@ function stick(g, x, y, s, kind, k) {
   ln([[x - s * 0.1, hipY], [x + s * 0.1, hipY]]); ln([[x, hipY], [x, shY]]); ln([[x - s * 0.22, shY], [x + s * 0.22, shY]]);
   g.beginPath(); g.arc(x, headY, s * 0.17, 0, 7); g.fill();
   for (const d of [-1, 1]) {
-    if (kind === "pull") { const u = d < 0 ? k : (k + 0.5) % 1, up = u < 0.5 ? 1 - u * 2 : (u - 0.5) * 2; ln([[x + d * s * 0.22, shY], [x + d * s * lerp(0.42, 0.3, up), lerp(shY + s * 0.2, shY - s * 0.38, up)], [x + d * s * 0.07, lerp(shY + s * 0.15, shY - s * 0.85, up)]]); }
+    if (kind === "pull") { const u = d < 0 ? k : (k + 0.5) % 1, up = u < 0.5 ? 1 - u * 2 : (u - 0.5) * 2; ln([[x + d * s * 0.22, shY], [x + d * s * lerp(0.44, 0.24, up), lerp(shY + s * 0.18, shY - s * 0.45, up)], [x + d * s * lerp(0.1, 0.08, up), lerp(shY + s * 0.22, shY - s * 0.95, up)]]); }
     else if (kind === "squat") ln([[x + d * s * 0.22, shY], [x + d * s * 0.32, shY + s * 0.25], [x + d * s * 0.07, shY + s * 0.25]]);
     else ln([[x + d * s * 0.22, shY], [x + d * s * 0.3, shY + s * 0.35], [x + d * s * 0.3, shY + s * 0.62]]);
   }
@@ -580,7 +580,7 @@ function drawSport(g, W, H, T) {
   const e = s.ev, lost = bodyLost();
   if (s.phase === "calib") { txt = s.msg || "站好"; sub = "手机立起来放远一点，头、肩膀、手都要在画面里"; prog = s.calT / 1.5; }
   else if (s.phase === "practice") { const P = SPORT_PRAC[s.step]; txt = P.t; sub = `练习 ${s.step + 1} / ${SPORT_PRAC.length} · ${s.got} / ${P.n}`; kind = P.k; }
-  else if (e) { kind = e.k; txt = e.k === "squat" ? (s.sq === "down" ? "好，站起来！" : "深水大鱼！背挺直蹲下去，再站起来") : e.k === "pull" ? "鲤鱼咬钩！两手轮流：举过头顶，往下拉到胸口" : "跳跳鱼！看到它跳出水面就踮脚"; sub = e.k === "tip" ? `接住 ${e.got} / ${e.need}` : `${e.got} / ${e.need}`; }
+  else if (e) { kind = e.k; txt = e.k === "squat" ? (s.sq === "down" ? "好，站起来！" : "深水大鱼！背挺直蹲下去，再站起来") : e.k === "pull" ? "大鱼咬钩，来拔河！两手轮流：举过头顶，往下拉到胸口" : "跳跳鱼！看到它跳出水面就踮脚"; sub = e.k === "tip" ? `接住 ${e.got} / ${e.need}` : `${e.got} / ${e.need}`; }
   if (lost && s.phase !== "calib") { txt = "看不到你的肩膀了，往后站一点"; }
   if (!txt) return;
   const fs = clamp(W * 0.045, 22, 40); g.font = `${fs}px KuaiLe, "Noto Sans SC", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
