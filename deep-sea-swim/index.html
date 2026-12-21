@@ -534,7 +534,7 @@
   let paused = false, lost = false;
   const G = { d: 6, vd: 0, x: 0.5, ox: 100, carried: 0, deepZone: 0, curZone: 0, timeLeft: 240, items: [], gen: 0, crs: [], crT: 2,
     stung: 0, ang: 0, kick: 0, armO: 0, bub: [], fx: [], cd: {}, breathT: 0, slideFrom: 0, slideTo: 0, slideT: 0, chest: null,
-    dived: false, banner: null, shrugT: 0, sprint: 0, dash: 0, dashCD: 0, whirl: null, whirlCD: 0, spin: 0, inCurrent: false, oxWarned: false, stats: null, fromTut: false, guideMode: "stroke", blocked: false };
+    dived: false, diveMax: 0, banner: null, shrugT: 0, sprint: 0, dash: 0, dashCD: 0, whirl: null, whirlCD: 0, spin: 0, inCurrent: false, oxWarned: false, stats: null, fromTut: false, guideMode: "stroke", blocked: false };
   const snow = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), z: rand(0.3, 1), s: rand(0.6, 2) }));
 
   const gateDepth = () => (S.unlocked < ZONES.length - 1 ? ZONES[S.unlocked + 1].top : FLOOR);
@@ -581,7 +581,7 @@
     const sz = clamp(S.start | 0, 0, S.unlocked);
     G.d = 0; G.vd = 0; G.x = 0.5; G.ox = 100; G.carried = 0; G.deepZone = sz; G.curZone = sz; G.timeLeft = S.mins * 60;
     G.items = []; G.crs = []; G.bub = []; G.fx = []; G.stung = 0; G.dived = false; G.oxWarned = false; G.stats = newStats(); G.blocked = false;
-    G.sprint = 0; G.dash = 0; G.dashCD = 0; G.whirl = null; G.whirlCD = 0; G.inCurrent = false;
+    G.sprint = 0; G.dash = 0; G.dashCD = 0; G.whirl = null; G.whirlCD = 0; G.inCurrent = false; G.diveMax = 0;
     paused = false; showHud(true); keepAwake(true);
     if (AU.amb) AU.amb.gain.setTargetAtTime(0.22, AU.ctx.currentTime, 0.5);
     if (TEST && /[#&]f=1/.test(location.hash)) { phase = "slide"; G.slideFrom = 0; G.slideTo = gateDepth() - 6; G.slideT = 0; G.deepZone = zoneAt(G.slideTo); }
@@ -637,7 +637,8 @@
   function onCrawl(e) {
     if (G.whirl) return;
     const f = e.alt ? 1 : 0.5;
-    G.vd = Math.max(G.vd, 0) + (G.inCurrent ? 3.0 : 2.2) * f; G.sprint = 0.9; G.kick = 1; G.stats.crawls++;
+    G.vd = Math.max(G.vd, 0) + (G.inCurrent ? 3.0 : 2.7) * f; G.sprint = 0.9; G.kick = 1; G.stats.crawls++;
+    if (!G.inCurrent && G.stats.crawls === 3) hintOnce("crawlany", "自由泳随时都能用，轮流伸手比蛙泳游得快");
     if (!e.alt && cdOK("alt", 2500)) floatText("两只手轮流来", "#ffd3a6");
     else if (G.inCurrent) floatText("冲！", "#7ff0d0");
     whoosh(0.35, 900, 0.4);
@@ -710,8 +711,16 @@
         if (Det.cal && Det.vis) { Det.cal.cx = Det.cx; Det.cal.sw = lerp(Det.cal.sw, Det.sw, 0.5); Det.cal.sy = Det.rawSy || Det.sy; Det.cal.wz = Det.wz || 0; }
         G.ox = 100; G.oxWarned = false;
         if (G.timeLeft <= 0) { finishRound(); return; }
-        if (G.deepZone > 0) { phase = "slide"; G.slideFrom = 0; G.slideTo = ZONES[G.deepZone].top + 1; G.slideT = 0; toast(`抓着下潜绳，滑回「${ZONES[G.deepZone].name}」`, 2000); }
-        else { phase = "dive"; resetItems(0.5); }
+        // go back down to where this dive got to; only when stuck at a chest without enough pearls,
+        // start that sea again from its top so there are fresh pearls to collect
+        const dm = G.diveMax, zm = zoneAt(dm);
+        const stuck = dm >= gateDepth() - 4 && gateCost() > S.wallet;
+        const target = stuck ? ZONES[zm].top + 1 : Math.max(ZONES[zm].top + 1, dm - 3);
+        G.diveMax = 0;
+        if (target > 2) {
+          phase = "slide"; G.slideFrom = 0; G.slideTo = target; G.slideT = 0;
+          toast(stuck ? `珍珠还不够开宝箱，从「${ZONES[zm].name}」上面重新捡一遍` : `抓着下潜绳，滑回 ${Math.round(target)} 米接着游`, 2400);
+        } else { phase = "dive"; resetItems(0.5); }
       }
     } else if (phase === "slide") {
       G.slideT += dt / 2.0; G.d = lerp(G.slideFrom, G.slideTo, ease(G.slideT)); G.x = lerp(G.x, 0.5, 1 - Math.exp(-4 * dt));
@@ -738,12 +747,13 @@
     G.inCurrent = !!cur;
     if (cur) { hintOnce("current", "洋流把你往上推！两只手轮流往上伸，用自由泳冲过去"); if (!cur.met) { cur.met = true; floatText("洋流！", "#9fe3ff"); } }
     if (G.whirl) {}
-    else if (raised) { const vUp = -Math.max(5, G.d / 2.2); G.vd += (vUp - G.vd) * (1 - Math.exp(-3 * dt)); if (Math.random() < dt * 25) G.bub.push({ depth: G.d + 0.5, x: G.x * W + rand(-14, 14), r: rand(2, 4), vy: rand(1, 2) }); }
+    else if (raised) { const vUp = -Math.max(6, G.d / 1.5); G.vd += (vUp - G.vd) * (1 - Math.exp(-3 * dt)); if (Math.random() < dt * 25) G.bub.push({ depth: G.d + 0.5, x: G.x * W + rand(-14, 14), r: rand(2, 4), vy: rand(1, 2) }); }
     else if (cur && G.sprint <= 0 && G.dash <= 0) G.vd += (-2.2 - G.vd) * (1 - Math.exp(-3 * dt));
-    else G.vd += (-0.35 - 1.1 * G.vd) * dt;
+    else G.vd += (-0.35 - (G.vd < -2 ? 0.8 : 1.1) * G.vd) * dt; // after swimming up you keep gliding a bit
     G.d += G.vd * dt;
     for (const it of G.items) if (it.type === "current" && !it.passed && G.d > it.depth + it.h) { it.passed = true; floatText("冲过洋流了！", "#7ff0d0"); SFX.ok(); }
     if (G.d > 3) G.dived = true;
+    G.diveMax = Math.max(G.diveMax, G.d);
     const gd = gateDepth();
     G.blocked = false;
     if (G.d > gd - 1.4) { G.d = gd - 1.4; if (G.vd > 0) G.vd = 0; G.blocked = true; tryGate(now); }
@@ -1074,11 +1084,13 @@
       else if (G.ox < 30 || G.blocked && gateCost() > G.carried + S.wallet) { mode = "rise"; label = G.ox < 30 ? "举过头顶往上游" : "浮上去换气"; }
       else if (S.moves.crawl && (G.inCurrent || ahead("current", 4))) { mode = "crawl"; label = "轮流伸手冲过洋流"; }
       else if (S.moves.squat && ahead("big", 7)) { mode = "squat"; label = "蹲下深潜挖珍珠"; }
+      else if (S.moves.crawl && now - Det.lastCrawlT < 2500) { mode = "crawl"; label = "自由泳冲刺"; }
+      const cue = mode !== "stroke" && !(mode === "crawl" && label === "自由泳冲刺");
       if (phase !== "dive") mode = "none";
       if (mode !== "none") {
-        const big = mode !== "stroke";
-        const gw = big ? Math.min(150, W * 0.36) : Math.min(118, W * 0.29);
-        drawGuide(W - gw - 10, 102, gw, gw * (mode === "squat" ? 1.35 : 1.15), mode, t, label, big);
+        const gw = cue ? Math.min(150, W * 0.36) : Math.min(118, W * 0.29), gh = gw * (mode === "squat" ? 1.35 : 1.15);
+        drawGuide(W - gw - 10, 102, gw, gh, mode, t, label, cue);
+        drawMoveChips(W - 10, 102 + gh + 8, mode);
       }
       drawPip(10, H - 10, Math.min(110, W * 0.26), false, now);
     }
@@ -1355,6 +1367,19 @@
     g.restore();
   }
 
+  // every move she has, the one that fits right now lit up
+  function drawMoveChips(right, y, mode) {
+    const list = [["stroke", "蛙泳"], ["crawl", "自由泳", "crawl"], ["twist", "转体", "twist"], ["squat", "下蹲", "squat"], ["rise", "举手上浮"]].filter((m) => !m[2] || S.moves[m[2]]);
+    if (list.length <= 2) return;
+    const fam = getComputedStyle(document.body).fontFamily; g.font = "13px " + fam; g.textAlign = "center";
+    let yy = y;
+    for (const [id, name] of list) {
+      const on = id === mode, w = g.measureText(name).width + 18, x = right - w;
+      g.fillStyle = on ? "#ffd86b" : "rgba(5,28,54,0.6)"; rr(x, yy, w, 22, 11); g.fill();
+      g.fillStyle = on ? "#3a2a12" : "#bfe3f7"; g.fillText(name, x + w / 2, yy + 15.5);
+      yy += 26;
+    }
+  }
   // the little figure shows the move to copy (as in a mirror)
   function drawGuide(x, y, w, h, mode, t, label, big) {
     g.save();
