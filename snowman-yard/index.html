@@ -62,7 +62,7 @@
   .trained { font-size:15px; line-height:1.7; margin:4px 0 6px; color:var(--mint); max-width:380px; }
   .line { font-size:17px; line-height:1.6; margin:8px 0 4px; max-width:380px; }
   /* 院子小店：底部抽屉，上面露出院子 */
-  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:6; max-height:58vh; overflow-y:auto; background:rgba(20,32,56,.95);
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:6; max-height:50vh; overflow-y:auto; background:rgba(20,32,56,.95);
     border-top:2px solid var(--line); border-radius:22px 22px 0 0; padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 16px); text-align:center; }
   .sheet h2 { margin:0 0 4px; color:var(--gold); font-size:22px; }
   .shopgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:10px 0; text-align:left; }
@@ -287,7 +287,10 @@ const SHOP = [
   { id: "slide", name: "冰滑梯", price: 240, desc: "亮晶晶的蓝色滑梯", fx: 0.2, fy: 0.15 },
   { id: "keli", name: "克里来做客", price: 320, desc: "克里戴着围巾住进院子", fx: 0.9, fy: 0.9 },
 ];
-const owns = (id) => save.owned.includes(id);
+// 网址后面加 #peek：只是看看摆满的院子长什么样，不改存档
+const peek = location.hash.startsWith("#peek");
+const owns = (id) => peek || save.owned.includes(id);
+const PEEK_LINEUP = [{ layers: [7, 5, 3], acc: ["carrot", "scarf"] }, { layers: [8, 8], acc: ["carrot", "hat"] }, { layers: [6, 5, 4, 3], acc: ["carrot", "armL", "armR"] }, { layers: [8, 5, 3], acc: ["carrot", "hatL", "buttons"] }, { layers: [6, 3], acc: ["carrot", "muffs"] }, { layers: [5, 3], acc: ["flower", "scarf"] }];
 function renderShop() {
   $("shopCoins").textContent = `你有 ${save.coins} 雪花币 · 院子里有 ${save.owned.length}/${SHOP.length} 样`;
   const grid = $("shopGrid"); grid.innerHTML = "";
@@ -348,7 +351,7 @@ let phase = "idle", preview = false, paused = false, wantTut = false;
 let T = 0, countT = 0, lastBeep = 9, calibT = 0, calibWait = 0, lostT = 0, tutStep = 0, tutN = 0, tutOkT = 0;
 let g = null; // 这一局
 let flakes = [], fx = [], pops = [], shake = 0, keliMood = { m: "happy", t: 0 }, bannerT = 0, hint = { text: "", t: 0 };
-let snowHills = [];
+let snowHills = [], farPines = [], drifts = [];
 function newRound() {
   return { time: LV.round, coins: 0, orders: 0, perfect: 0, order: null, nextOrderT: 1.2, part: 0, layer: 0, step: "scoop", scoops: 0, scoopNeed: 1,
     ball: null, built: [], placed: [], accIdx: 0, need: 0, weather: null, nextWeatherT: 40 + Math.random() * 10,
@@ -445,7 +448,7 @@ function onLunge(dir) {
   if (g.step === "acc") { showHint(`用膝盖：${sideTxt(g.need)}膝抬起来，对面手肘碰过去`); return; }
   const b = g.ball; if (!b) return;
   if (b.x === dir) { sfx.bump(); b.rx = dir * 1.12; pop("撞到篱笆了", "#ffb3b3", ballX(), GY() - ballR() * 2 - 10); showHint(`滚到边上了，往${dir < 0 ? "右" : "左"}跨`); return; }
-  const fast = T - g.lastLungeT < LV.gap; g.lastLungeT = T;
+  const fast = T - g.lastLungeT < (preview ? 0.35 : LV.gap); g.lastLungeT = T;
   b.x = dir; sfx.roll();
   if (fast) {
     b.cracks++; sfx.crack(); b.healT = 0;
@@ -660,6 +663,8 @@ function text(t, x, y, size, col = "#fff", align = "center", weight = 800) {
 function buildScenery() {
   snowHills = [];
   for (let i = 0; i < 5; i++) snowHills.push({ x: (i / 4) * W * 1.1 - W * 0.05, r: W * (0.22 + Math.random() * 0.12) });
+  farPines = []; for (let x = -10; x < W + 20; x += 14 + Math.random() * 22) farPines.push({ x, s: Math.min(W, H) * (0.035 + Math.random() * 0.03) });
+  drifts = []; for (let i = 0; i < 6; i++) drifts.push({ x: Math.random() * W, y: H * (0.47 + Math.random() * 0.2), w: W * (0.08 + Math.random() * 0.1) });
   if (!flakes.length) for (let i = 0; i < 70; i++) flakes.push({ x: Math.random() * 2000, y: Math.random() * 1200, v: 18 + Math.random() * 30, r: 1 + Math.random() * 2.2, w: 0.5 + Math.random(), p: Math.random() * 6 });
 }
 
@@ -677,10 +682,15 @@ function drawSky() {
     for (let i = 0; i < 10; i++) { ctx.rotate(Math.PI / 5); ctx.beginPath(); ctx.moveTo(sr * 1.2, -sr * 0.2); ctx.lineTo(sr * (sun ? 2.4 : 1.8), 0); ctx.lineTo(sr * 1.2, sr * 0.2); ctx.fill(); }
     ctx.restore(); inked(() => { ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 6.28); }, sun ? "#ffd93d" : "#fff1a8", 3);
   }
-  for (const h of snowHills) inked(() => { ctx.beginPath(); ctx.arc(h.x, hz + h.r * 0.75, h.r, Math.PI, 0); ctx.closePath(); }, "#e9f2ff", 3);
+  for (const h of snowHills) inked(() => { ctx.beginPath(); ctx.arc(h.x, hz + h.r * 0.55, h.r, Math.PI, 0); ctx.closePath(); }, "#dfeafb", 3);
+  // 远处一排雪松剪影
+  for (const p of farPines) { const x = p.x, y = hz - 2, s = p.s; ctx.fillStyle = "#9fb8dc"; ctx.beginPath(); ctx.moveTo(x - s * 0.5, y); ctx.lineTo(x, y - s * 1.6); ctx.lineTo(x + s * 0.5, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#f4f8ff"; ctx.beginPath(); ctx.moveTo(x - s * 0.18, y - s * 1.0); ctx.lineTo(x, y - s * 1.6); ctx.lineTo(x + s * 0.18, y - s * 1.0); ctx.closePath(); ctx.fill(); }
   // 地面
   const gr = ctx.createLinearGradient(0, hz, 0, H); gr.addColorStop(0, "#f2f7ff"); gr.addColorStop(1, "#d6e6fb"); ctx.fillStyle = gr; ctx.fillRect(0, hz, W, H - hz);
   ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, hz); ctx.lineTo(W, hz); ctx.stroke();
+  for (const d of drifts) { ctx.fillStyle = "rgba(180,205,240,.45)"; ctx.beginPath(); ctx.ellipse(d.x, d.y + 3, d.w, d.w * 0.16, 0, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.w, d.w * 0.16, 0, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,.9)"; for (let i = 0; i < 3; i++) { const tw = Math.sin(T * 2 + d.x + i * 2); if (tw > 0.6) { ctx.beginPath(); ctx.arc(d.x - d.w * 0.5 + i * d.w * 0.5, d.y - d.w * 0.08, 1.8, 0, 6.28); ctx.fill(); } } }
   // 篱笆
   const fy = hz + 4, ph = Math.min(H * 0.05, 34), n = Math.ceil(W / 26);
   limb(0, fy - ph * 0.55, W, fy - ph * 0.55, 5, "#c98b56", 2);
@@ -693,7 +703,7 @@ const itemY = (fy) => HZ() + 10 + fy * H * 0.11, itemS = (fy) => Math.min(W, H) 
 function drawYard() {
   const list = [];
   for (const it of SHOP) if (owns(it.id) && it.id !== "lights") list.push({ fy: it.fy, draw: () => drawItem(it) });
-  save.lineup.forEach((s, i) => { const fy = 0.5 + (i % 2) * 0.12, fxs = [0.07, 0.62, 0.36, 0.8, 0.18, 0.5]; list.push({ fy, draw: () => drawSnowman(W * fxs[i % 6], itemY(fy), s.layers, s.acc, itemS(fy) * 0.1) }); });
+  (peek ? PEEK_LINEUP : save.lineup).forEach((s, i) => { const fy = 0.5 + (i % 2) * 0.12, fxs = [0.07, 0.62, 0.36, 0.8, 0.18, 0.5]; list.push({ fy, draw: () => drawSnowman(W * fxs[i % 6], itemY(fy), s.layers, s.acc, itemS(fy) * 0.075) }); });
   list.sort((a, b) => a.fy - b.fy); for (const o of list) o.draw();
 }
 function drawItem(it) {
@@ -908,7 +918,7 @@ function drawBuilding() {
 }
 function drawDelivering() {
   const d = g.delivering, k = clamp(d.t / 2.4, 0, 1), n = d.snowmen.length;
-  d.snowmen.forEach((s, i) => { const x = lerp(SX() - (n - 1 - i) * W * 0.3, W * (0.6 + i * 0.15), Math.max(0, k - 0.5) * 2), y = lerp(GY(), itemY(0.5), Math.max(0, k - 0.5) * 2), sc = lerp(unitR(), itemS(0.5) * 0.1, Math.max(0, k - 0.5) * 2);
+  d.snowmen.forEach((s, i) => { const x = lerp(SX() - (n - 1 - i) * W * 0.3, W * (0.6 + i * 0.15), Math.max(0, k - 0.5) * 2), y = lerp(GY(), itemY(0.5), Math.max(0, k - 0.5) * 2), sc = lerp(unitR(), itemS(0.5) * 0.075, Math.max(0, k - 0.5) * 2);
     drawSnowman(x, y, s.layers, s.acc, sc); });
   if (k < 0.55 && window.Pup) window.Pup.front(ctx, SX() - W * 0.2, GY(), 22, { pal: d.guest.pal, hat: d.guest.hat, scarf: d.guest.scarf, t: T, mood: "happy", pawL: 0.9, pawR: 0.9, blush: true });
 }
@@ -958,6 +968,7 @@ function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a
 function draw() {
   ctx.save(); if (shake > 0) ctx.translate((Math.random() - 0.5) * shake * 10, (Math.random() - 0.5) * shake * 8);
   if (phase === "wait" && !preview) { drawWaitCam(); ctx.restore(); return; }
+  if (phase === "shop") ctx.translate(0, -H * 0.24); // 小店抽屉盖住下半屏，院子往上挪一点露出来
   drawSky(); drawYard();
   const playing = (phase === "play" || phase === "count") && g;
   if (playing) {
