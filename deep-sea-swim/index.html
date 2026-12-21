@@ -602,10 +602,10 @@
     $("tutStep").textContent = `新招式 · ${L.m.name}`; $("tutBig").textContent = L.m.big; $("tutSmall").textContent = L.m.small;
     $("tutProg").textContent = `${L.count} / ${L.m.need}`;
   }
-  function endLearn() {
+  function endLearn(skipped) {
     S.moves[L.m.id] = 1; save();
     $("tutBox").hidden = true; $("skipBtn").hidden = true;
-    if (!startLearn(L.after)) { phase = L.after; showHud(true); toast("新招学好啦，后面的海里会用上", 2400); }
+    if (!startLearn(L.after)) { phase = L.after; showHud(true); toast(skipped ? "先跳过了，到时右上角的小人会示范怎么做" : "新招学好啦，后面的海里会用上", 2600); }
   }
   function learnEvent(e) {
     const id = L.m.id; let ok = false;
@@ -959,7 +959,7 @@
     }
   }
   $("skipBtn").onclick = () => {
-    if (phase === "learn") { endLearn(); return; }
+    if (phase === "learn") { endLearn(true); return; }
     if (T.quick) { if (Det.vis) calibrate(); endTutorial(true); return; }
     if (Det.vis && !Det.cal) calibrate();
     endTutorial(true);
