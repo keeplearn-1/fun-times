@@ -326,7 +326,7 @@ function archerAt(t, ds) {
   return ds === "L" ? { ...flipJ(j), fly: j.fly, charge: j.charge, phaseName } : j;
 }
 function guideAt(id, t) {
-  if (id === "roll") { const a = t * TAU / 3; const dy = -0.12 * Math.sin(a), dx = 0.05 * Math.cos(a); const j = JSON.parse(JSON.stringify(STAND)); for (const k of ["ls", "rs", "le", "re", "lw", "rw"]) j[k][1] += dy * (k[1] === "s" ? 1 : 0.7); j.ls[0] -= dx; j.rs[0] += dx; return j; }
+  if (id === "roll") { const a = t * TAU / 3; const dy = -0.2 * Math.sin(a), dx = 0.07 * Math.cos(a); const j = JSON.parse(JSON.stringify(STAND)); for (const k of ["ls", "rs", "le", "re", "lw", "rw"]) j[k][1] += dy * (k[1] === "s" ? 1 : 0.7); j.ls[0] -= dx; j.rs[0] += dx; return j; }
   if (id === "open") { const k = 0.5 - 0.5 * Math.cos(t * TAU / 2.6); const closed = { ls: [-0.5, 0], rs: [0.5, 0], le: [-0.8, 0.3], re: [0.8, 0.3], lw: [-0.08, 0.32], rw: [0.08, 0.32] }; return mixJ(closed, TP, ease(k)); }
   if (id === "thold") return TP;
   if (id === "xR") return { ls: [-0.5, 0], rs: [0.5, 0], re: [-0.2, 0.2], rw: [-1.0, 0.24], le: [-0.78, 0.7], lw: [-0.28, 0.3] };
@@ -342,7 +342,7 @@ function drawFigure(g, cx, cy, s, j, opt = {}) {
   const col = opt.color || "rgba(255,246,232,.92)", lw = Math.max(4, s * 0.16);
   g.save(); g.lineCap = "round"; g.lineJoin = "round";
   // torso + head
-  g.fillStyle = opt.fill || "rgba(255,212,107,.22)"; g.strokeStyle = col; g.lineWidth = lw;
+  g.fillStyle = opt.fill || "rgba(255,143,168,.75)"; g.strokeStyle = col; g.lineWidth = lw;
   const ls = P(j.ls), rs = P(j.rs);
   g.beginPath(); g.moveTo(ls[0], ls[1]); g.lineTo(rs[0], rs[1]); g.lineTo(cx + s * 0.38, cy + s * 1.65); g.lineTo(cx - s * 0.38, cy + s * 1.65); g.closePath(); g.fill(); g.stroke();
   const hx = (ls[0] + rs[0]) / 2, hy = (ls[1] + rs[1]) / 2 - s * 0.72;
@@ -373,7 +373,7 @@ function drawDemo(t) {
   dg.clearRect(0, 0, demo.width, demo.height);
   const j = archerAt(t, "R");
   drawFigure(dg, 250, 120, 62, j);
-  dg.fillStyle = "rgba(255,246,232,.85)"; dg.font = `26px ${TFONT}`; dg.textAlign = "center";
+  dg.fillStyle = "rgba(255,246,232,.9)"; dg.font = `32px ${TFONT}`; dg.textAlign = "center";
   const lab = { draw: "拉到脸边", hold: "停住蓄力", loose: "往外一甩，放箭！", ready: "伸出弓手" }[j.phaseName];
   dg.fillText(lab, 220, 322);
   if (j.phaseName === "hold") { dg.fillStyle = "rgba(255,255,255,.15)"; dg.fillRect(390, 60, 16, 160); dg.fillStyle = j.charge > 0.98 ? "#ffd46b" : "#8fe8c0"; const h = 160 * j.charge; dg.fillRect(390, 220 - h, 16, h); }
@@ -391,7 +391,7 @@ const ROUND_DEFS = [
   { name: "风筝高台", move: "kite", wind: [6, 15], sky: ["#38457e", "#efa585"], hill: "#6f8f7a", ground: "#4b7a55", line: "最后一关：风筝绕着圈飞，风一阵一阵的。" },
 ];
 const TUT_DEF = { name: "练习场", move: "static", wind: [0, 0], sky: ["#7fc3f0", "#e4f5ff"], hill: "#a8d98f", ground: "#6fb85e", tut: true };
-const ARROWS = 6, G = 60, VMAX = 96, GROUND = -16;
+const ARROWS = 6, G = 60, VMAX = 96, GROUND = -16, AVK = 1.3, ARM = 7 * AVK;
 const WARM = [
   { id: "roll", name: "热身 1/3 · 肩膀画圈", text: "肩膀慢慢往前、往上、往后、往下画圈", dur: 10 },
   { id: "open", name: "热身 2/3 · 开合扩胸", text: "两只手在胸前合上，再往两边打开", reps: 8, max: 32 },
@@ -467,7 +467,7 @@ function updateSteps(dt, now) {
 function afterWarm() { if (wantTut) startTutorial(); else startRound(0); }
 function startTutorial() {
   setPhase("tut"); tutStep = 0; tutT = 0; tutShots = 0; tutTipSaid = false; rd = TUT_DEF; drawSide = "R"; arrowsLeft = 99; groundArrows = []; arrow = null;
-  resetArcher(); newTarget(); wind = 0; say(TUT_STEPS[0](drawSide));
+  resetArcher(); newTarget(); wind = 0; guideT = 8; say(TUT_STEPS[0](drawSide));
 }
 function endTutorial() { store.set("tutDone", true); $("tutChk").checked = false; startRound(0); }
 
@@ -529,7 +529,7 @@ function preReleaseAngle(now) {
 }
 function launch(angDeg, power) {
   const a = clamp(angDeg, -25, 62) * D2R, v = VMAX * (0.48 + 0.52 * power);
-  return { x: 7 * Math.cos(a), y: 7 * Math.sin(a), vx: v * Math.cos(a), vy: v * Math.sin(a), t: 0 };
+  return { x: ARM * Math.cos(a), y: ARM * Math.sin(a), vx: v * Math.cos(a), vy: v * Math.sin(a), t: 0 };
 }
 function release(now) {
   if (now - A.lastBow > 450) { A.st = "aim"; A.power = 0; flash(`${hand(bowOf(drawSide))}先伸直当弓，再松手`); return; }
@@ -724,22 +724,22 @@ function simulatePath(ang, power, frac) {
 }
 function drawAvatar(inp) {
   const a = clamp(curAng, -25, 62) * D2R, u = [Math.cos(a), Math.sin(a)], pr = [-u[1], u[0]];
-  const W2S = (x, y) => toScreen(x, y);
+  const W2S = (x, y) => toScreen(x * AVK, y * AVK);
   const S = [0, 0], handB = [7 * u[0], 7 * u[1]];
   const drawing = A.st === "draw", pull = drawing ? 2 + 6.5 * (0.35 + 0.65 * A.power) : 1.2;
   const handD = [handB[0] - u[0] * pull, handB[1] - u[1] * pull];
   const elbowD = [handD[0] - u[0] * 3.2 - 0.6, handD[1] - u[1] * 3.2 + (inp && !inp.elbowUp && drawing ? -2.5 : 0.4)];
   const line = (p, q, w, c) => { const P = W2S(p[0], p[1]), Q = W2S(q[0], q[1]); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(P.x, P.y); ctx.lineTo(Q.x, Q.y); ctx.stroke(); };
   ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
-  const cream = "#fff6e8", lw = Math.max(4, SC * 1.5);
+  const cream = "#fff6e8", lw = Math.max(4, SC * 1.5 * AVK);
   // legs + body
   line([-0.6, -8], [-3.2, -16], lw, cream); line([-0.6, -8], [2.2, -16], lw, cream);
   const bP = [W2S(-1.6, 1), W2S(1.6, 1), W2S(1, -8.5), W2S(-2.2, -8.5)];
   ctx.fillStyle = "#ff8fa8"; ctx.beginPath(); bP.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.closePath(); ctx.fill();
   // head
-  const hd = W2S(0.3, 4.2); ctx.fillStyle = cream; ctx.beginPath(); ctx.arc(hd.x, hd.y, 2.7 * SC, 0, TAU); ctx.fill();
-  ctx.fillStyle = "#3a2a20"; const eye = W2S(1.4, 4.6); ctx.beginPath(); ctx.arc(eye.x, eye.y, Math.max(1.5, SC * 0.38), 0, TAU); ctx.fill();
-  ctx.strokeStyle = "#ffd46b"; ctx.lineWidth = SC * 0.8; ctx.beginPath(); ctx.arc(hd.x, hd.y, 2.75 * SC, DIR < 0 ? 0.2 : 2.3, DIR < 0 ? 0.9 : 3.0, false); ctx.stroke();
+  const hd = W2S(0.3, 4.2), HR = 2.7 * SC * AVK; ctx.fillStyle = cream; ctx.beginPath(); ctx.arc(hd.x, hd.y, HR, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#3a2a20"; const eye = W2S(1.4, 4.6); ctx.beginPath(); ctx.arc(eye.x, eye.y, Math.max(1.6, SC * 0.45), 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#ff8fa8"; ctx.lineWidth = SC * 0.9; ctx.beginPath(); ctx.arc(hd.x, hd.y, HR * 1.02, Math.PI + 0.5, TAU - 0.5); ctx.stroke();
   // draw arm, bow arm
   const glow = inp && inp.bowOk ? "#8fe8c0" : cream;
   line(S, elbowD, lw, A.st === "draw" ? "#ffd46b" : cream); line(elbowD, handD, lw, A.st === "draw" ? "#ffd46b" : cream);
@@ -747,14 +747,14 @@ function drawAvatar(inp) {
   // bow
   const top = [handB[0] + pr[0] * 6.5 - u[0] * 1.6, handB[1] + pr[1] * 6.5 - u[1] * 1.6], bot = [handB[0] - pr[0] * 6.5 - u[0] * 1.6, handB[1] - pr[1] * 6.5 - u[1] * 1.6], mid = [handB[0] + u[0] * 2.4, handB[1] + u[1] * 2.4];
   const T1 = W2S(...top), B1 = W2S(...bot), M1 = W2S(...mid), HD = W2S(...handD);
-  ctx.strokeStyle = "#c98a4b"; ctx.lineWidth = Math.max(3, SC * 1.1); ctx.beginPath(); ctx.moveTo(T1.x, T1.y); ctx.quadraticCurveTo(M1.x, M1.y, B1.x, B1.y); ctx.stroke();
+  ctx.strokeStyle = "#c98a4b"; ctx.lineWidth = Math.max(3, SC * 1.2 * AVK); ctx.beginPath(); ctx.moveTo(T1.x, T1.y); ctx.quadraticCurveTo(M1.x, M1.y, B1.x, B1.y); ctx.stroke();
   ctx.strokeStyle = "rgba(255,255,255,.85)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(T1.x, T1.y);
   if (drawing || A.st === "aim") ctx.lineTo(HD.x, HD.y); ctx.lineTo(B1.x, B1.y); ctx.stroke();
   if (A.st === "aim" || drawing) { const tip = W2S(handB[0] + u[0] * 2.5, handB[1] + u[1] * 2.5); ctx.save(); ctx.translate(0, 0); drawArrowAt(tip.x, tip.y, a, false); ctx.restore(); }
   ctx.restore();
 }
 function drawPowerBar(inp) {
-  const bx = DIR < 0 ? clamp(OX + 5 * SC, 8, W - 22) : clamp(OX - 5 * SC - 14, 8, W - 22), by = OY - 26 * SC, bh = 22 * SC;
+  const bx = DIR < 0 ? clamp(OX + 6 * SC * AVK, 8, W - 22) : clamp(OX - 6 * SC * AVK - 14, 8, W - 22), by = OY - 30 * SC, bh = 22 * SC;
   ctx.save();
   ctx.fillStyle = "rgba(20,24,40,.55)"; ctx.beginPath(); ctx.roundRect(bx, by, 14, bh, 7); ctx.fill();
   const h = bh * A.power; const full = A.power >= 1;
@@ -826,7 +826,9 @@ function drawCalib(now) {
   calmBg();
   title("先站好", SAFE + 80, 30);
   const r = pipRect(true); drawPip(r, null, TP);
-  ring(W / 2, r.y + r.h + 50, 26, calibT / 1.2);
+  const fs = Math.min(W * 0.09, 40), fy = r.y + r.h + 30 + fs * 1.1;
+  drawFigure(ctx, W / 2 - fs * 1.2, fy, fs, TP);
+  ring(W / 2 + fs * 2.6, fy + fs * 0.3, 24, calibT / 1.2);
 }
 function drawRange(dt, inp) {
   layout();
@@ -880,7 +882,7 @@ function frame(now) {
     updateSteps(dt, now);
     if (phase === "warm" || phase === "stretch") { const s = steps[stepI]; chip = !seenNow(now) ? "我看不到你了，回到画面里" : s.text; setHud(phase === "warm" ? "热身" : "拉伸"); drawStepScreen(now); }
   } else if (phase === "tut") {
-    tutT += dt;
+    tutT += dt; guideT = Math.max(0, guideT - dt);
     inp = updateArcher(dt, now);
     if (tutStep === 0 && A.bowOkT > 0.8) { tutStep = 1; tutT = 0; sfx.tick(); say(TUT_STEPS[1](drawSide)); }
     else if (tutStep === 1 && A.st === "draw" && A.drawT > 0.4) { tutStep = 2; tutT = 0; sfx.tick(); say(TUT_STEPS[2](drawSide)); }
