@@ -466,7 +466,7 @@ function easeIfStuck(m, amt, o, dt) {
 }
 function evPos(e) {
   if (e.type === "thief") return { x: e.move.side > 0 ? W * 0.16 : W * 0.84, y: H * 0.72 };
-  if (e.type === "wolf") return { x: W / 2, y: H * 0.86 };
+  if (e.type === "wolf") return { x: W / 2, y: H * 0.77 };
   const o = owlPos(); return { x: o.x + e.move.side * o.s * 0.35, y: o.y - o.s * 1.25 };
 }
 function winEvent(e) {
@@ -579,7 +579,7 @@ function drawOwl(o, yawD, rollD, wing, glow) {
   ctx.save(); ctx.translate(x + shake, y);
   // wings
   for (const side of [-1, 1]) {
-    ctx.save(); ctx.translate(side * s * 0.52, -s * 0.05); ctx.rotate(side * lerp(0.12, 1.2, wing));
+    ctx.save(); ctx.translate(side * s * 0.52, -s * 0.05); ctx.rotate(side * lerp(0.12, 2.0, wing));
     ctx.fillStyle = "#6b4a32"; ctx.beginPath(); ctx.ellipse(side * s * 0.12 * (1 + wing), s * 0.25, s * (0.22 + wing * 0.08), s * (0.55 + wing * 0.25), 0, 0, 7); ctx.fill();
     ctx.strokeStyle = "rgba(255,230,190,.22)"; ctx.lineWidth = 2;
     for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(side * s * 0.12 * (1 + wing), s * (0.35 + k * 0.16) + wing * s * 0.1, s * 0.14, 0.3, Math.PI - 0.3); ctx.stroke(); }
@@ -666,17 +666,18 @@ function drawLeaf(e, o) {
   }
 }
 function drawWolf(e, o) {
-  const p = evPos(e), s = o.s * 0.95;
+  const p = evPos(e), s = o.s * 0.85;
   let x = p.x, y = p.y, alpha = 1, scale = 1;
   if (e.state === "in") { y = lerp(H + s, p.y, Math.min(1, e.stT / 1.2)); }
   if (e.state === "act") { scale = 1 + clamp(e.live / e.window, 0, 1) * 0.15; }
   if (e.state === "win") { y = p.y + e.stT * s * 1.5; alpha = 1 - e.stT / 1.6; scale = 1 - e.stT * 0.2; }
   if (e.state === "lose") { x = p.x + e.stT * W * 0.4; alpha = 1 - e.stT / 1.6; }
   ctx.save(); ctx.globalAlpha = clamp(alpha, 0, 1); ctx.translate(x, y); ctx.scale(scale, scale);
-  ctx.fillStyle = "#1d2433";
+  ctx.fillStyle = "#2c3850"; ctx.shadowColor = "rgba(190,210,255,.35)"; ctx.shadowBlur = 14;
   ctx.beginPath(); ctx.ellipse(0, s * 0.2, s * 0.62, s * 0.36, 0, 0, 7); ctx.fill();
   ctx.beginPath(); ctx.moveTo(-s * 0.42, -s * 0.08); ctx.lineTo(-s * 0.3, -s * 0.62); ctx.lineTo(-s * 0.1, -s * 0.22); ctx.lineTo(s * 0.1, -s * 0.22); ctx.lineTo(s * 0.3, -s * 0.62); ctx.lineTo(s * 0.42, -s * 0.08);
   ctx.quadraticCurveTo(s * 0.45, s * 0.25, 0, s * 0.42); ctx.quadraticCurveTo(-s * 0.45, s * 0.25, -s * 0.42, -s * 0.08); ctx.fill();
+  ctx.shadowBlur = 0;
   const prog = e.state === "act" ? e.hold / e.need : e.state === "win" ? 1 : 0;
   ctx.fillStyle = prog > 0.3 ? "#bfe3ff" : "#ffd24a";
   for (const ex of [-0.17, 0.17]) { ctx.beginPath(); ctx.ellipse(ex * s, -s * 0.04, s * 0.07, s * (prog > 0.3 ? 0.07 : 0.035), ex > 0 ? -0.3 : 0.3, 0, 7); ctx.fill(); }
