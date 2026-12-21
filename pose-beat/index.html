@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<meta name="theme-color" content="#1b1733">
+<title>节奏摆姿势</title>
+<link rel="stylesheet" href="../lib/ui.css">
+<style>
+  :root { --bg:#1b1733; --accent:#ffd36b; --accent-ink:#4a2c00; --panel:rgba(28,22,52,.88); --good:#8fe8c0; --perfect:#ffd36b; --miss:#ff9fb2; --sky:#a9d8ff; }
+  video { display:none; }
+  #startScreen { justify-content:flex-start; padding-top:calc(env(safe-area-inset-top,0px) + 18px); background:radial-gradient(circle at 50% 12%, #3b2f68, #1b1733 70%); }
+  #startScreen .panel { margin-top:auto; }
+  .lede { font-size:16px; line-height:1.6; color:var(--dim); margin:2px 0 10px; }
+  .poseRow { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; width:min(420px,100%); margin:6px auto 4px; }
+  .poseRow div { background:rgba(255,255,255,.06); border-radius:14px; padding:6px 2px 6px; font-size:12px; color:var(--dim); }
+  .poseRow canvas { position:static; width:54px; height:54px; display:block; margin:0 auto 2px; }
+  .songs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:10px; }
+  .songs button { border:0; border-radius:14px; background:rgba(255,255,255,.09); color:var(--text); padding:8px 2px; font-size:15px; min-height:56px; }
+  .songs small { display:block; font-size:11px; color:var(--dim); margin-top:2px; }
+  .tips { font-size:13.5px; color:var(--dim); line-height:1.6; margin:10px 2px 0; text-align:left; }
+  .tips b { color:var(--text); font-weight:600; }
+  .msg { color:var(--miss); font-size:15px; min-height:1.3em; margin-top:8px; }
+  .chip { position:fixed; left:50%; top:60%; transform:translateX(-50%); z-index:4; max-width:92vw; pointer-events:none;
+    background:var(--panel); border-radius:999px; padding:9px 18px; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .skip { position:fixed; right:14px; bottom:calc(env(safe-area-inset-bottom,0px) + 150px); z-index:6; }
+  .tut ol { text-align:left; margin:8px 0 4px; padding-left:22px; font-size:16px; line-height:1.65; }
+  .tut li { margin:4px 0; }
+  .tut b { color:var(--accent); }
+  .counts { display:flex; justify-content:center; gap:18px; margin:8px 0 2px; font-size:14px; color:var(--dim); }
+  .counts b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+  .counts .p b { color:var(--perfect); } .counts .g b { color:var(--good); } .counts .m b { color:var(--miss); }
+  .trained { color:var(--good); font-size:15px; line-height:1.6; margin:8px 0 2px; }
+  a.btn { display:inline-flex; align-items:center; text-decoration:none; }
+</style>
+</head>
+<body>
+<video id="video" playsinline muted></video>
+<canvas id="cv"></canvas>
+<div class="chip" id="chip" hidden></div>
+<button class="btn ghost skip" id="skipBtn" hidden>跳过</button>
+
+<div class="screen" id="startScreen">
+  <h1>节奏摆姿势</h1>
+  <p class="lede">姿势卡片跟着音乐滑过来，<br>卡片进框的那一拍，摆好同样的姿势。</p>
+  <div class="poseRow" id="poseRow"></div>
+  <div class="panel">
+    <button class="btn" id="fullBtn">完整一局</button>
+    <p class="dim">热身 → 中速 → 快速 → 拉伸，约 4 分钟</p>
+    <div class="songs" id="songs">
+      <button data-song="warm">热身<small>慢</small></button>
+      <button data-song="mid">中速<small>中</small></button>
+      <button data-song="fast">快速<small>快</small></button>
+      <button data-song="cool">拉伸<small>慢</small></button>
+    </div>
+    <div class="row"><button class="btn ghost" id="demoBtn">先看演示（不开摄像头）</button><button class="btn ghost" id="tutBtn">新手教学</button></div>
+    <p class="tips">手机竖着立稳，人往后站，让画面拍到<b>头、肩膀和举高的两只手</b>。只认上半身，脚不用进画面。<br>想多出点汗：脚下跟着拍子原地踏步（不计分）。</p>
+    <div class="msg" id="startMsg"></div>
+  </div>
+</div>
+
+<div class="screen mid" id="loadScreen" hidden><div class="panel"><p id="loadText">正在叫醒摄像头…</p></div></div>
+
+<div class="screen mid tut" id="tutScreen" hidden>
+  <div class="panel">
+    <h2>怎么玩</h2>
+    <ol>
+      <li>下面的轨道上，<b>姿势卡片</b>从右往左滑。</li>
+      <li>卡片滑进左边的<b>金色框</b>、外圈缩到最小，就是那一拍：这时候摆好卡片上的姿势。</li>
+      <li>你身上会出现一个<b>蓝色小人</b>，照着它摆就对了。摆对了小人变绿。</li>
+      <li>踩在拍子上是<b>完美</b>，晚一点是<b>不错</b>。左右以镜子里的你为准。</li>
+    </ol>
+    <div class="row"><button class="btn" id="tutGo">跟着练一下（4 个）</button></div>
+    <div class="row"><button class="btn ghost" id="tutSkip">跳过，直接开始</button></div>
+  </div>
+</div>
+
+<div class="screen mid" id="breakScreen" hidden>
+  <div class="panel">
+    <h2 id="brTitle">热身完成</h2>
+    <div class="counts" id="brCounts"></div>
+    <p class="say" id="brNext"></p>
+    <div class="row"><button class="btn" id="brGo">继续</button></div>
+    <div class="row"><button class="btn ghost" id="brWait">先歇会儿</button></div>
+  </div>
+</div>
+
+<div class="screen mid" id="endScreen" hidden>
+  <div class="panel">
+    <h2 id="endTitle">跳完啦</h2>
+    <div class="score" id="endScore">0</div>
+    <p class="dim" id="endBest"></p>
+    <div class="counts" id="endCounts"></div>
+    <p class="trained" id="endTrained"></p>
+    <p class="say" id="endLine"></p>
+    <div class="row"><button class="btn" id="againBtn">再来一局</button></div>
+    <div class="row"><button class="btn ghost" id="homeBtn">回到开头</button><a class="btn ghost" href="../play/">游戏大厅</a></div>
+  </div>
+</div>
+
+<script src="../lib/beat.js"></script>
+<script src="../lib/kit.js"></script>
+<script src="poses.js"></script>
+<script type="module">
+const { POSES, REST, evalPose, poseJoints } = window.PoseBeat;
+const $ = (id) => document.getElementById(id);
+const { clamp, lerp } = Kit;
+const video = $("video");
+const hash = location.hash;
+const testMode = hash.includes("test");     // 不开摄像头，用键盘 1-7 摆姿势
+const FAM = ["#ffd36b", "#a9d8ff", "#ff9f7a", "#c9a8ff", "#8fe8c0", "#ffb3d1"];
+const FONT = '"KuaiLe","PingFang SC","Noto Sans SC",sans-serif';
+
+// ---------------- 歌和谱 ----------------
+// 谱：每一拍一个姿势，写死的顺序，左右一样多，相邻两个不一样；头顶合掌不挨着双手举高
+const CHARTS = {
+  tut: "Y T L R",
+  warm: "T Y T Y L R L R M F M F Y T C T",
+  mid: "T Y T Y L R L R M F M F T C T C L Y R Y L T R T F M T Y F M T Y L R L R Y T M Y",
+  fast: "Y T Y T Y T Y T L R L R L R L R M Y M Y F T F T L Y R Y L Y R Y T M T M C T C T Y T Y T L R L R M F Y T M F Y T",
+  cool: "SY SL SR SC SL SR SP",
+};
+const SONGS = {
+  tut:  { name: "练习", bpm: 60, every: 4, intro: 4, kind: "hit", key: "tut" },
+  warm: { name: "热身 · 晨光散步", short: "热身", bpm: 84, every: 4, intro: 8, kind: "hit", key: "warm", line: "慢慢来，把肩膀和手臂叫醒。" },
+  mid:  { name: "中速 · 街角拍手", short: "中速", bpm: 100, every: 2, intro: 8, kind: "hit", key: "mid", line: "两拍换一个，跟着拍手声。" },
+  fast: { name: "快速 · 晚风冲刺", short: "快速", bpm: 128, every: 2, intro: 8, kind: "hit", key: "fast", line: "最快的一首，开头连着举高、侧平举，手臂会有点酸。" },
+  cool: { name: "拉伸 · 安静的夜", short: "拉伸", bpm: 66, every: 8, intro: 4, kind: "hold", key: "cool", line: "每个姿势停住八拍，跟着呼吸慢慢放松。" },
+};
+const FULL = ["warm", "mid", "fast", "cool"];
+
+const M = { C: [60, 64, 67], Am: [57, 60, 64], F: [53, 57, 60], G: [55, 59, 62], Dm: [62, 65, 69], Bb: [58, 62, 65], F2: [60, 65, 69], C2: [60, 64, 67], Em: [52, 55, 59], C3: [52, 55, 60], D: [54, 57, 62] };
+// 每首歌的音乐：给一拍（第几拍、什么时候）排声音。全部是代码现做的，没有用别人的歌
+const MUSIC = {
+  tut(b, t, spb) { const I = Beat.I; I.rim(t, b % 4 === 0 ? 0.32 : 0.18); if (b % 4 === 0) I.pad(t, M.C, spb * 4, 0.035); },
+  warm(b, t, spb, song) {
+    const I = Beat.I, bar = Math.floor(b / 4), q = b % 4, prog = [["C", 48], ["Am", 45], ["F", 41], ["G", 43]][bar % 4], ch = M[prog[0]], root = prog[1];
+    const intro = b < song.intro;
+    if (q === 0) { I.kick(t, 0.5); I.bass(t, root, spb * 1.6, 0.24); ch.forEach((m) => I.ep(t, m, spb * 1.8, 0.06)); }
+    if (q === 2) { I.kick(t, 0.38); I.bass(t, root + 7, spb * 1.2, 0.18); ch.forEach((m) => I.ep(t, m + 12, spb * 1.2, 0.035)); }
+    if (q === 1 || q === 3) I.rim(t, intro ? 0.12 : 0.2);
+    I.shaker(t, 0.05); I.shaker(t + spb / 2, 0.035);
+    if (!intro) { const mel = [[0, 12], [1.5, 7], [2, 9], [3, 7]][(bar + q) % 4]; if ((bar % 2 === 0 && q === 0) || (q === 2 && bar % 4 === 1)) I.bell(t + (mel[0] % 1) * spb, ch[0] + mel[1], 0.07, 1.2); }
+  },
+  mid(b, t, spb, song) {
+    const I = Beat.I, bar = Math.floor(b / 4), q = b % 4, prog = [["Dm", 50], ["Bb", 46], ["F2", 53], ["C2", 48]][bar % 4], ch = M[prog[0]], root = prog[1];
+    const intro = b < song.intro, h = spb / 2;
+    if (q === 0 || q === 2) I.kick(t, 0.6); if (q === 1) I.kick(t + h, 0.4);
+    if (q === 1 || q === 3) I.clap(t, intro ? 0.22 : 0.32);
+    I.hat(t, 0.08); I.hat(t + h, 0.06); if (q === 3) I.openhat(t + h, 0.07);
+    const bl = [[0, 0], [0.75, 12], [1.5, 0], [2.5, 10], [3, 12], [3.5, 7]];
+    for (const [k, d] of bl) if (Math.floor(k) === q) I.bass(t + (k - q) * spb, root + d - 12, h * 0.9, 0.26);
+    if (!intro) { ch.forEach((m) => { I.ep(t + h, m, h * 0.6, 0.045); });
+      const scale = [62, 65, 67, 69, 72, 74], pat = [[0, 4], [1, 3], [2, 2], [3, 1]];
+      if (bar % 2 === 1) { const p = pat[q]; I.marimba(t + (q % 2 ? h : 0), scale[(p[1] + bar) % scale.length], 0.18); } }
+  },
+  fast(b, t, spb, song) {
+    const I = Beat.I, bar = Math.floor(b / 4), q = b % 4, prog = [["Am", 45], ["F", 41], ["C3", 48], ["G", 43]][bar % 4], ch = M[prog[0]], root = prog[1];
+    const intro = b < song.intro, h = spb / 2, s = spb / 4;
+    I.kick(t, 0.62); if (q === 1 || q === 3) I.clap(t, 0.3); I.openhat(t + h, 0.06);
+    for (let k = 0; k < 4; k++) I.hat(t + k * s, k % 2 ? 0.035 : 0.05);
+    if (bar % 8 === 0 && q === 0 && !intro) I.crash(t, 0.16);
+    I.bass(t, root - 12, h * 0.85, 0.27); I.bass(t + h, root, h * 0.8, 0.2);
+    if (!intro) { const arp = [ch[0], ch[1], ch[2], ch[1] + 12]; for (let k = 0; k < 4; k++) I.pluck(t + k * s, arp[(k + q) % 4] + 12, 0.065, 0.18);
+      if (q === 0) I.pad(t, ch, spb * 4, 0.028); }
+  },
+  cool(b, t, spb, song) {
+    const I = Beat.I, bar = Math.floor(b / 4), q = b % 4, prog = [["G", 43], ["Em", 40], ["C3", 48], ["D", 50]][bar % 4], ch = M[prog[0]], root = prog[1];
+    if (q === 0) { I.pad(t, ch, spb * 4, 0.05, undefined, 1100); I.bass(t, root, spb * 2.5, 0.12); }
+    I.marimba(t, ch[(b) % 3] + 12, 0.07, undefined, 0.35);
+    if (q === 2 && bar % 2 === 0) I.bell(t, ch[2] + 12, 0.05, 2);
+  },
+};
+
+function buildSong(key, limit) {
+  const S = Object.assign({}, SONGS[key]);
+  S.spb = 60 / S.bpm;
+  let ids = CHARTS[key].split(" "); if (limit) ids = ids.slice(0, limit);
+  S.notes = ids.map((id, i) => ({ id, t: (S.intro + i * S.every) * S.spb, beat: S.intro + i * S.every, kind: S.kind, dur: S.kind === "hold" ? S.every * S.spb : 0,
+    judged: false, res: null, okRun: 0, firstOk: null, held: 0, shownAt: 0 }));
+  S.beats = S.intro + ids.length * S.every + (S.kind === "hold" ? 2 : 4);
+  S.len = S.beats * S.spb;
+  const sp = S.every * S.spb;
+  S.early = Math.min(0.5, sp * 0.42);       // 拍子前多早开始看
+  S.late = Math.min(0.8, sp * 0.6);         // 拍子后多久还算"不错"
+  S.lead = Math.max(2.3, sp * 1.8);         // 卡片提前多久出现
+  return S;
+}
+
+// ---------------- 摄像头 + 身体 ----------------
+let landmarker = null, lastVideoTime = -1, stream = null, W = 0, H = 0;
+function mapPoint(lm) {
+  const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+  const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  return { x: (W - dw) / 2 + (1 - lm.x) * dw, y: (H - dh) / 2 + lm.y * dh };
+}
+async function startCamera() {
+  Beat.init();
+  hideAll(); $("loadScreen").hidden = false; $("loadText").textContent = "正在叫醒摄像头…";
+  if (!stream) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      video.srcObject = stream; await video.play();
+    } catch (e) { stream = null; return backToStart("没能打开摄像头。在浏览器里允许使用摄像头，再点一次。"); }
+  }
+  if (!landmarker) {
+    $("loadText").textContent = "正在加载身体识别…（第一次会慢一点）";
+    try {
+      const base = new URL("../mp/", location.href).href;
+      const vision = await import(base + "vision_bundle.mjs");
+      const files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, ""));
+      const buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opts = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1,
+        minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("GPU")); }
+      catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opts("CPU")); }
+    } catch (e) { console.error(e); stopCamera(); return backToStart("身体识别没加载成功，刷新页面再试试。"); }
+  }
+  $("loadScreen").hidden = true;
+  return true;
+}
+function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+
+const body = { seen: -1e9, sw: 0 };
+const PARTS = { nose: 0, ls: 11, rs: 12, le: 13, re: 14, lw: 15, rw: 16, lh: 23, rh: 24 };
+const vis = (p) => (p && p.visibility != null ? p.visibility : 1);
+function ingest(lm, now) {
+  if (!lm) return;
+  const fresh = now - body.seen < 400;
+  for (const [k, i] of Object.entries(PARTS)) {
+    const th = k === "lh" || k === "rh" ? 0.55 : k === "nose" ? 0.35 : 0.3;
+    const p0 = lm[i];
+    if (vis(p0) > th && p0.x > -0.02 && p0.x < 1.02 && p0.y > -0.02 && p0.y < 1.02) {
+      const p = mapPoint(p0); body[k] = fresh && body[k] ? { x: lerp(body[k].x, p.x, 0.6), y: lerp(body[k].y, p.y, 0.6) } : p;
+    } else body[k] = null;
+  }
+  if (!body.nose && !(body.ls && body.rs)) return;
+  if (body.ls && body.rs) { const w = Math.max(30, Math.hypot(body.ls.x - body.rs.x, body.ls.y - body.rs.y)); body.sw = body.sw ? body.sw + (w - body.sw) * 0.2 : w; }
+  body.seen = now;
+}
+function track(now) {
+  if (bot.on) return botStep();
+  if (testMode) return;
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  let res; try { res = landmarker.detectForVideo(video, now); } catch { return; }
+  ingest(res.landmarks && res.landmarks[0], now);
+}
+const seen = () => body.ls && body.rs && performance.now() - body.seen < 700;
+
+// 假身体：演示和测试用。姿势之间慢慢挪过去，看起来像人
+const bot = { on: false, target: REST, cur: null };
+function fakeAnchor() { const sw = clamp(Math.min(W, H) * 0.2, 70, 150); return { ls: { x: W / 2 - sw / 2, y: H * 0.42 }, rs: { x: W / 2 + sw / 2, y: H * 0.42 }, sw }; }
+function botStep() {
+  const a = fakeAnchor(), tgt = poseJoints(bot.target, a.ls, a.rs, a.sw);
+  if (!bot.cur) bot.cur = tgt;
+  const k = 1 - Math.exp(-Kit.dt * 14);
+  for (const key of ["nose", "ls", "rs", "le", "lw", "re", "rw"]) bot.cur[key] = { x: lerp(bot.cur[key].x, tgt[key].x, k), y: lerp(bot.cur[key].y, tgt[key].y, k) };
+  Object.assign(body, bot.cur, { lh: null, rh: null, sw: a.sw, seen: performance.now() });
+}
+function setFake(id) { bot.target = id && POSES[id] ? POSES[id] : REST; }
+
+// ---------------- 状态 ----------------
+let mode = "idle"; // idle | cal | play | break | end
+let plan = [], planIdx = 0, song = null, isDemo = false, wantTut = false;
+let score = 0, combo = 0, maxCombo = 0, tally = { p: 0, g: 0, m: 0 }, songTally = null, raises = 0, holdSec = 0, activeSec = 0;
+let cal = null, lastHint = "", brTimer = 0, calDone = false;
+
+function hideAll() { ["startScreen", "loadScreen", "tutScreen", "breakScreen", "endScreen"].forEach((id) => ($(id).hidden = true)); $("chip").hidden = true; $("skipBtn").hidden = true; $("hud").hidden = true; }
+function backToStart(msg) { Beat.stop(); bot.on = false; mode = "idle"; hideAll(); $("startScreen").hidden = false; $("startMsg").textContent = msg || ""; return false; }
+function chip(t) { const c = $("chip"); if (!t) { c.hidden = true; return; } c.hidden = false; if (c.textContent !== t) c.textContent = t;
+  const f = frameGeo(), top = mode === "play" ? f.y - f.s * 0.8 - 52 : H * 0.62; if (c._top !== top) { c._top = top; c.style.top = top + "px"; } }
+let zhVoice = null;
+function loadVoices() { try { const vs = speechSynthesis.getVoices(); zhVoice = vs.find((v) => /zh[-_]CN/i.test(v.lang)) || vs.find((v) => /^zh/i.test(v.lang)) || null; } catch {} }
+try { speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); } catch {}
+function say(text) { if (Beat.muted || !("speechSynthesis" in window)) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "zh-CN"; if (zhVoice) u.voice = zhVoice; u.rate = 1; speechSynthesis.speak(u); } catch {} }
+
+async function begin(keys, opts = {}) {
+  Beat.init();
+  isDemo = !!opts.demo; plan = keys.slice(); planIdx = 0;
+  score = 0; combo = 0; maxCombo = 0; tally = { p: 0, g: 0, m: 0 }; raises = 0; holdSec = 0; activeSec = 0;
+  wantTut = !isDemo && (opts.tut || !Beat.store.get("posebeat-tut", false));
+  Kit.clear();
+  if (isDemo) { bot.on = true; bot.cur = null; setFake(null); hideAll(); return playSong(plan[0], { limit: opts.limit }); }
+  if (testMode) { hideAll(); return afterCal(); }
+  const ok = await startCamera(); if (!ok) return;
+  startCal();
+}
+// 校准：先看到人，再举高双手、侧平举各停一下，确认手在画面里
+function startCal() {
+  hideAll(); mode = "cal"; cal = { step: 0, t: 0, ok: 0, since: performance.now(), wristsHigh: true };
+  $("skipBtn").hidden = true; say("站到能看见头和肩膀的地方");
+}
+function calStep(dt) {
+  const steps = [
+    { need: () => seen(), hint: "往后站一点，让我看到你的头和肩膀", good: "看到你啦，站好…", hold: 0.8 },
+    { pose: "Y", hint: "举起两只手，举过头", good: "很好，停一下…", hold: 0.6 },
+    { pose: "T", hint: "两只手往两边伸平", good: "很好，停一下…", hold: 0.6 },
+  ];
+  const s = steps[cal.step];
+  let ok, hint = s.hint;
+  if (!seen()) { ok = false; hint = steps[0].hint; }
+  else if (s.pose) { const r = evalPose(s.pose, body); ok = r.ok;
+    if (s.pose === "Y" && body.le && body.re && body.le.y < body.ls.y && (!body.lw || !body.rw)) hint = "手举出画面了：手机往后放一点，或者人往后站";
+    if (s.pose === "T" && !ok && (!body.le || !body.re)) hint = "手肘出画面了：人往后站一点，或者把手机横过来";
+  } else ok = s.need();
+  if (ok) { cal.ok += dt; chip(s.good); } else { cal.ok = Math.max(0, cal.ok - dt * 2); chip(hint); }
+  const waited = (performance.now() - cal.since) / 1000;
+  $("skipBtn").hidden = !(cal.step > 0 && waited > 9);
+  if (cal.ok >= s.hold) nextCal();
+}
+function nextCal() {
+  cal.step++; cal.ok = 0; cal.since = performance.now(); Beat.I.marimba(Beat.t, 72 + cal.step * 4, 0.25, Beat.sfx);
+  if (cal.step === 1 && !calDone) say("举起两只手");
+  if (cal.step === 2) say("两手往两边伸平");
+  if (cal.step >= 3 || (calDone && cal.step >= 1)) { calDone = true; chip(""); afterCal(); }
+}
+function afterCal() {
+  $("skipBtn").hidden = true; chip("");
+  if (wantTut) { mode = "tut"; $("tutScreen").hidden = false; return; }
+  playSong(plan[0]);
+}
+
+function playSong(key, opts = {}) {
+  hideAll(); mode = "play";
+  song = buildSong(key, opts.limit); song.isTut = key === "tut";
+  songTally = { p: 0, g: 0, m: 0 };
+  $("hud").hidden = false; Kit.paused = false;
+  Beat.start(0.25);
+  for (let b = 0; b < song.beats; b++) { const fn = MUSIC[key]; Beat.at(b * song.spb, (t) => fn(b, t, song.spb, song)); }
+  // 每个姿势那一拍，轻轻"叮"一下；热身和练习的时候前两拍也提示
+  for (const n of song.notes) {
+    Beat.at(n.t, (t) => Beat.I.bell(t, 84, song.kind === "hold" ? 0.035 : 0.05, 0.5, Beat.sfx, 0.3));
+    if (song.every >= 4 && song.kind === "hit") for (const k of [1, 2]) Beat.at(n.t - k * song.spb, (t) => Beat.I.rim(t, 0.12, Beat.sfx));
+  }
+  if (!isDemo) say(song.isTut ? "练习，四个姿势" : song.short);
+  $("skipBtn").hidden = !song.isTut;
+}
+
+// 判定
+const LAT = () => (bot.on || testMode ? 0 : 0.15); // 摄像头和识别大概晚 0.15 秒
+function judge(n, res) {
+  n.judged = true; n.res = res;
+  const P = POSES[n.id];
+  if (res === "p" || res === "g") {
+    combo++; maxCombo = Math.max(maxCombo, combo);
+    const base = res === "p" ? 100 : 50, add = Math.round(base * (1 + Math.min(combo, 20) * 0.05));
+    songTally[res]++;
+    if (!song.isTut) { score += add; tally[res]++; raises += P.raise || 0; }
+    const t = Beat.t;
+    if (res === "p") { Beat.I.bell(t, 88, 0.1, 0.6, Beat.sfx, 0.25); Beat.I.bell(t + 0.07, 95, 0.06, 0.5, Beat.sfx, 0.25); Beat.buzz(18); }
+    else Beat.I.marimba(t, 79, 0.2, Beat.sfx);
+    const f = frameGeo();
+    Kit.burst(f.x, f.y, res === "p" ? ["#ffd36b", "#fff6e6", "#ffb3d1"] : ["#8fe8c0", "#a9d8ff"], res === "p" ? 22 : 12, 260, 420);
+    const word = song.kind === "hold" ? (res === "p" ? "很舒展" : "不错") : res === "p" ? "完美" : "不错";
+    Kit.word(f.x, f.y - f.s * 0.85, word, res === "p" ? "#ffd36b" : "#8fe8c0", res === "p" ? 38 : 32);
+  } else {
+    if (song.kind === "hit") combo = 0;
+    songTally.m++; if (!song.isTut) tally.m++;
+    const f = frameGeo();
+    Kit.word(f.x, f.y - f.s * 0.85, song.kind === "hold" ? "下一个" : "没跟上", "#ff9fb2", 26);
+  }
+}
+function curNote(st) { return song.notes.find((n) => !n.judged && st < n.t + Math.max(song.late, n.dur)) || null; }
+
+function updatePlay(dt) {
+  const st = Beat.now();
+  if (!song.isTut) activeSec += dt;
+  const lat = LAT();
+  // 演示：小人提前一点摆好
+  if (bot.on && isDemo) {
+    const nx = song.notes.find((n) => st < n.t + (n.kind === "hold" ? n.dur - 0.2 : 0.25));
+    if (!nx) setFake(null);
+    else if (st > nx.t - Math.min(0.45, song.every * song.spb * 0.38)) setFake(nx.id);
+  }
+  let hint = "";
+  for (const n of song.notes) {
+    if (n.judged) continue;
+    if (n.kind === "hit") {
+      if (st < n.t - song.early) break;
+      const r = evalPose(n.id, body);
+      if (r.ok && seen()) { n.okRun += dt; if (n.okRun >= 0.1 && n.firstOk == null) n.firstOk = st - lat - 0.1; }
+      else { n.okRun = 0; if (!hint) hint = seen() ? r.hint : "我看不到你了，回到画面里"; }
+      if (n.firstOk != null) { const res = n.firstOk <= n.t + 0.25 ? "p" : "g"; if (st >= n.t - 0.05 || res === "g") judge(n, res); }
+      else if (st > n.t + song.late) judge(n, "m");
+      break;
+    } else {
+      if (st < n.t - 0.4) break;
+      const r = evalPose(n.id, body);
+      if (st >= n.t) { if (r.ok && seen()) { n.held += dt; holdSec += dt; } else if (!hint) hint = seen() ? r.hint : "我看不到你了，回到画面里"; }
+      if (st >= n.t + n.dur - 0.3) { const k = n.held / Math.max(1, n.dur - 0.8); judge(n, k >= 0.6 ? "p" : k >= 0.3 ? "g" : "m"); }
+      break;
+    }
+  }
+  lastHint = hint;
+  const left = song.notes.filter((n) => !n.judged).length;
+  Kit.hud(score, combo >= 3 ? `连击 ${combo}` : song.isTut ? "练习" : `${song.short}${plan.length > 1 ? ` · ${planIdx + 1}/${plan.length}` : ""}`);
+  if (st > song.len || (left === 0 && st > song.notes[song.notes.length - 1].t + song.late + 1.2)) songDone();
+}
+
+function songDone() {
+  Beat.stop();
+  if (song.isTut) { Beat.store.set("posebeat-tut", true); wantTut = false; return playSong(plan[0]); }
+  planIdx++;
+  if (isDemo || planIdx >= plan.length) return endGame();
+  mode = "break"; hideAll(); bot.target = REST;
+  const doneKey = plan[planIdx - 1], next = SONGS[plan[planIdx]];
+  $("brTitle").textContent = `${SONGS[doneKey].short}完成`;
+  $("brCounts").innerHTML = countsHTML(songTally, SONGS[doneKey].kind === "hold");
+  $("brNext").textContent = `下一首：${next.name}。${next.line}`;
+  $("breakScreen").hidden = false;
+  let n = 8; $("brGo").textContent = `继续（${n}）`;
+  clearInterval(brTimer);
+  brTimer = setInterval(() => { if (Kit.paused) return; n--; $("brGo").textContent = `继续（${n}）`; if (n <= 0) { clearInterval(brTimer); playSong(plan[planIdx]); } }, 1000);
+}
+function countsHTML(t, hold) { return `<div class="p"><b>${t.p}</b>${hold ? "很舒展" : "完美"}</div><div class="g"><b>${t.g}</b>不错</div><div class="m"><b>${t.m}</b>${hold ? "没停住" : "没跟上"}</div>`; }
+
+function endGame() {
+  Beat.stop(); bot.on = false; mode = "end"; hideAll();
+  const key = plan.length > 1 ? "posebeat-full" : "posebeat-" + plan[0];
+  const b = isDemo ? null : Beat.best(key, score);
+  $("endTitle").textContent = isDemo ? "演示结束" : plan.length > 1 ? "一整局跳完啦" : `${SONGS[plan[0]].short}跳完啦`;
+  $("endScore").textContent = score;
+  $("endBest").textContent = isDemo ? "这是小人自己跳的。换你来的时候，照着身上的蓝色小人摆。" : b.isNew && b.old > 0 ? `新纪录！之前最高 ${b.old}` : `最高 ${b.best}`;
+  $("endCounts").innerHTML = countsHTML(tally, plan.length === 1 && plan[0] === "cool");
+  const min = Math.max(1, Math.round(activeSec / 60));
+  $("endTrained").textContent = isDemo ? "" : `这一局动了约 ${min} 分钟，摆了 ${tally.p + tally.g} 个姿势，手举过头 ${raises} 次${holdSec > 3 ? `，拉伸停住 ${Math.round(holdSec)} 秒` : ""}。最高连击 ${maxCombo}。`;
+  const lines = tally.m === 0 && tally.p + tally.g > 0 ? ["一个都没漏。克里在台下鼓掌，鼓得手都红了。", plan.length > 1 ? "一个不落跳完一整局，厉害！" : "全部跟上了！下次试试完整一局？"]
+    : ["肩膀热起来了吧？喝口水。", "跟拍子跳舞这件事，你已经会了。", "克里说：明天还一起踩拍子。"];
+  $("endLine").textContent = isDemo ? "" : Kit.pick(lines);
+  $("endScreen").hidden = false;
+  if (!testMode) stopCamera();
+  say(isDemo ? "" : "跳完啦");
+}
+
+// ---------------- 画 ----------------
+let SAB = 0, SAT = 0;
+function readSafe() { const d = document.createElement("div"); d.style.cssText = "position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom,0px);padding-top:env(safe-area-inset-top,0px)"; document.body.appendChild(d); const cs = getComputedStyle(d); SAB = parseFloat(cs.paddingBottom) || 0; SAT = parseFloat(cs.paddingTop) || 0; d.remove(); }
+readSafe(); addEventListener("resize", readSafe);
+function frameGeo() {
+  const s = clamp(Math.min(W, H) * 0.2, 72, 118), y = H - SAB - s * 0.72 - 18;
+  return { x: Math.max(s * 0.75 + 12, W * 0.22), y, s };
+}
+function drawVideo(g) {
+  if (bot.on || testMode || !stream || video.readyState < 2) {
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#2d2556"); gr.addColorStop(1, "#141026"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    // 舞台上的灯
+    const k = song && mode === "play" ? Beat.now() / song.spb : Kit.T;
+    for (let i = 0; i < 3; i++) { const x = W * (0.2 + i * 0.3), a = 0.06 + 0.04 * Math.max(0, Math.cos((k + i) * Math.PI)); const lg = g.createRadialGradient(x, 0, 10, x, H * 0.4, H * 0.7);
+      lg.addColorStop(0, `rgba(255,211,107,${a})`); lg.addColorStop(1, "rgba(255,211,107,0)"); g.fillStyle = lg; g.fillRect(0, 0, W, H); }
+    return;
+  }
+  const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s;
+  g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); g.restore();
+  g.fillStyle = "rgba(20,14,44,.3)"; g.fillRect(0, 0, W, H);
+}
+function seg(g, a, b) { if (!a || !b) return; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+function skeleton(g, j, color, w, dash) {
+  g.save(); g.strokeStyle = color; g.fillStyle = color; g.lineWidth = w; g.lineCap = "round"; g.lineJoin = "round"; if (dash) g.setLineDash(dash);
+  seg(g, j.ls, j.rs); seg(g, j.ls, j.le); seg(g, j.le, j.lw); seg(g, j.rs, j.re); seg(g, j.re, j.rw);
+  if (j.lh && j.rh) { seg(g, j.ls, j.lh); seg(g, j.rs, j.rh); }
+  g.setLineDash([]);
+  if (j.nose) { g.beginPath(); g.arc(j.nose.x, j.nose.y, j.sw * 0.3, 0, 6.29); g.stroke(); }
+  for (const k of ["lw", "rw"]) if (j[k]) { g.beginPath(); g.arc(j[k].x, j[k].y, w * 1.05, 0, 6.29); g.fill(); }
+  g.restore();
+}
+// 卡片上的小人
+function figure(g, id, cx, cy, size, color, lw) {
+  const sw = size * 0.26, j = poseJoints(POSES[id] || REST, { x: cx - sw / 2, y: cy - size * 0.02 }, { x: cx + sw / 2, y: cy - size * 0.02 }, sw);
+  g.save(); g.strokeStyle = color; g.fillStyle = color; g.lineWidth = lw || Math.max(3, size * 0.07); g.lineCap = "round"; g.lineJoin = "round";
+  seg(g, j.ls, j.rs); seg(g, j.ls, j.le); seg(g, j.le, j.lw); seg(g, j.rs, j.re); seg(g, j.re, j.rw);
+  const hip = { x: (j.lh.x + j.rh.x) / 2, y: j.lh.y - sw * 0.5 }, mid = { x: (j.ls.x + j.rs.x) / 2, y: (j.ls.y + j.rs.y) / 2 };
+  seg(g, mid, hip);
+  g.beginPath(); g.arc(j.nose.x, j.nose.y - sw * 0.05, sw * 0.32, 0, 6.29); g.fill();
+  g.restore();
+}
+function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function card(g, n, x, y, s, alpha, glow) {
+  const P = POSES[n.id], col = FAM[P.fam];
+  g.save(); g.globalAlpha = alpha; g.translate(x, y);
+  if (glow) { g.shadowColor = col; g.shadowBlur = 24 * glow; }
+  rrect(g, -s / 2, -s * 0.62, s, s * 1.24, s * 0.16); g.fillStyle = "rgba(255,246,230,.95)"; g.fill(); g.shadowBlur = 0;
+  rrect(g, -s / 2 + 4, -s * 0.62 + 4, s - 8, s * 0.86, s * 0.12); g.fillStyle = col; g.fill();
+  figure(g, n.id, 0, -s * 0.16, s * 0.78, "#2b2140");
+  g.fillStyle = "#2b2140"; g.font = `${Math.round(s * 0.2)}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(P.name, 0, s * 0.45);
+  g.restore();
+}
+function drawTrack(g, st) {
+  const f = frameGeo(), s = f.s;
+  // 轨道
+  g.save(); g.fillStyle = "rgba(20,14,44,.55)"; rrect(g, 8, f.y - s * 0.8, W - 16, s * 1.6, s * 0.3); g.fill();
+  // 拍子点
+  const beatF = st / song.spb, ph = beatF - Math.floor(beatF);
+  const span = (W - f.x) / song.lead * song.spb;
+  g.fillStyle = "rgba(255,246,230,.25)";
+  for (let k = Math.ceil(beatF); k < beatF + song.lead / song.spb + 1; k++) { const x = f.x + (k - beatF) * span; if (x > W - 10) break; g.beginPath(); g.arc(x, f.y + s * 0.7, k % 4 === 0 ? 3.5 : 2, 0, 6.29); g.fill(); }
+  g.restore();
+  // 金色框，跟着拍子轻轻一跳
+  const pulse = Math.max(0, 1 - ph * 3.5);
+  g.save(); g.translate(f.x, f.y); g.strokeStyle = "#ffd36b"; g.lineWidth = 4 + pulse * 3; g.shadowColor = "#ffd36b"; g.shadowBlur = 12 + pulse * 18;
+  rrect(g, -s * 0.58 - pulse * 4, -s * 0.72 - pulse * 4, s * 1.16 + pulse * 8, s * 1.44 + pulse * 8, s * 0.2); g.stroke(); g.restore();
+  // 卡片
+  const cur = curNote(st);
+  for (let i = song.notes.length - 1; i >= 0; i--) {
+    const n = song.notes[i], dtn = n.t - st;
+    if (dtn > song.lead + 0.2) continue;
+    const fade = Math.max(0.45, song.late);
+    if (n.kind === "hit" && dtn < -fade) continue;
+    if (n.kind === "hold" && st > n.t + n.dur + 0.2) continue;
+    let x = f.x + Math.max(0, dtn) / song.lead * (W - f.x + s), a = 1, sc = 1;
+    if (dtn < 0 && n.kind === "hit") { const k = -dtn / fade; a = n.judged ? 1 - k : 1 - k * k; sc = 1 + (n.judged ? k * 0.25 : 0); }
+    if (dtn > song.lead - 0.4) a = clamp((song.lead + 0.2 - dtn) / 0.6, 0, 1);
+    card(g, n, x, f.y, s * sc * (n === cur ? 1 : 0.86), a, n === cur ? 0.6 + pulse * 0.4 : 0);
+    if (n.res && dtn < 0) { g.save(); g.globalAlpha = a; g.strokeStyle = n.res === "p" ? "#ffd36b" : n.res === "g" ? "#8fe8c0" : "#ff9fb2"; g.lineWidth = 5; rrect(g, x - s * sc / 2, f.y - s * sc * 0.62, s * sc, s * sc * 1.24, s * 0.16); g.stroke(); g.restore(); }
+  }
+  // 外圈：缩到框上就是那一拍
+  if (cur) {
+    const dtn = cur.t - st, win = Math.max(song.every * song.spb, 1.2);
+    g.save(); g.translate(f.x, f.y);
+    if (cur.kind === "hit" && dtn > 0 && dtn < win) {
+      const k = dtn / win, r = s * (0.95 + k * 1.1);
+      g.strokeStyle = `rgba(255,211,107,${0.35 + (1 - k) * 0.6})`; g.lineWidth = 3 + (1 - k) * 4; g.beginPath(); g.arc(0, 0, r, 0, 6.29); g.stroke();
+    }
+    if (cur.kind === "hold" && st >= cur.t) {
+      const k = clamp(cur.held / Math.max(1, cur.dur - 0.8), 0, 1);
+      g.strokeStyle = "rgba(255,246,230,.2)"; g.lineWidth = 8; g.beginPath(); g.arc(0, 0, s * 0.98, 0, 6.29); g.stroke();
+      g.strokeStyle = k >= 0.6 ? "#ffd36b" : "#8fe8c0"; g.beginPath(); g.arc(0, 0, s * 0.98, -Math.PI / 2, -Math.PI / 2 + k * 6.283); g.stroke();
+    }
+    g.restore();
+  }
+  // 连击
+  if (combo >= 3) { g.save(); g.fillStyle = "#fff6e6"; g.font = `${Math.round(s * 0.26)}px ${FONT}`; g.textAlign = "center"; g.fillText(`${combo} 连击`, f.x, f.y - s * 1.05 - (cur && cur.kind === "hit" ? 0 : 0)); g.restore(); }
+}
+// 身上的指导小人
+function drawGuide(g, st) {
+  const cur = curNote(st); if (!cur) return;
+  const dtn = cur.t - st, win = Math.min(1.6, Math.max(0.9, song.every * song.spb * 0.9));
+  let a = cur.kind === "hold" ? 1 : clamp(1 - (dtn - 0.1) / win, 0, 1);
+  if (a <= 0) return;
+  const sw = body.sw || fakeAnchor().sw, fa = fakeAnchor();
+  const ls = body.ls || fa.ls, rs = body.rs || fa.rs;
+  const j = poseJoints(POSES[cur.id], ls, rs, sw);
+  const ok = evalPose(cur.id, body).ok && seen();
+  skeleton(g, j, ok ? `rgba(143,232,192,${0.85 * a})` : `rgba(169,216,255,${0.75 * a})`, Math.max(8, sw * 0.12), ok ? null : [sw * 0.18, sw * 0.12]);
+}
+function drawBody(g) { if ((bot.on || testMode) && body.ls) skeleton(g, body, "rgba(255,246,230,.85)", Math.max(7, (body.sw || 100) * 0.1)); }
+// 顶上：下一个姿势的名字和数拍
+function drawTop(g, st) {
+  const cur = curNote(st), py = SAT + 72, y = Math.max(py + 46, H * 0.15);
+  // 歌的进度
+  g.save(); g.fillStyle = "rgba(255,246,230,.15)"; g.fillRect(14, py, W - 28, 4); g.fillStyle = "#ffd36b"; g.fillRect(14, py, (W - 28) * clamp(st / song.len, 0, 1), 4); g.restore();
+  g.save(); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round";
+  if (st < song.intro * song.spb - song.spb * 3.5) { txt(g, song.isTut ? "练习：照着卡片摆" : song.name, W / 2, y, 26, "#fff6e6"); g.restore(); return; }
+  if (!cur) { g.restore(); return; }
+  const P = POSES[cur.id], dtn = cur.t - st;
+  if (cur.kind === "hold" && st >= cur.t) {
+    const breath = Math.floor((st - cur.t) / (song.spb * 4)) % 2 === 0 ? "吸气……" : "呼气……";
+    txt(g, P.name, W / 2, y, 34, FAM[P.fam]); txt(g, breath, W / 2, y + 40, 22, "#fff6e6");
+  } else {
+    const beatsLeft = Math.ceil(dtn / song.spb - 0.001);
+    txt(g, P.name, W / 2, y, 36, FAM[P.fam]);
+    const sub = beatsLeft <= 0 ? "摆！" : beatsLeft <= 3 ? `${beatsLeft}` : P.tip;
+    txt(g, sub, W / 2, y + 40, beatsLeft <= 3 ? 30 : 18, beatsLeft <= 0 ? "#ffd36b" : "#fff6e6");
+  }
+  g.restore();
+}
+function txt(g, t, x, y, size, color) { g.font = `${size}px ${FONT}`; g.lineWidth = 6; g.strokeStyle = "rgba(20,14,40,.7)"; g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y); }
+
+function draw(dt) {
+  Kit.dt = dt; W = Kit.W; H = Kit.H;
+  const g = Kit.g, now = performance.now();
+  track(now);
+  if (mode === "cal") calStep(dt);
+  if (mode === "play") updatePlay(dt);
+  drawVideo(g);
+  if (mode === "play") {
+    const st = Beat.now();
+    drawBody(g); drawGuide(g, st); drawTop(g, st); drawTrack(g, st);
+    chip(lastHint && !isDemo ? lastHint : isDemo ? "演示：小人自己跳，你看看怎么玩" : "");
+  } else if (mode === "cal") { drawBody(g); if (cal && cal.step > 0) { const id = cal.step === 1 ? "Y" : "T"; const sw = body.sw || fakeAnchor().sw, fa = fakeAnchor(); skeleton(g, poseJoints(POSES[id], body.ls || fa.ls, body.rs || fa.rs, sw), evalPose(id, body).ok ? "rgba(143,232,192,.85)" : "rgba(169,216,255,.7)", Math.max(8, sw * 0.12), [sw * 0.18, sw * 0.12]); } }
+  Kit.fx(dt);
+}
+
+Kit.init({ draw, active: () => mode === "play" || mode === "break", quit: () => { clearInterval(brTimer); if (!testMode) stopCamera(); backToStart(); } });
+
+// ---------------- 按钮 ----------------
+$("fullBtn").onclick = () => begin(FULL);
+document.querySelectorAll("#songs button").forEach((b) => (b.onclick = () => begin([b.dataset.song])));
+$("demoBtn").onclick = () => begin(["mid"], { demo: true, limit: 16 });
+$("tutBtn").onclick = () => begin(["warm"], { tut: true });
+$("tutGo").onclick = () => { $("tutScreen").hidden = true; playSong("tut"); };
+$("tutSkip").onclick = () => { Beat.store.set("posebeat-tut", true); wantTut = false; $("tutScreen").hidden = true; playSong(plan[0]); };
+$("skipBtn").onclick = () => {
+  if (mode === "cal") { cal.step = 3; nextCal(); }
+  else if (mode === "play" && song && song.isTut) { Beat.stop(); Beat.store.set("posebeat-tut", true); wantTut = false; playSong(plan[0]); }
+};
+$("brGo").onclick = () => { clearInterval(brTimer); playSong(plan[planIdx]); };
+$("brWait").onclick = () => { clearInterval(brTimer); $("brGo").textContent = "歇好了，继续"; };
+$("againBtn").onclick = () => begin(plan.length ? plan : FULL, { demo: isDemo, limit: isDemo ? 16 : 0 });
+$("homeBtn").onclick = () => backToStart();
+
+// 开头的姿势图
+for (const id of ["Y", "T", "M", "L", "R", "F", "C", "SL"]) {
+  const d = document.createElement("div"), c = document.createElement("canvas"); c.width = 108; c.height = 108;
+  const g = c.getContext("2d"); g.scale(2, 2); figure(g, id, 27, 30, 46, FAM[POSES[id].fam], 3.2);
+  d.append(c, POSES[id].name); $("poseRow").appendChild(d);
+}
+
+// 测试：#test 用键盘 1-7 摆姿势，0 放下；#demo 直接看演示
+if (testMode) {
+  bot.on = false; const keys = ["", "Y", "T", "M", "L", "R", "F", "C", "SL", "SR", "SP"];
+  addEventListener("keydown", (e) => { if (e.key >= "0" && e.key <= "9") { bot.on = true; setFake(keys[+e.key] || null); } });
+}
+window.__pb = { get song() { return song; }, get mode() { return mode; }, get tally() { return tally; }, get score() { return score; }, setFake: (id) => { bot.on = true; setFake(id); }, begin, playSong };
+if (hash.includes("demo")) addEventListener("pointerdown", function once() { removeEventListener("pointerdown", once); begin(["mid"], { demo: true, limit: 16 }); });
+</script>
+</body>
+</html>
