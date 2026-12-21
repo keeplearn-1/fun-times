@@ -1402,11 +1402,12 @@ function drawWaitCam() {
 }
 
 let last = performance.now();
+let errShown = 0;
 function loop(now) {
+  requestAnimationFrame(loop);   // 先排下一帧：哪一帧出错也不会整个停住
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!paused) update(dt, now);
-  draw();
-  requestAnimationFrame(loop);
+  try { if (!paused) update(dt, now); draw(); }
+  catch (e) { console.error(e); if (testMode && errShown++ < 3) { const d = document.createElement("pre"); d.style.cssText = "position:fixed;left:0;top:120px;z-index:99;background:#000;color:#f88;font-size:11px;white-space:pre-wrap;max-width:100vw"; d.textContent = String(e && e.stack || e); document.body.appendChild(d); } }
 }
 
 // ---------------- 预览：按键 / 按钮代替动作 ----------------
