@@ -28,7 +28,7 @@
     const pend = []; const after = (t, fn) => pend.push({ t, fn, seq });
 
     G.resize = (W, H, dpr) => {
-      const wide = W > H * 1.05, aw = clamp(H * 0.085, 48, 84), cy = Math.round(H * (wide ? 0.74 : 0.735)), cw = Math.min(W - 20, wide ? 440 : 470), top = Math.round(aw * 0.5 + (wide ? 10 : 46)), ch = clamp(H * 0.125, 84, 118);
+      const wide = W > H * 1.05, aw = clamp(H * 0.085, 48, 84), cy = Math.round(H * (wide ? 0.74 : 0.735)), cw = Math.min(W - 20, wide ? 440 : 470), top = Math.round(wide ? 60 : aw * 0.5 + 46), ch = clamp(H * 0.125, 84, 118);
       const card = { x: wide ? 14 : (W - cw) / 2, y: top, w: cw, h: ch }, zt = wide ? aw + 26 : top + ch + 14, zb = cy - 14, hw = Math.min(W / 2 - 22, H * 0.72);
       const bw = Math.min(W * 0.5, H * 0.32, 300);
       G.W = W; G.H = H; G.dpr = dpr; G.L = { awning: aw, counterY: cy, card, zone: { cx: W / 2, hw, top: zt, bot: zb, sy: zt + (zb - zt) * 0.62 }, bowl: { x: W * 0.53, y: Math.min(H - 14, cy + (H - cy) * 0.86), w: bw }, wide }; bg = null;
@@ -121,7 +121,7 @@
         f.t += dt; if (f.hurt > 0) f.hurt -= dt; if (f.safe > 0) f.safe -= dt;
         if (f.still) { f.y += Math.sin(f.t * 3) * 12 * dt; if (f.leave || f.t > 12) { f.still = 0; f.g = G.H * 0.5; } continue; }
         f.vy += f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt; if (f.x < f.r || f.x > G.W - f.r) { f.vx *= -0.8; f.x = clamp(f.x, f.r, G.W - f.r); }
-        if (f.vy > 0 && f.y > cy - f.r * 0.7 && f.bounce > 0 && !f.leave) { f.bounce--; const h = (cy - G.L.zone.top) * 0.62; f.y = cy - f.r * 0.7; f.vy = -Math.sqrt(2 * f.g * h); f.vx = (G.L.zone.cx - f.x) * 0.18; f.squash = 0.25; S.sfx.boing(); } // second chance
+        if (f.vy > 0 && f.y > cy - f.r * 0.7 && f.bounce > 0 && !f.leave) { f.bounce--; const h = (cy - G.L.zone.top) * 0.62; f.y = cy - f.r * 0.7; f.vy = -Math.sqrt(2 * f.g * h); f.vx = (G.L.zone.cx + (f.x < G.L.zone.cx ? -1 : 1) * G.L.zone.hw * 0.45 - f.x) * 0.3; f.squash = 0.25; S.sfx.boing(); } // second chance
         if (f.squash > 0) f.squash -= dt; if (f.vy > 0 && f.y > cy + f.r * 1.6) f.gone = true;
       }
       fruits = fruits.filter((f) => !f.cut && !f.gone);
