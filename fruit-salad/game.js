@@ -1,0 +1,263 @@
+// 水果沙拉店的规则和动画。小厨师（又大又慢，接不到会弹回来）和大厨（正常速度，补上漏掉的）轮流切，
+// 三碗沙拉、一个合体大西瓜，然后打烊。
+(() => {
+  "use strict";
+  const { F, CUST, INK, FONT, NUM } = Art;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rand = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)], TAU = Math.PI * 2;
+  const ease = (k) => 1 - Math.pow(1 - clamp(k, 0, 1), 3);
+  const CN = ["零", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"], CNT = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"];
+  // speeds are in shoulder widths per second: a small child's gentle wave is enough on the kid's turn
+  const TUNE = {
+    kid: { cut: 0.8, up: 1.65, r: 0.36, rMin: 46, rMax: 92, reach: 1.25, max: 2, gap: 1.0, limit: 42, need: 0.78 },
+    big: { cut: 1.5, up: 0.86, r: 0.25, rMin: 32, rMax: 62, reach: 1.12, max: 6, gap: 1.25, limit: 60, need: 0.86 },
+  };
+  const BOWLS = [
+    { who: "bear", kid: { strawberry: 4, banana: 3 }, big: { orange: 5, banana: 4, kiwi: 3 }, more: ["apple"] },
+    { who: "bunny", kid: { apple: 5, orange: 3 }, big: { grape: 5, strawberry: 5, pineapple: 4 }, more: ["peach"] },
+    { who: "panda", kid: { grape: 4, peach: 3, banana: 2 }, big: { kiwi: 6, orange: 5, pineapple: 5 }, more: ["strawberry"] },
+  ];
+  const KINDS = ["strawberry", "banana", "orange", "apple", "kiwi", "grape", "peach"];
+  const DISGUISE = ["", "stache", "bowl"];
+  const PUP_LINES = { peek: ["汪？我只是路过的", "我是新来的店员，汪", "碗在这儿，借过借过"], flee: ["被发现了，汪！", "好好好，我走我走", "手下留情，汪！"], eat: ["就偷一口嘛，真甜", "嗝。下次还来"], wrong: ["这个客人不要？归我啦", "啊呜，谢谢款待", "多切点，我饿"] };
+  const total = (m) => Object.values(m).reduce((a, b) => a + b, 0);
+
+  function create(env) {
+    const G = { phase: "idle", W: 0, H: 0, L: null, T: 0, role: "kid", bowlNo: 0, bowls: [[], [], []], need: {}, orders: true, touch: false, stat: { kid: 0, big: 0, rescue: 0, shoo: 0, multi: 0 }, frozen: false };
+    const S = env.sound, det = env.detect; let bg = null, bgKey = "", fruits = [], halves = [], flying = [], drops = [], words = [], splash = [], pup = null, cust = null, melon = null, turn = null, swap = null, serve = null, pop = 0, shake = 0, slow = 1, unseen = 0, attract = 0, orderT = 0, seq = 0;
+    const mouse = { x: 0, y: 0, px: 0, py: 0, at: -1e9, speed: 0, path: 0, fresh: false };
+    const pend = []; const after = (t, fn) => pend.push({ t, fn, seq });
+
+    G.resize = (W, H, dpr) => {
+      const wide = W > H * 1.05, aw = clamp(H * 0.085, 48, 84), cy = Math.round(H * (wide ? 0.74 : 0.735)), cw = Math.min(W - 20, wide ? 440 : 470), top = Math.round(aw * 0.5 + (wide ? 10 : 46)), ch = clamp(H * 0.125, 84, 118);
+      const card = { x: wide ? 14 : (W - cw) / 2, y: top, w: cw, h: ch }, zt = wide ? aw + 26 : top + ch + 14, zb = cy - 14, hw = Math.min(W / 2 - 22, H * 0.72);
+      const bw = Math.min(W * 0.5, H * 0.32, 300);
+      G.W = W; G.H = H; G.dpr = dpr; G.L = { awning: aw, counterY: cy, card, zone: { cx: W / 2, hw, top: zt, bot: zb, sy: zt + (zb - zt) * 0.56 }, bowl: { x: W * 0.53, y: Math.min(H - 14, cy + (H - cy) * 0.86), w: bw }, wide }; bg = null;
+    };
+    const toScreen = (n) => { const z = G.L.zone; return { x: z.cx + n.x * z.hw, y: n.y < 0 ? z.sy + n.y * (z.sy - z.top) : z.sy + n.y * (z.bot - z.sy) }; };
+    // finger / mouse: works in every mode, so the game never depends on the camera alone
+    G.pointer = (x, y, down, now) => {
+      const first = down || now - mouse.at > 140, dt = Math.max(0.008, (now - mouse.at) / 1000), step = Math.hypot(x - mouse.x, y - mouse.y) / (G.L.zone.hw / 1.7);
+      if (first) { mouse.px = x; mouse.py = y; } else if (!mouse.fresh) { mouse.px = mouse.x; mouse.py = mouse.y; } mouse.x = x; mouse.y = y; mouse.at = now; mouse.path = first ? 0 : step + (mouse.fresh ? mouse.path : 0); mouse.speed = first ? 0 : Math.max(step / dt, mouse.speed * 0.5); mouse.fresh = !first; mouse.used = now;
+    };
+    const trails = [[], [], []];
+    function hands(now) { // screen-space hands of this frame
+      const o = [];
+      det.hands.forEach((h, k) => { if (!h || now - h.at > Detect.HOLD) { trails[k].length = 0; return; } const a = toScreen({ x: h.x, y: h.y }), b = toScreen({ x: h.px, y: h.py }); o.push({ k, x: a.x, y: a.y, px: b.x, py: b.y, speed: h.speed, path: h.path, fresh: h.fresh, src: h }); });
+      if (now - mouse.at < 160) o.push({ k: 2, x: mouse.x, y: mouse.y, px: mouse.px, py: mouse.py, speed: mouse.speed, path: mouse.path, fresh: mouse.fresh, src: mouse }); else trails[2].length = 0;
+      for (const h of o) { const t = trails[h.k]; if (!t.length || t[t.length - 1].x !== h.x || t[t.length - 1].y !== h.y) t.push({ x: h.x, y: h.y, t: now }); while (t.length && now - t[0].t > 190) t.shift(); }
+      return o;
+    }
+    const eat = (h) => { h.src.fresh = false; h.src.path = 0; };
+    const word = (x, y, text, c = "#fff", size = 30, l = 0.9) => words.push({ x: clamp(x, size * 1.6, G.W - size * 1.6), y, text, c, size, l, t: 0 });
+
+    // ---------- flow ----------
+    G.start = (o) => {
+      seq++; pend.length = 0; Object.assign(G, { orders: o.orders, touch: !!o.touch, bowlNo: 0, bowls: [[], [], []], stat: { kid: 0, big: 0, rescue: 0, shoo: 0, multi: 0 } });
+      fruits = []; halves = []; flying = []; drops = []; words = []; splash = []; pup = null; melon = null; turn = null; serve = null; slow = 1; unseen = 0; firstTurn = true;
+      cust = { kind: BOWLS[0].who }; setNeeds(); toSwap("kid", "开门啦！小厨师上场");
+    };
+    let firstTurn = true;
+    const plan = () => BOWLS[G.bowlNo];
+    function setNeeds() { const p = plan(); if (G.orders) { G.kidNeed = { ...p.kid }; G.bigNeed = { ...p.big }; } else { G.kidNeed = { any: total(p.kid) + 1 }; G.bigNeed = { any: total(p.big) }; } G.goal = total(G.kidNeed) + total(G.bigNeed); G.need = G.kidNeed; }
+    function toSwap(role, line, melonStep) {
+      G.phase = "swap"; G.role = role; swap = { t: 0, len: G.touch ? 2.2 : 5, line, melonStep, tick: 9 }; if (pup && pup.mode !== "eat") pup = null; S.sfx.bell(); S.say(line); env.onSwap && env.onSwap(role, line);
+      if (melonStep !== "big") { fruits = []; }
+    }
+    G.skipSwap = () => { if (G.phase === "swap" && swap.t > 0.4) swap.t = swap.len; };
+    function speakOrder() { if (!G.orders) return; const s = Object.entries(G.need).filter(([, n]) => n > 0).map(([k, n]) => (CN[n] || n) + F[k].mw + F[k].name); if (s.length) S.say(CUST[plan().who].name + "要，" + s.join("，"), true); orderT = 0; }
+    function beginTurn() {
+      det.reset(G.role); unseen = 0; if (swap.melonStep) { beginMelon(swap.melonStep); return; }
+      G.phase = "turn"; const kid = G.role === "kid";
+      if (!kid) { const left = total(G.kidNeed); G.left = left; for (const k in G.kidNeed) if (G.kidNeed[k] > 0) G.bigNeed[k] = (G.bigNeed[k] || 0) + G.kidNeed[k]; G.need = G.bigNeed; G.owed = { ...G.kidNeed }; } else { G.need = G.kidNeed; G.owed = {}; }
+      turn = { t: 0, wait: kid ? 0.5 : 0.6, side: Math.random() < 0.5 ? -1 : 1, cuts: 0, per: {}, thief: kid ? 2 : G.bowlNo === 1 ? 5 : 99, done: 0, idle: 0, high: 0 };
+      if (kid) { if (firstTurn) { firstTurn = false; fruits.push(Object.assign(makeFruit(G.orders ? "strawberry" : pick(KINDS)), { still: 1, x: G.L.zone.cx + G.L.zone.hw * 0.42, y: G.L.zone.sy - (G.L.zone.sy - G.L.zone.top) * 0.2, vx: 0, vy: 0, bounce: 9 })); S.say("挥挥手，切开它", true); } speakOrder(); }
+      else if (G.left > 0) env.toast(`还差 ${G.left} 个，大厨来补上`);
+    }
+
+    // ---------- fruit ----------
+    const tune = () => TUNE[G.role];
+    function makeFruit(kind) { const q = tune(), r = clamp(G.L.zone.hw * q.r, q.rMin, q.rMax) * (kind === "pineapple" ? 1.18 : 1); return { kind, r, x: 0, y: 0, vx: 0, vy: 0, rot: rand(-0.4, 0.4), vr: rand(-1, 1) * (G.role === "kid" ? 0.7 : 2), t: 0, bounce: G.role === "kid" ? 1 : 0, hp: kind === "pineapple" && G.role === "big" ? 2 : 1, hurt: 0 }; }
+    function launch(kind, nx, ny) {
+      const q = tune(), f = makeFruit(kind), z = G.L.zone, p = toScreen({ x: nx, y: ny }), ax = clamp(p.x, f.r + 6, G.W - f.r - 6), ay = clamp(p.y, z.top + f.r * 0.8, z.bot - f.r), sy = G.L.counterY + f.r * 1.3, up = q.up * (G.role === "big" ? 1 - G.bowlNo * 0.05 : 1);
+      f.g = 2 * (sy - ay) / (up * up); f.vy = -f.g * up; f.x = clamp(ax + rand(-0.35, 0.35) * z.hw, f.r, G.W - f.r); f.vx = (ax - f.x) / up; f.y = sy; if (G.owed && G.owed[kind] > 0 && G.role === "big") f.owed = true; fruits.push(f); return f;
+    }
+    const isNeeded = (k) => (G.need.any > 0) || G.need[k] > 0;
+    function choose() {
+      if (!G.orders) return G.role === "big" && Math.random() < 0.15 ? "pineapple" : pick(KINDS);
+      const air = {}; fruits.forEach((f) => (air[f.kind] = (air[f.kind] || 0) + 1)); const open = Object.keys(G.need).filter((k) => G.need[k] > (air[k] || 0)), some = fruits.some((f) => isNeeded(f.kind));
+      if (open.length && (!some || Math.random() < tune().need)) return pick(open); const p = plan(), pool = [...Object.keys(p.kid), ...Object.keys(p.big), ...p.more].filter((k) => !isNeeded(k)); return pool.length ? pick(pool) : pick(open.length ? open : KINDS);
+    }
+    function spawn(dt) {
+      const q = tune(), kid = G.role === "kid"; turn.wait -= dt; if (turn.wait > 0 || turn.done || fruits.some((f) => f.still)) return;
+      if (pup && pup.mode === "steal") return; if (turn.cuts >= turn.thief) { if (!fruits.length && !flying.length) { turn.thief = 99; startThief(); } return; } // clear the air before the puppy shows up
+      if (fruits.length >= q.max) return; const need = total(G.need);
+      if (kid) { turn.side *= -1; launch(choose(), turn.side * rand(0.12, 0.72), rand(-0.6, 0.15)); turn.wait = q.gap + (fruits.length > 1 ? 0.9 : 0.35); return; }
+      // the grown-up's fruit asks for wide, high and low reaches, often both arms at once
+      const n = need <= 1 ? 1 : turn.t < 5 ? pick([1, 2]) : pick([1, 2, 2, 3]); turn.high = (turn.high + 1) % 3;
+      for (let i = 0; i < n; i++) { turn.side *= -1; const ny = turn.high === 0 ? rand(-0.95, -0.6) : turn.high === 1 ? rand(-0.4, 0.05) : rand(0.1, 0.5), nx = turn.side * rand(i === 2 ? 0 : 0.5, i === 2 ? 0.3 : 0.92), k = choose(), id = seq; i ? pend.push({ t: i * rand(0.12, 0.3), seq: id, fn: () => G.phase === "turn" && turn && !turn.done && launch(k, nx, ny) }) : launch(k, nx, ny); }
+      turn.wait = Math.max(0.75, q.gap - G.bowlNo * 0.12) + (n > 2 ? 0.35 : 0);
+    }
+    function seg(x, y, h) { const dx = h.x - h.px, dy = h.y - h.py, L = dx * dx + dy * dy, u = L ? clamp(((x - h.px) * dx + (y - h.py) * dy) / L, 0, 1) : 0; return Math.hypot(x - h.px - dx * u, y - h.py - dy * u); }
+    function juice(x, y, c, n, sp, ang) { for (let i = 0; i < n; i++) { const a = ang == null ? Math.random() * TAU : ang + rand(-1, 1) + (Math.random() < 0.5 ? Math.PI : 0), v = rand(0.25, 1) * sp; drops.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - sp * 0.25, c, s: rand(3, 7), t: 0, l: rand(0.4, 0.85) }); } if (drops.length > 260) drops.splice(0, drops.length - 260); }
+    function cut(f, h) {
+      const ang = Math.atan2(h.y - h.py, h.x - h.px), D = F[f.kind];
+      if (f.hp > 1) { f.hp--; f.hurt = 0.18; f.vy = Math.min(f.vy, 0) - G.H * 0.28; f.vx *= 0.4; f.safe = 0.16; juice(f.x, f.y, D.juice, 8, 220, ang); S.sfx.crack(); word(f.x, f.y - f.r, "再一刀！", "#fff3b0", 26); return false; }
+      f.cut = true; S.sfx.slice(); juice(f.x, f.y, D.juice, G.role === "kid" ? 22 : 15, G.role === "kid" ? 330 : 280, ang);
+      const good = isNeeded(f.kind); turn.idle = 0;
+      for (const s of [-1, 1]) halves.push({ kind: f.kind, r: f.r, x: f.x, y: f.y, ang, rot: f.rot, s, t: 0, nx: -Math.sin(ang) * s, ny: Math.cos(ang) * s, good, first: s < 0 });
+      if (!good) { if (!pup) pup = { mode: "catch", t: 0, x: puppyX(), line: 0 }; else if (pup.mode === "catch") pup.t = Math.min(pup.t, 0.3); return true; }
+      const key = G.need.any != null ? "any" : f.kind; G.need[key]--; turn.cuts++; turn.per[key] = (turn.per[key] || 0) + 1; G.stat[G.role]++; if (f.owed && G.owed[f.kind] > 0) { G.owed[f.kind]--; G.stat.rescue++; word(f.x, f.y - f.r, "补上啦", "#c9f7a0", 26); }
+      if (G.role === "kid") { const n = turn.per[key]; S.sfx.count(n); word(f.x, f.y - f.r * 0.6, String(n), "#fff", 74, 1.1); S.say((CNT[n] || n) + (G.need[key] <= 0 && G.orders ? "！" + D.name + "够啦" : "")); }
+      if (total(G.need) <= 0) finishTurn(); return true;
+    }
+    function finishTurn() { if (turn.done) return; turn.done = 0.001; const kid = G.role === "kid"; S.sfx.yay(); if (kid) { env.toast("小厨师真棒！"); S.say("小厨师真棒！", true); } for (const f of fruits) f.leave = true; }
+    function checkCuts(hs, now) {
+      const q = tune(); for (const h of hs) { if (!h.fresh || h.speed < q.cut) continue; let hit = 0;
+        for (const f of fruits) { if (f.cut || f.leave || f.safe > 0) continue; if (seg(f.x, f.y, h) < f.r * q.reach + 8) { if (cut(f, h)) hit++; } }
+        if (hit) { h.src.streak = (now - (h.src.lastHit || 0) < 380 ? h.src.streak || 0 : 0) + hit; h.src.lastHit = now; if (h.src.streak === 2) { G.stat.multi++; S.sfx.multi(); word(h.x, h.y - 40, "一刀两个！", "#ffe27a", 30); } } }
+    }
+    function moveFruits(dt) {
+      const cy = G.L.counterY; for (const f of fruits) {
+        f.t += dt; if (f.hurt > 0) f.hurt -= dt; if (f.safe > 0) f.safe -= dt;
+        if (f.still) { f.y += Math.sin(f.t * 3) * 12 * dt; if (f.leave || f.t > 12) { f.still = 0; f.g = G.H * 0.5; } continue; }
+        f.vy += f.g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt; if (f.x < f.r || f.x > G.W - f.r) { f.vx *= -0.8; f.x = clamp(f.x, f.r, G.W - f.r); }
+        if (f.vy > 0 && f.y > cy - f.r * 0.7 && f.bounce > 0 && !f.leave) { f.bounce--; const h = (cy - G.L.zone.top) * 0.62; f.y = cy - f.r * 0.7; f.vy = -Math.sqrt(2 * f.g * h); f.vx = (G.L.zone.cx - f.x) * 0.18; f.squash = 0.25; S.sfx.boing(); } // second chance
+        if (f.squash > 0) f.squash -= dt; if (f.vy > 0 && f.y > cy + f.r * 1.6) f.gone = true;
+      }
+      fruits = fruits.filter((f) => !f.cut && !f.gone);
+      for (const h of halves) { h.t += dt; const k = Math.min(1, h.t / 0.34); h.x += h.nx * 260 * (1 - k) * dt; h.y += (h.ny * 260 * (1 - k) - 30) * dt; if (h.t > 0.36) { h.dead = true; if (h.first || !h.good) flying.push({ kind: h.kind, x0: h.x, y0: h.y, r: h.r, t: 0, good: h.good, w: h.first ? 0 : 0.08, bowl: G.bowlNo, quiet: !h.first }); } }
+      halves = halves.filter((h) => !h.dead);
+      for (const p of flying) { p.t += dt; if (p.t - p.w > 0.55 && !p.dead) { p.dead = true; if (p.good) { G.bowls[p.bowl].push(p.kind); pop = 1; S.sfx.plop(); } else if (!p.quiet && pup) { S.sfx.munch(); pup.chew = 0.7; if (!pup.said) { pup.said = 1; env.toast(pick(PUP_LINES.wrong)); } } } }
+      flying = flying.filter((p) => !p.dead); pop = Math.max(0, pop - dt * 4);
+    }
+
+    // ---------- 小狗克里 ----------
+    const puppyX = () => (G.L.wide ? G.L.bowl.x + G.L.bowl.w * 0.95 : G.W - pupS() * 1.35), pupS = () => clamp(Math.min(G.W * 0.13, G.H * 0.085), 40, 82);
+    function startThief() { const n = G.stat.shoo + (G.fed || 0); pup = { mode: "steal", t: 0, x: puppyX(), m: 0, look: DISGUISE[G.bowlNo % 3] }; S.sfx.sneak(); env.toast(PUP_LINES.peek[G.bowlNo % 3], 2600); S.say("小狗来偷吃啦！挥挥手，赶走他！"); }
+    function movePup(dt, hs) {
+      if (!pup) return; pup.t += dt; if (pup.chew > 0) pup.chew -= dt;
+      if (pup.mode === "steal") { if (pup.t > 0.7) for (const h of hs) if (h.fresh && h.speed > 0.8) { pup.m += h.path / (G.role === "kid" ? 2.6 : 5); pup.wob = 0.3; if (Math.random() < 0.3) juice(h.x, h.y, "#fff", 2, 160); }
+        if (pup.wob > 0) pup.wob -= dt; if (pup.m >= 1) { pup.mode = "flee"; pup.t = 0; G.stat.shoo++; S.sfx.bark(); S.say("汪汪！小狗跑掉啦！"); env.toast(PUP_LINES.flee[G.bowlNo % 3]); } else if (pup.t > 9) { pup.mode = "eat"; pup.t = 0; pup.chew = 1.4; G.fed = 1; S.sfx.munch(); env.toast(pick(PUP_LINES.eat)); } }
+      else if ((pup.mode === "flee" && pup.t > 1.3) || (pup.mode === "eat" && pup.t > 2.2) || (pup.mode === "catch" && pup.t > 1.7)) { pup = null; if (turn) turn.wait = 0.5; }
+    }
+
+    // ---------- 合体大西瓜 ----------
+    function beginMelon(step) { const z = G.L.zone, r = Math.min(z.hw * 0.72, (z.bot - z.top) * 0.42); G.phase = "melon"; if (step === "kid") { melon = { step, x: z.cx, y: -r, ty: (z.top + z.bot) / 2 + r * 0.1, r, hits: [], need: 6, cd: 0, t: 0, vy: 0, hurt: 0 }; S.say("大西瓜来啦！小厨师，用力切！"); } else { Object.assign(melon, { step, t: 0, cd: 0.5 }); S.say("大厨，最后一刀！"); } }
+    function runMelon(dt, hs) {
+      const m = melon; m.t += dt; m.cd -= dt; if (m.hurt > 0) m.hurt -= dt;
+      if (m.step === "kid") {
+        if (m.y < m.ty || Math.abs(m.vy) > 4) { m.vy += G.H * 1.6 * dt; m.y += m.vy * dt; if (m.y > m.ty) { m.y = m.ty; m.vy *= -0.38; if (!m.landed) { m.landed = 1; S.sfx.crack(); shake = 0.3; } } }
+        if (m.landed && m.cd <= 0 && m.hits.length < m.need) for (const h of hs) if (h.fresh && h.speed >= TUNE.kid.cut && seg(m.x, m.y, h) < m.r * 1.1) { chop(Math.atan2(h.y - h.py, h.x - h.px)); break; }
+        if (m.hits.length >= m.need) { if (m.cd <= 0) toSwap("big", "大厨上场！最后一刀", "big"); }
+        else if (m.t > 28 && m.cd <= 0) chop(rand(0, 3)); // never stuck here
+      } else if (m.step === "big") {
+        const min = m.t < 8 ? 2.3 : 1.2; if (m.cd <= 0) for (const h of hs) if (h.fresh && h.speed >= min && seg(m.x, m.y, h) < m.r * 0.8) { burst(Math.atan2(h.y - h.py, h.x - h.px)); break; } else if (h.fresh && h.speed > 1 && seg(m.x, m.y, h) < m.r && m.cd <= 0) { m.cd = 0.8; m.hurt = 0.2; word(m.x, m.y - m.r, "再快一点！", "#fff3b0", 34); break; }
+        if (m.step === "big" && m.t > 25) burst(0.5);
+      } else { m.t2 += dt; if (m.t2 > 0.55) slow = 1; if (m.t2 > 4.4) close(); }
+    }
+    function chop(a) { const m = melon; m.hits.push({ a, o: rand(-0.35, 0.35) }); m.cd = 0.42; m.hurt = 0.25; shake = 0.22; S.sfx.crack(); juice(m.x, m.y, "#ff4d63", 26, 420, a); G.stat.kid++; const n = m.hits.length; word(m.x, m.y - m.r * 0.5, String(n), "#fff", 84, 1); S.say(CN[n] + "刀！"); }
+    function burst(a) { const m = melon; m.step = "burst"; m.t2 = 0; m.ang = a; slow = 0.22; shake = 0.7; S.sfx.burst(); G.stat.big++; S.say("哇！大西瓜切开啦！", true); juice(m.x, m.y, "#ff4d63", 150, 900); for (let i = 0; i < 16; i++) splash.push({ x: rand(0.05, 0.95), y: rand(0.08, 0.7), r: rand(0.05, 0.14), s: rand(0, 99), t: -rand(0, 0.25), seed: Math.random() < 0.6 }); env.toast("合体成功！"); after(1.4, () => { pup = { mode: "wet", t: 0, x: G.W / 2 }; S.sfx.bark(); env.toast("汪……怎么全喷我身上了"); }); }
+    function close() { G.phase = "end"; S.sfx.close(); S.say("水果沙拉店，打烊啦！明天再来！"); env.onEnd({ ...G.stat, bowls: G.bowls }); }
+
+    // ---------- update ----------
+    G.update = (dt, now) => {
+      G.T += dt; if (!G.L) return; const hs = hands(now), touched = now - (mouse.used || -1e9) < 2500, seen = G.touch || touched || det.seen(now);
+      for (const p of pend.splice(0)) { p.t -= G.frozen ? 0 : dt; if (p.seq !== seq) continue; p.t <= 0 ? p.fn() : pend.push(p); }
+      for (const w of words) w.t += dt; words = words.filter((w) => w.t < w.l); if (shake > 0) shake -= dt; G.seen = seen;
+      const d = dt * slow; for (const p of drops) { p.t += d; p.vy += 900 * d; p.x += p.vx * d; p.y += p.vy * d; } drops = drops.filter((p) => p.t < p.l); for (const s of splash) s.t += d; splash = splash.filter((s) => s.t < 4);
+      if (G.phase === "swap") { swap.t += dt; const n = Math.ceil(swap.len - swap.t); if (n < swap.tick && n <= 3 && n > 0) { swap.tick = n; S.sfx.tick(); } moveFruits(dt); if (swap.t >= swap.len) { const s = swap; beginTurn(); if (G.phase !== "swap") { swap = null; env.onTurn && env.onTurn(G.role, s); } } }
+      else if (G.phase === "turn") {
+        unseen = seen ? 0 : unseen + dt; G.frozen = unseen > 0.6; if (!G.frozen) {
+          turn.t += dt; turn.idle += dt; orderT += dt; spawn(dt); if (!turn.done) checkCuts(hs, now); moveFruits(dt); movePup(dt, hs);
+          if (G.role === "kid" && G.orders && turn.idle > 9 && orderT > 9 && !turn.done && !(pup && pup.mode === "steal")) speakOrder();
+          if (!turn.done && turn.t > tune().limit && !(pup && pup.mode === "steal")) { if (G.role === "kid") { turn.done = 0.001; for (const f of fruits) f.leave = true; S.sfx.yay(); S.say("小厨师真棒！"); env.toast("小厨师真棒！剩下的交给大厨"); } else helpOut(dt); }
+          if (turn.done) { turn.done += dt; if (turn.done > 1.5 && !halves.length && !flying.length && !(pup && pup.mode === "steal")) nextStep(); }
+        } }
+      else if (G.phase === "serve") { serve.t += dt; moveFruits(dt); movePup(dt, hs); if (serve.t > 3.4) { serve = null; G.bowlNo++; if (G.bowlNo < 3) { cust = { kind: plan().who }; setNeeds(); toSwap("kid", "换人！小厨师上场"); } else { G.bowlNo = 2; G.stage = 3; G.allDone = true; cust = null; toSwap("kid", "最后一个大家伙！小厨师上场", "kid"); } } }
+      else if (G.phase === "melon") { unseen = seen ? 0 : unseen + dt; G.frozen = unseen > 0.6 && melon.step !== "burst"; if (!G.frozen) { runMelon(dt, hs); if (pup) pup.t += dt; } }
+      else G.frozen = false;
+      if (G.phase !== "turn" && G.phase !== "melon") G.frozen = false;
+      for (const h of hs) eat(h); env.hud(G, unseen);
+    };
+    let help = 0; function helpOut(dt) { help += dt; if (help < 0.5) return; help = 0; if (!pup) { pup = { mode: "catch", t: 0, x: puppyX() }; } pup.t = 0.2; if (!turn.helped) { turn.helped = 1; env.toast("克里来帮忙，汪！"); } const k = Object.keys(G.need).find((k) => G.need[k] > 0); if (!k) return finishTurn(); G.need[k]--; flying.push({ kind: k === "any" ? pick(KINDS) : k, x0: pup.x, y0: G.L.counterY - 60, r: 34, t: 0, w: 0, good: true, bowl: G.bowlNo }); if (total(G.need) <= 0) finishTurn(); }
+    function nextStep() {
+      fruits = []; pup = null; if (G.role === "kid") { toSwap("big", "换人！大厨上场"); return; }
+      G.phase = "serve"; serve = { t: 0, who: plan().who }; S.sfx.serve(); S.say(CUST[serve.who].name + "的沙拉做好啦！谢谢小厨师，谢谢大厨！"); env.toast(CUST[serve.who].name + "的沙拉做好啦");
+    }
+
+    // ---------- draw ----------
+    G.draw = (g, now, pose) => {
+      const { W, H, L } = G, t = G.T; if (!L) return; const stage = G.stage != null && G.allDone ? 3 : G.phase === "idle" ? 0 : G.bowlNo, key = W + "x" + H + ":" + stage + ":" + G.dpr;
+      if (key !== bgKey || !bg) { bg = Art.shop(W, H, L, stage, Math.min(G.dpr, 1.5)); bgKey = key; }
+      g.save(); if (shake > 0) g.translate(rand(-1, 1) * shake * 22, rand(-1, 1) * shake * 22);
+      g.drawImage(bg, 0, 0, W, H);
+      const cy = L.counterY, ps = pupS(), k = bg.height / H;
+      const front = () => g.drawImage(bg, 0, (cy - 4) * k, bg.width, bg.height - (cy - 4) * k, 0, cy - 4, W, H - cy + 4);
+      if (G.phase === "idle") { drawAttract(g, t); g.restore(); return; }
+      if (pose && !G.touch && (G.phase === "turn" || G.phase === "melon" || G.phase === "swap")) drawShadow(g, pose);
+      if (serve) { const up = ease(serve.t / 0.6) * (1 - ease((serve.t - 2.9) / 0.5)), s = Math.min(W * 0.19, H * 0.12); Art.customer(g, serve.who, W / 2, cy + s * 2.4 - up * s * 3.9, s, { t, body: true, happy: serve.t > 1, mouth: serve.t > 1 ? 0.5 + Math.sin(t * 14) * 0.4 : 0 }); if (serve.t > 1) for (let i = 0; i < 5; i++) heart(g, W / 2 + Math.sin(i * 2.4 + t) * s * 1.8, cy - s * 1.2 - ((serve.t * 60 + i * 40) % 150), s * 0.2, 1 - ((serve.t * 60 + i * 40) % 150) / 150); }
+      if (pup) drawPup(g, t, ps); front();
+      // bowl on the counter; it flies up to the customer when served
+      const B = L.bowl; let bx = B.x, by = B.y, bw = B.w; if (serve) { const m = ease((serve.t - 0.3) / 0.7), out = ease((serve.t - 2.9) / 0.5); bx += (W / 2 - bx) * m; by += (cy + 8 - by) * m + out * H * 0.5; bw *= 1 + 0.12 * Math.sin(Math.min(1, serve.t / 0.9) * Math.PI); if (out < 1) Art.bowl(g, bx, by, bw, G.bowls[G.bowlNo]); }
+      else if (G.allDone) { const n = Math.min(W * 0.27, 190); G.bowls.forEach((b, i) => Art.bowl(g, W / 2 + (i - 1) * n * 1.12, B.y, n, b)); } else Art.bowl(g, bx, by, bw, G.bowls[G.bowlNo], pop);
+      if (melon) drawMelon(g, t);
+      for (const f of fruits) { const sq = f.squash > 0 ? Math.sin(f.squash * 12) * 0.16 : 0; if (f.owed) { g.fillStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.arc(f.x, f.y, f.r * 1.28, 0, TAU); g.fill(); } g.save(); g.translate(f.x + (f.hurt > 0 ? rand(-4, 4) : 0), f.y); g.scale(1 + sq, 1 - sq); Art.fruit(g, f.kind, 0, 0, f.r * (f.still ? 1 + Math.sin(f.t * 5) * 0.05 : 1), f.rot); g.restore(); if (f.still) drawHint(g, f, t); }
+      front2(g, front, fruits); for (const h of halves) Art.half(g, h.kind, h.x, h.y, h.r, h.ang, h.rot, h.s, h.s * h.t * 1.6);
+      for (const p of flying) { const u = clamp((p.t - p.w) / 0.55, 0, 1), tx = p.good ? B.x : pup ? pup.x : W, ty = p.good ? B.y - B.w * 0.5 : cy - ps * 1.5, e = u * u * (3 - 2 * u), x = p.x0 + (tx - p.x0) * e, y = p.y0 + (ty - p.y0) * e - Math.sin(u * Math.PI) * H * 0.07; Art.fruit(g, p.kind, x, y, p.r + ((p.good ? B.w * 0.1 : ps * 0.35) - p.r) * e, u * 5, "slice"); }
+      for (const p of drops) { g.globalAlpha = 1 - p.t / p.l; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.s, 0, TAU); g.fill(); } g.globalAlpha = 1;
+      drawHands(g, now); for (const s of splash) if (s.t > 0) drawSplash(g, s);
+      if (G.phase === "turn" || (G.phase === "swap" && !G.allDone)) drawCard(g, t); if (G.phase === "swap") drawSwap(g, t);
+      g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; for (const w of words) { const u = w.t / w.l, z = u < 0.12 ? 0.5 + u * 5 : 1.1 - Math.min(0.1, (u - 0.12)); g.globalAlpha = u < 0.65 ? 1 : (1 - u) / 0.35; g.font = `900 ${Math.round(w.size * z)}px ${w.size > 60 ? NUM : FONT}`; g.lineWidth = w.size * 0.22; g.strokeStyle = INK; g.strokeText(w.text, w.x, w.y - u * 34); g.fillStyle = w.c; g.fillText(w.text, w.x, w.y - u * 34); } g.globalAlpha = 1;
+      g.restore();
+    };
+    // fruit coming up from behind the counter must stay behind it
+    function front2(g, front, fs) { const low = fs.filter((f) => f.y + f.r > G.L.counterY - 4); if (!low.length) return; g.save(); g.beginPath(); for (const f of low) g.rect(f.x - f.r * 1.5, G.L.counterY - 4, f.r * 3, f.r * 4); g.clip(); front(); if (!serve && !G.allDone) Art.bowl(g, G.L.bowl.x, G.L.bowl.y, G.L.bowl.w, G.bowls[G.bowlNo], pop); g.restore(); }
+    function heart(g, x, y, s, a) { g.globalAlpha = clamp(a, 0, 1); g.fillStyle = "#ff6b81"; g.beginPath(); g.moveTo(x, y + s); g.bezierCurveTo(x - s * 1.6, y - s * 0.1, x - s * 0.8, y - s * 1.2, x, y - s * 0.4); g.bezierCurveTo(x + s * 0.8, y - s * 1.2, x + s * 1.6, y - s * 0.1, x, y + s); g.fill(); g.globalAlpha = 1; }
+    function drawPup(g, t, s) {
+      let up = 0, o = { t, blush: 1 }, x = pup.x; const cy = G.L.counterY;
+      if (pup.mode === "steal") { up = 0.55 * ease(pup.t / 0.5) + 0.45 * ease((pup.t - 1.1) / 0.8); o = { ...o, look: [-0.9, 0.5], mood: pup.wob > 0 ? "wow" : "smug", pawL: 0.4 + Math.sin(t * 6) * 0.25, tilt: pup.wob > 0 ? Math.sin(t * 40) * 0.12 : Math.sin(t * 2) * 0.05, ears: pup.m * 0.8 }; x -= ease((pup.t - 1.6) / 6) * s * 0.7; }
+      else if (pup.mode === "flee") { up = 1 - ease((pup.t - 0.35) / 0.8); o = { ...o, mood: "wow", mouth: 0.8, pawL: 1, pawR: 1, ears: 0.9 }; x += pup.t * s * 0.6; g.save(); }
+      else if (pup.mode === "wet") { up = ease(pup.t / 0.5); o = { ...o, mood: "sad", ears: 0.2 }; } else { up = ease(pup.t / 0.25) * (1 - ease((pup.t - (pup.mode === "eat" ? 1.8 : 1.3)) / 0.4)); o = { ...o, mood: pup.chew > 0 ? "happy" : "calm", mouth: pup.chew > 0 ? 0.3 + Math.abs(Math.sin(t * 16)) * 0.6 : 0.95, look: [-0.3, -0.6] }; }
+      const y = cy + s * 3.3 - up * s * 3.1; g.save(); if (pup.wob > 0) g.translate(rand(-3, 3), 0); Pup.front(g, x, y, s, { ...Pup.KELI, ...o });
+      const hy = y - s * 2.35; if (pup.mode === "steal" && pup.look === "stache") { g.fillStyle = "#3a2430"; g.beginPath(); g.moveTo(x, hy + s * 0.34); for (const k of [-1, 1]) { g.moveTo(x, hy + s * 0.33); g.bezierCurveTo(x + k * s * 0.3, hy + s * 0.24, x + k * s * 0.5, hy + s * 0.5, x + k * s * 0.75, hy + s * 0.24); g.bezierCurveTo(x + k * s * 0.6, hy + s * 0.75, x + k * s * 0.2, hy + s * 0.66, x, hy + s * 0.42); } g.fill(); Art.chefHat(g, x, hy - s * 0.72, s * 1.5); } else if (pup.mode === "steal" && pup.look === "bowl") { g.save(); g.translate(x, hy - s * 0.58); g.rotate(Math.sin(t * 3) * 0.06); g.fillStyle = "#6fc7d6"; g.strokeStyle = INK; g.lineWidth = s * 0.06; g.beginPath(); g.moveTo(-s * 0.95, 0); g.bezierCurveTo(-s * 0.9, -s * 1.1, s * 0.9, -s * 1.1, s * 0.95, 0); g.closePath(); g.fill(); g.stroke(); g.fillStyle = "#fffaf0"; for (const k of [-0.5, 0, 0.5]) { g.beginPath(); g.arc(k * s, -s * 0.34, s * 0.12, 0, TAU); g.fill(); } g.restore(); }
+      if (pup.mode === "wet") { g.fillStyle = "rgba(255,60,90,.75)"; for (const [a, b, r] of [[-0.5, -0.5, 0.3], [0.45, -0.7, 0.24], [0.75, 0.1, 0.2], [-0.8, 0.4, 0.22], [0.1, 1.1, 0.3]]) { g.beginPath(); g.arc(x + a * s, hy + b * s, r * s, 0, TAU); g.fill(); g.fillRect(x + a * s - r * s * 0.3, hy + b * s, r * s * 0.6, s * (0.4 + (pup.t * 0.2) % 0.5)); } } g.restore(); if (pup.mode === "flee") g.restore();
+      if (pup.mode === "steal" && pup.t > 0.7) { const a = Math.sin(t * 9) * 0.5, X = x - s * 0.2, Y = cy - s * 4.3; g.save(); g.translate(X, Y); g.rotate(a); mitt(g, 0, 0, s * 0.5, "#fff", 1); g.restore(); g.lineWidth = 5; g.lineCap = "round"; g.strokeStyle = "#fff"; for (const k of [-1, 1]) { g.beginPath(); g.arc(X, Y + s * 0.5, s * 1.15, -1.57 + k * 0.62 - 0.16, -1.57 + k * 0.62 + 0.16); g.stroke(); }
+        g.fillStyle = "rgba(69,40,58,.35)"; g.beginPath(); g.roundRect(x - s, cy - s * 3.5, s * 2, 12, 6); g.fill(); g.fillStyle = "#ffd334"; g.beginPath(); g.roundRect(x - s, cy - s * 3.5, Math.max(12, s * 2 * clamp(pup.m, 0, 1)), 12, 6); g.fill(); }
+    }
+    function mitt(g, x, y, r, c, k) { g.save(); g.translate(x, y); g.scale(k, 1); g.fillStyle = c; g.strokeStyle = INK; g.lineWidth = r * 0.16; g.lineJoin = "round"; g.beginPath(); g.moveTo(-r * 0.5, r * 0.9); g.lineTo(-r * 0.62, -r * 0.2); g.bezierCurveTo(-r * 0.7, -r * 1.25, r * 0.62, -r * 1.25, r * 0.6, -r * 0.1); g.bezierCurveTo(r * 1.2, -r * 0.55, r * 1.35, r * 0.15, r * 0.6, r * 0.5); g.lineTo(r * 0.5, r * 0.9); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+    const COL = { kid: "#ffd334", big: "#ff8a6b" };
+    function drawHands(g, now) {
+      trails.forEach((tr, k) => { if (!tr.length) return; const c = COL[G.role]; g.lineCap = "round"; for (let i = 1; i < tr.length; i++) { const u = i / tr.length, a = tr[i - 1], b = tr[i]; if (Math.hypot(a.x - b.x, a.y - b.y) > G.L.zone.hw * 1.6) continue; g.globalAlpha = 0.5 * u; g.strokeStyle = c; g.lineWidth = 30 * u; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.globalAlpha = 0.95 * u; g.strokeStyle = "#fff"; g.lineWidth = 11 * u; g.stroke(); } g.globalAlpha = 1; const p = tr[tr.length - 1]; if (k < 2) mitt(g, p.x, p.y, G.role === "kid" ? 27 : 22, c, k ? -1 : 1); });
+    }
+    // her own soft shadow behind the counter, so she can tell where her arms are
+    function drawShadow(g, P) { const at = (n) => n && toScreen(n), u = G.L.zone.hw * 0.42, hd = at(P.nose), a = at(P.ls), b = at(P.rs); g.save(); g.globalAlpha = 0.5; g.strokeStyle = g.fillStyle = "#fffaf0"; g.lineCap = g.lineJoin = "round"; g.lineWidth = u * 0.3; const hs = det.hands; [[a, P.le, 0], [b, P.re, 1]].forEach(([s, e, k]) => { const h = hs[k]; g.beginPath(); g.moveTo(s.x, s.y); if (e) { const q = at(e); g.lineTo(q.x, q.y); } if (h && performance.now() - h.at < 400) { const q = at(h); g.lineTo(q.x, q.y); } g.stroke(); }); const mx = (a.x + b.x) / 2, w = Math.max(u * 0.5, Math.abs(a.x - b.x) / 2 + u * 0.1); g.beginPath(); g.moveTo(mx - w, a.y); g.quadraticCurveTo(mx, Math.min(a.y, b.y) - u * 0.25, mx + w, b.y); g.lineTo(mx + w * 0.9, G.L.counterY); g.lineTo(mx - w * 0.9, G.L.counterY); g.closePath(); g.fill(); g.beginPath(); g.arc(hd.x, hd.y, u * 0.42, 0, TAU); g.fill(); g.restore(); g.save(); g.globalAlpha = 0.8; Art.chefHat(g, hd.x, hd.y - u * 0.3, u * 0.85); g.restore(); }
+    function drawHint(g, f, t) { const u = (t % 1.5) / 1.5, x = f.x + f.r * (1.5 - 3 * ease(u)), y = f.y + f.r * (-0.9 + 1.8 * ease(u)); g.save(); g.globalAlpha = u > 0.8 ? (1 - u) * 5 : 0.95; g.strokeStyle = "#fff"; g.lineWidth = 8; g.lineCap = "round"; g.beginPath(); g.moveTo(f.x + f.r * 1.5, f.y - f.r * 0.9); g.lineTo(x, y); g.stroke(); mitt(g, x, y, 28, "#fff", -1); g.restore(); }
+    function drawMelon(g, t) {
+      const m = melon; g.save(); const jx = m.hurt > 0 ? rand(-8, 8) : 0; g.translate(m.x + jx, m.y);
+      if (m.step === "burst") { const u = ease(m.t2 / 1.6), d = m.r * 1.15 * u; for (const s of [-1, 1]) Art.half(g, "melon", -Math.sin(m.ang) * s * d, Math.cos(m.ang) * s * d + m.r * 0.5 * Math.max(0, m.t2 - 1.8), m.r, m.ang, 0, s, s * u * 0.5); g.restore(); return; }
+      if (m.step === "big") { g.save(); g.rotate(-0.6); g.setLineDash([18, 16]); g.lineDashOffset = -t * 60; g.lineWidth = 9; g.lineCap = "round"; g.strokeStyle = "#fff"; g.beginPath(); g.moveTo(-m.r * 1.35, 0); g.lineTo(m.r * 1.35, 0); g.stroke(); g.restore(); }
+      const p = 1 + Math.sin(t * 4) * 0.012; g.scale(p, p); Art.fruit(g, "melon", 0, 0, m.r, 0); m.hits.forEach((h) => { g.save(); g.rotate(h.a); const y = h.o * m.r, w = Math.sqrt(1 - h.o * h.o) * m.r * 0.86; g.fillStyle = INK; crack(g, w, m.r * 0.085, y); g.fillStyle = "#ff4d63"; crack(g, w * 0.93, m.r * 0.05, y); g.restore(); });
+      if (m.step === "big") { g.save(); g.rotate(-0.6); g.setLineDash([18, 16]); g.lineDashOffset = -t * 60; g.lineWidth = 7; g.lineCap = "round"; g.strokeStyle = "rgba(255,255,255,.95)"; g.beginPath(); g.moveTo(-m.r * 1.35, 0); g.lineTo(m.r * 1.35, 0); g.stroke(); g.restore(); } g.restore();
+      const big = m.step === "big", txt = big ? "一刀切开！" : `再切 ${Math.max(0, m.need - m.hits.length)} 刀`; if (G.phase === "melon" && m.y > 0) label(g, txt, G.W / 2, G.L.card.y + 34, 38);
+    }
+    function crack(g, w, h, y) { g.beginPath(); g.moveTo(-w, y); g.lineTo(-w * 0.4, y - h); g.lineTo(-w * 0.1, y - h * 0.4); g.lineTo(w * 0.4, y - h * 1.1); g.lineTo(w, y); g.lineTo(w * 0.3, y + h * 0.9); g.lineTo(0, y + h * 0.4); g.lineTo(-w * 0.45, y + h); g.closePath(); g.fill(); }
+    function label(g, txt, x, y, size) { g.save(); g.font = `${size}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = size * 0.28; g.strokeStyle = INK; g.strokeText(txt, x, y); g.fillStyle = "#fff"; g.fillText(txt, x, y); g.restore(); }
+    function drawSplash(g, s) { const x = s.x * G.W, y = s.y * G.H + Math.max(0, s.t - 0.6) * 26, r = s.r * Math.min(G.W, G.H) * Math.min(1, s.t * 9); g.globalAlpha = s.t > 2.6 ? Math.max(0, (4 - s.t) / 1.4) * 0.85 : 0.85; g.fillStyle = "#ff4d63"; g.beginPath(); for (let i = 0; i <= 14; i++) { const a = i / 14 * TAU, k = 0.8 + 0.3 * Math.sin(s.s + i * 2.6); i ? g.lineTo(x + Math.cos(a) * r * k, y + Math.sin(a) * r * k) : g.moveTo(x + Math.cos(a) * r * k, y + Math.sin(a) * r * k); } g.closePath(); g.fill(); if (s.seed) { g.fillStyle = "#3a1c22"; g.beginPath(); g.ellipse(x, y, r * 0.13, r * 0.22, s.s, 0, TAU); g.fill(); } g.globalAlpha = 1; }
+    // the order ticket: pictures and big numbers, readable from across the room
+    function drawCard(g, t) {
+      const c = G.L.card, need = G.phase === "swap" ? (G.role === "kid" ? G.kidNeed : { ...G.bigNeed }) : G.need; if (G.phase === "swap" && G.role === "big") for (const k in G.kidNeed) if (G.kidNeed[k] > 0) need[k] = (need[k] || 0) + G.kidNeed[k];
+      g.save(); g.fillStyle = "rgba(69,40,58,.25)"; g.beginPath(); g.roundRect(c.x + 3, c.y + 6, c.w, c.h, 20); g.fill(); g.fillStyle = "#fffaf0"; g.beginPath(); g.roundRect(c.x, c.y, c.w, c.h, 20); g.fill(); g.lineWidth = 3.5; g.strokeStyle = INK; g.stroke();
+      const s = c.h * 0.27; Art.customer(g, cust ? cust.kind : "bear", c.x + s * 1.65, c.y + c.h * 0.56, s, { t, happy: turn && turn.done > 0 && G.phase === "turn" }); const x0 = c.x + s * 3.25, w = c.w - s * 3.25 - 12; g.textBaseline = "middle";
+      if (need.any != null) { const got = G.goal - (G.phase === "swap" && G.role === "big" ? need.any : G.role === "kid" ? need.any + G.bigNeed.any : need.any), u = clamp(got / G.goal, 0, 1), h = c.h * 0.26, y = c.y + c.h * 0.58; g.fillStyle = INK; g.textAlign = "left"; g.font = `${Math.round(c.h * 0.24)}px ${FONT}`; const mine = need.any; g.fillText(mine > 0 ? `${G.role === "kid" ? "小厨师" : "大厨"}还要切 ${mine} 个` : "好啦！", x0, c.y + c.h * 0.3); g.fillStyle = "#f1e2cd"; g.beginPath(); g.roundRect(x0, y, w, h, h / 2); g.fill(); if (u > 0) { g.fillStyle = COL[G.role]; g.beginPath(); g.roundRect(x0, y, Math.max(h, w * u), h, h / 2); g.fill(); } g.lineWidth = 3; g.strokeStyle = INK; g.beginPath(); g.roundRect(x0, y, w, h, h / 2); g.stroke(); }
+      else { const ks = Object.keys(need), n = ks.length, cw = Math.min(w / n, 112), r = Math.min(c.h * 0.24, cw * 0.27), x1 = x0 + (w - cw * n) / 2; ks.forEach((k, i) => { const x = x1 + cw * i + cw * 0.33, y = c.y + c.h * 0.52, left = need[k]; g.globalAlpha = left > 0 ? 1 : 0.35; Art.fruit(g, k, x, y, r); g.globalAlpha = 1; if (left > 0) { g.fillStyle = INK; g.textAlign = "left"; g.font = `900 ${Math.round(Math.min(c.h * 0.42, cw * 0.44))}px ${NUM}`; g.fillText(String(left), x + r * 1.2, y + 2); } else { g.strokeStyle = "#2f9c5a"; g.lineWidth = r * 0.34; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(x - r * 0.6, y); g.lineTo(x - r * 0.1, y + r * 0.5); g.lineTo(x + r * 0.75, y - r * 0.6); g.stroke(); } }); }
+      g.restore();
+    }
+    // swap cue: the chef's hat hops over, big words, a short countdown
+    function drawSwap(g, t) { const { W, H, L } = G, z = L.zone, u = clamp(swap.t / 0.7, 0, 1), left = Math.ceil(swap.len - swap.t), mid = (z.top + z.bot) / 2, from = G.role === "kid" ? W + 80 : -80, hx = from + (W / 2 - from) * ease(u), hy = mid - 58 - Math.abs(Math.sin(u * Math.PI * 2.5)) * 60 * (1 - u), w = Math.min(W * (G.role === "kid" ? 0.26 : 0.34), 150);
+      g.fillStyle = "rgba(69,40,58,.45)"; g.fillRect(0, z.top - 4, W, z.bot - z.top + 8); Art.chefHat(g, hx, hy, w); label(g, G.role === "kid" ? "小厨师上场" : "大厨上场", W / 2, mid, Math.min(54, W * 0.13)); if (u >= 1) { const r = 34, y = mid + 72; g.lineWidth = 9; g.strokeStyle = "rgba(255,255,255,.3)"; g.beginPath(); g.arc(W / 2, y, r, 0, TAU); g.stroke(); g.strokeStyle = COL[G.role]; g.lineCap = "round"; g.beginPath(); g.arc(W / 2, y, r, -1.57, -1.57 + TAU * (1 - swap.t / swap.len)); g.stroke(); g.fillStyle = "#fff"; g.font = `900 34px ${NUM}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(Math.max(1, left)), W / 2, y + 2); } }
+    function drawAttract(g, t) { const { W, H, L } = G, s = Math.min(W * 0.15, H * 0.085), cy = Math.min(L.counterY, H * 0.5); ["orange", "strawberry", "banana", "grape", "apple"].forEach((k, i) => { const u = ((t * 0.22 + i / 5) % 1), x = W * (0.12 + ((i * 2) % 5) * 0.19), y = H * 0.47 - Math.sin(u * Math.PI) * H * 0.2; if (u > 0.04 && u < 0.96) Art.fruit(g, k, x, y, s * 0.55, t * 0.8 + i); }); }
+    G.debug = () => ({ fruits, halves, flying, pup, melon, turn, swap, serve });
+    return G;
+  }
+  window.SaladGame = { create, TUNE, BOWLS };
+})();

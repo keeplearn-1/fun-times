@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<meta name="theme-color" content="#ef5a4c">
+<title>水果沙拉店</title>
+<style>
+  @font-face { font-family: "KuaiLe"; src: url("../lib/kuaile.woff2") format("woff2"); font-display: swap; font-weight: 100 900; unicode-range: U+2014-2026, U+3000-303F, U+4E00-9FFF, U+FF00-FFEF; }
+  :root { --ink: #45283a; --paper: #fffaf0; --coral: #ef5a4c; --teal: #2f9c95; --sun: #ffd334;
+    --body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; --title: "KuaiLe", var(--body); color-scheme: light; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #ffdf9e; color: var(--ink); font-family: var(--body); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; overscroll-behavior: none; }
+  [hidden] { display: none !important; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+  button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .bar { position: fixed; z-index: 4; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 8px); display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  .who { background: var(--paper); border: 3px solid var(--ink); border-radius: 999px; padding: 5px 16px 6px; font: 400 22px/1.2 var(--title); }
+  .who.kid { background: var(--sun); } .who.big { background: #ff9c80; }
+  .icons { display: flex; gap: 8px; pointer-events: auto; }
+  .icon { width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--ink); background: var(--paper); display: grid; place-items: center; padding: 0; }
+  .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .dots { display: flex; gap: 6px; background: rgba(255,250,240,.92); border-radius: 999px; padding: 7px 10px; }
+  .dots i { width: 13px; height: 13px; border-radius: 50%; border: 2.5px solid var(--ink); } .dots i.on { background: var(--coral); }
+  #pip { position: fixed; z-index: 3; border-radius: 12px; border: 3px solid var(--ink); background: #2c3b46; }
+  .toast { position: fixed; z-index: 4; left: 50%; transform: translate(-50%, 8px); background: var(--paper); border: 3px solid var(--ink); border-radius: 18px; padding: 8px 18px 9px; font: 400 21px/1.35 var(--title); text-align: center; width: max-content; max-width: min(88vw, 440px); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .lost { position: fixed; z-index: 4; left: 50%; top: 42%; transform: translate(-50%, -50%); background: var(--ink); color: var(--paper); border-radius: 22px; padding: 16px 22px; font: 400 27px/1.4 var(--title); text-align: center; width: max-content; max-width: 88vw; pointer-events: none; }
+  .screen { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 16px 16px calc(env(safe-area-inset-bottom, 0px) + 20px); overflow-y: auto; touch-action: pan-y; }
+  .screen.dim { justify-content: center; background: rgba(69,40,58,.55); }
+  .title { position: fixed; left: 0; right: 0; top: 11vh; text-align: center; pointer-events: none; }
+  .title h1 { display: inline-block; margin: 0; font: 400 clamp(46px, 14vw, 78px)/1.1 var(--title); color: var(--paper); paint-order: stroke fill; -webkit-text-stroke: 12px var(--ink); }
+  .panel { width: min(420px, 100%); background: var(--paper); border: 3.5px solid var(--ink); border-radius: 26px; padding: 18px 18px 16px; text-align: center; }
+  h2 { font: 400 34px/1.2 var(--title); margin: 0 0 8px; }
+  p { margin: 6px 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
+  .small { font-size: 14px; color: #7d5a6c; }
+  .sw { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left; background: #fdeccd; border: 0; border-radius: 18px; padding: 10px 14px; margin: 10px 0 2px; font-size: 14px; line-height: 1.4; }
+  .sw b { display: block; font-size: 18px; } .sw i { flex: none; width: 58px; height: 34px; border-radius: 99px; border: 3px solid var(--ink); background: #fff; position: relative; transition: background .2s; }
+  .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); transition: left .2s; }
+  .sw[aria-checked=true] i { background: var(--teal); } .sw[aria-checked=true] i::after { left: 27px; background: #fff; }
+  .btn { display: block; width: 100%; min-height: 58px; margin-top: 12px; border: 3.5px solid var(--ink); border-radius: 999px; background: var(--coral); color: #fff; font: 400 26px/1.2 var(--title); box-shadow: 0 5px 0 var(--ink); }
+  .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
+  .link { background: none; border: 0; min-height: 44px; margin-top: 8px; padding: 6px 14px; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
+  #err { color: #b3261e; font-weight: 600; }
+  #shot { display: block; margin: 0 auto; width: auto; max-width: 100%; max-height: 62vh; border-radius: 18px; border: 3.5px solid var(--ink); -webkit-touch-callout: default; }
+  #endScreen .panel { margin-top: 12px; }
+  .hold { position: relative; overflow: hidden; text-decoration: none; border-radius: 99px; background: #fdeccd; width: 100%; }
+  .hold span { position: relative; } .hold::before { content: ""; position: absolute; inset: 0; background: #ffcf7a; transform: scaleX(0); transform-origin: left; transition: transform .15s; } .hold.on::before { transform: scaleX(1); transition: transform 1.2s linear; }
+  .spin { width: 44px; height: 44px; margin: 4px auto 10px; border-radius: 50%; border: 5px solid #f1dcc0; border-top-color: var(--coral); animation: sp .9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  @media (max-height: 560px) { .title { top: 9vh; } .title h1 { font-size: 40px; } .screen:not(.dim) { align-items: flex-end; } .panel { padding: 12px 14px; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<video id="cam" playsinline muted></video>
+<canvas id="pip" hidden></canvas>
+
+<div class="bar" id="bar" hidden>
+  <div class="who" id="who"></div>
+  <div class="dots" id="dots" aria-label="做好的沙拉"><i></i><i></i><i></i></div>
+  <div class="icons">
+    <button class="icon" id="muteBtn" aria-label="声音"></button>
+    <button class="icon" id="pauseBtn" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<div class="lost" id="lost" hidden></div>
+
+<div class="screen" id="startScreen">
+  <div class="title"><h1>水果沙拉店</h1></div>
+  <div class="panel">
+    <p>小厨师先切，大厨再补。三碗做完就打烊。</p>
+    <button class="sw" id="orderSw" role="switch" aria-checked="true"><span><b>客人点单</b><span id="orderNote"></span></span><i></i></button>
+    <p class="small">手机立在桌上，一次一个人。露出肩膀和手就行。</p>
+    <p id="err" hidden></p>
+    <button class="btn" id="startBtn">开店</button>
+    <button class="link" id="touchBtn">不开摄像头，用手指切</button>
+    <p class="small">画面只在手机里识别，不会上传。</p>
+  </div>
+</div>
+
+<div class="screen dim" id="loadScreen" hidden><div class="panel"><div class="spin"></div><p id="loadText"></p></div></div>
+
+<div class="screen dim" id="pauseScreen" hidden>
+  <div class="panel"><h2>歇一下</h2><button class="btn" id="goOn">继续</button><button class="link" id="quitBtn">今天先不做了</button></div>
+</div>
+
+<div class="screen dim" id="endScreen" hidden>
+  <img id="shot" alt="今日沙拉：三碗水果沙拉的合照">
+  <div class="panel">
+    <h2>打烊啦</h2>
+    <p id="endText"></p>
+    <button class="btn" id="saveBtn">保存这张图</button>
+    <button class="link hold" id="againBtn"><span>大人长按，再开一次店</span></button>
+  </div>
+</div>
+
+<script src="../lib/pup.js"></script>
+<script src="art.js"></script>
+<script src="sound.js"></script>
+<script src="detect.js"></script>
+<script src="game.js"></script>
+<script type="module">
+  const $ = (id) => document.getElementById(id), cv = $("cv"), g = cv.getContext("2d"), pip = $("pip"), pg = pip.getContext("2d"), video = $("cam");
+  const ICON = { on: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l4 5M21 9.5l-4 5"/></svg>' };
+  const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const TEST = location.hash.startsWith("#test"); // no camera: the pointer is the hand
+
+  let toastT = 0;
+  function toast(text, ms = 2200) { const e = $("toast"); e.textContent = text; e.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove("show"), ms); }
+
+  const det = Detect.create();
+  let paused = false, stream = null, landmarker = null, lastV = -1, lastPip = 0, photo = null, lock = null;
+  const game = SaladGame.create({
+    sound: Sound, detect: det, toast,
+    onSwap: (role) => { setWho(role); $("dots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", game.allDone || i < game.bowlNo)); },
+    hud: (G, unseen) => {
+      const el = $("lost"), show = unseen > 0.9; if (el.hidden === show) el.hidden = !show;
+      if (show) { const t = unseen > 9 ? "也可以直接在屏幕上用手指切" : unseen > 4.5 ? "往后退一点，露出肩膀。\n看不到的话，把手机往下斜一点" : "我看不到你啦，回到镜头前"; if (el.textContent !== t) { el.textContent = t; el.style.whiteSpace = "pre-line"; } }
+    },
+    onEnd: (o) => finish(o),
+  });
+  function setWho(role) { const w = $("who"); w.className = "who " + role; w.textContent = role === "kid" ? "小厨师" : "大厨"; }
+
+  function resize() {
+    const d = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0);
+    game.resize(W, H, d); $("toast").style.top = game.L.zone.top + 6 + "px"; placePip();
+  }
+  function placePip() { const vw = video.videoWidth || 3, vh = video.videoHeight || 4, area = Math.min(innerWidth * 0.24, innerHeight * 0.15, 130), k = area / Math.max(vw, vh) * 1.12, w = Math.round(vw * k), h = Math.round(vh * k); pip.width = w * 2; pip.height = h * 2; pip.style.width = w + "px"; pip.style.height = h + "px"; pip.style.left = "10px"; pip.style.bottom = "calc(env(safe-area-inset-bottom, 0px) + 10px)"; }
+  addEventListener("resize", resize); video.addEventListener("resize", placePip); resize();
+
+  // ---------- 开关 ----------
+  let orders = get("fruit-salad-orders", "1") === "1";
+  function paintOrders() { $("orderSw").setAttribute("aria-checked", String(orders)); $("orderNote").textContent = !orders ? "随便切，都能进碗" : Sound.noChinese() ? "看图切客人要的水果（手机没有中文语音）" : "听中文、看图，切客人要的水果"; }
+  $("orderSw").onclick = () => { orders = !orders; put("fruit-salad-orders", orders ? "1" : "0"); paintOrders(); };
+  paintOrders(); try { speechSynthesis.addEventListener("voiceschanged", paintOrders); } catch {}
+
+  // ---------- 摄像头 ----------
+  const fail = (t) => { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("err").hidden = false; $("err").textContent = t; };
+  async function openCamera() {
+    $("err").hidden = true; $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在打开摄像头";
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); video.srcObject = stream; await video.play(); }
+    catch { fail("摄像头没打开。允许摄像头后再点一次，或者用手指切。"); return false; }
+    placePip(); if (landmarker) return true; $("loadText").textContent = "正在准备厨房";
+    try {
+      const base = new URL("../mp/", location.href).href, vision = await import(base + "vision_bundle.mjs"), files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, "")), buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opt = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: 0.45, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.35 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opt("GPU")); } catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opt("CPU")); }
+      return true;
+    } catch (e) { console.error(e); stopCamera(); fail("识别没加载成功。刷新再试，或者用手指切。"); return false; }
+  }
+  function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; pip.hidden = true; }
+  function track(now) {
+    if (window.__feed) { const f = window.__feed(now); if (f) det.feed(f.lm, f.vw, f.vh, now); return; } // fake skeletons for testing
+    if (!stream || !landmarker || video.readyState < 2 || video.currentTime === lastV) return; lastV = video.currentTime;
+    let r; try { r = landmarker.detectForVideo(video, now); } catch { return; } const lm = r.landmarks && r.landmarks[0]; if (lm) det.feed(lm, video.videoWidth, video.videoHeight, now); else det.pts = null;
+  }
+  function drawPip(now) { // whole camera frame, small, never cropped
+    if (!stream || now - lastPip < 60) return; lastPip = now; const w = pip.width, h = pip.height; pg.save(); pg.translate(w, 0); pg.scale(-1, 1); pg.drawImage(video, 0, 0, w, h); pg.restore(); const ok = det.seen(now, 500); pip.style.borderColor = ok ? "#45283a" : "#ef5a4c";
+  }
+
+  // ---------- 开店 / 打烊 ----------
+  async function keepAwake() { try { lock = await navigator.wakeLock.request("screen"); } catch {} }
+  function begin(touch) { $("startScreen").hidden = $("loadScreen").hidden = $("endScreen").hidden = true; $("bar").hidden = false; pip.hidden = touch || !stream; paused = false; game.allDone = false; Sound.music(true); keepAwake(); game.start({ orders, touch }); }
+  let useTouch = false;
+  $("startBtn").onclick = async () => { Sound.init(); Sound.say("水果沙拉店"); useTouch = false; if (window.__feed) return begin(false); if (TEST) return begin(true); if (await openCamera()) begin(false); };
+  $("touchBtn").onclick = () => { Sound.init(); Sound.say("水果沙拉店"); useTouch = true; begin(true); };
+  function finish(o) {
+    Sound.music(false); stopCamera(); $("bar").hidden = true; $("lost").hidden = true; try { lock && lock.release(); } catch {}
+    const n = +get("fruit-salad-days", "0") + 1; put("fruit-salad-days", n); const d = new Date();
+    photo = Art.photo({ bowls: o.bowls, kid: o.kid, big: o.big, date: `${d.getMonth() + 1}月${d.getDate()}日` });
+    photo.toBlob((b) => { photo.blob = b; $("shot").src = URL.createObjectURL(b); }, "image/png");
+    $("endText").textContent = [n > 1 ? `第 ${n} 次开店` : "", o.rescue ? `大厨补上了 ${o.rescue} 个` : "", o.shoo ? `赶走小狗 ${o.shoo} 次` : ""].filter(Boolean).join("，") || "今天辛苦啦"; $("endScreen").hidden = false;
+  }
+  $("saveBtn").onclick = async () => {
+    if (!photo || !photo.blob) return; const d = new Date(), name = `今日沙拉-${d.getMonth() + 1}月${d.getDate()}日.png`, file = new File([photo.blob], name, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia("(pointer: coarse)").matches) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = $("shot").src; a.download = name; a.click();
+  };
+  // held down on purpose: small fingers can't reopen the shop by accident
+  let holdT = 0; const again = $("againBtn"), up = () => { clearTimeout(holdT); again.classList.remove("on"); };
+  const reopen = async () => { up(); $("endScreen").hidden = true; Sound.init(); if (useTouch || TEST || window.__feed) begin(!window.__feed); else if (await openCamera()) begin(false); };
+  again.addEventListener("pointerdown", () => { again.classList.add("on"); holdT = setTimeout(reopen, 1200); }); for (const e of ["pointerup", "pointerleave", "pointercancel"]) again.addEventListener(e, up);
+  again.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.repeat) reopen(); });
+
+  function pause(on) { if (on && ($("bar").hidden || paused)) return; paused = on; $("pauseScreen").hidden = !on; on ? Sound.pause() : (Sound.resume(), keepAwake()); }
+  $("pauseBtn").onclick = () => pause(true); $("goOn").onclick = () => pause(false);
+  $("quitBtn").onclick = () => { pause(false); Sound.hush(); Sound.music(false); stopCamera(); game.phase = "idle"; game.allDone = false; $("bar").hidden = $("lost").hidden = true; $("startScreen").hidden = false; };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) pause(true); });
+  const icon = () => ($("muteBtn").innerHTML = Sound.muted ? ICON.off : ICON.on); icon(); $("muteBtn").onclick = () => { Sound.mute(); icon(); };
+  document.addEventListener("contextmenu", (e) => { if (e.target.id !== "shot") e.preventDefault(); });
+
+  cv.addEventListener("pointerdown", (e) => { game.skipSwap(); game.pointer(e.clientX, e.clientY, true, performance.now()); });
+  cv.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons || e.pressure > 0) game.pointer(e.clientX, e.clientY, false, performance.now()); });
+
+  try { document.fonts.load('40px KuaiLe', "水果沙拉店"); } catch {}
+  let last = performance.now();
+  function loop(now) { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; if (!paused) { track(now); game.update(dt, now); } game.draw(g, now, det.seen(now, 500) ? det.pts : null); if (!paused) drawPip(now); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+  if (TEST) window.__salad = game;
+</script>
+</body>
+</html>
