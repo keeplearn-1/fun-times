@@ -194,7 +194,7 @@
       const cy = L.counterY, ps = pupS(), k = bg.height / H;
       const front = () => g.drawImage(bg, 0, (cy - 4) * k, bg.width, bg.height - (cy - 4) * k, 0, cy - 4, W, H - cy + 4);
       if (G.phase === "idle") { drawAttract(g, t); g.restore(); return; }
-      if (pose && !G.touch && (G.phase === "turn" || G.phase === "melon" || G.phase === "swap")) drawChef(g, pose, t);
+      if (pose && !G.touch && (G.phase === "turn" || G.phase === "melon")) drawChef(g, pose, t);
       if (serve) { const up = ease(serve.t / 0.6) * (1 - ease((serve.t - 2.9) / 0.5)), s = Math.min(W * 0.19, H * 0.12); Art.customer(g, serve.who, W / 2, cy + s * 2.6 - up * s * 4.95, s, { t, body: true, happy: serve.t > 1, mouth: serve.t > 1 ? 0.5 + Math.sin(t * 14) * 0.4 : 0 }); if (serve.t > 1) for (let i = 0; i < 5; i++) heart(g, W / 2 + Math.sin(i * 2.4 + t) * s * 1.8, cy - s * 1.2 - ((serve.t * 60 + i * 40) % 150), s * 0.2, 1 - ((serve.t * 60 + i * 40) % 150) / 150); }
       if (pup) drawPup(g, t, ps); front();
       // bowl on the counter; it flies up to the customer when served
@@ -205,7 +205,7 @@
       front2(g, front, fruits); for (const h of halves) Art.half(g, h.kind, h.x, h.y, h.r, h.ang, h.rot, h.s, h.s * h.t * 1.6);
       for (const p of flying) { const u = clamp((p.t - p.w) / 0.55, 0, 1), tx = p.good ? B.x : pup ? pup.x : W, ty = p.good ? B.y - B.w * 0.5 : cy - ps * 1.5, e = u * u * (3 - 2 * u), x = p.x0 + (tx - p.x0) * e, y = p.y0 + (ty - p.y0) * e - Math.sin(u * Math.PI) * H * 0.07; Art.fruit(g, p.kind, x, y, p.r + ((p.good ? B.w * 0.1 : ps * 0.35) - p.r) * e, u * 5, "slice"); }
       for (const p of drops) { g.globalAlpha = 1 - p.t / p.l; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.s, 0, TAU); g.fill(); } g.globalAlpha = 1;
-      drawHands(g, now); for (const s of splash) if (s.t > 0) drawSplash(g, s);
+      if (G.phase !== "swap" && G.phase !== "serve") drawHands(g, now); for (const s of splash) if (s.t > 0) drawSplash(g, s);
       if (G.phase === "turn" || (G.phase === "swap" && !G.allDone)) drawCard(g, t); if (G.phase === "swap") drawSwap(g, t);
       g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; for (const w of words) { const u = w.t / w.l, z = u < 0.12 ? 0.5 + u * 5 : 1.1 - Math.min(0.1, (u - 0.12)); g.globalAlpha = u < 0.65 ? 1 : (1 - u) / 0.35; g.font = `900 ${Math.round(w.size * z)}px ${w.size > 60 ? NUM : FONT}`; g.lineWidth = w.size * 0.22; g.strokeStyle = INK; g.strokeText(w.text, w.x, w.y - u * 34); g.fillStyle = w.c; g.fillText(w.text, w.x, w.y - u * 34); } g.globalAlpha = 1;
       g.restore();

@@ -137,6 +137,9 @@ const GROUPS = [
     ["ski-slalom", "滑雪大回转", "侧弓步拐弯绕旗门，蹲低加速，肘碰膝跳雪坡", "⛷️", "#dcecff", "腿 核心 心肺"],
     ["balloon-post", "热气球邮差", "踮脚升、下蹲降，找对方向的风把信送到小镇", "🎈", "#ffe6dc", "腿 上背 核心"],
   ]},
+  { title: "和小朋友一起玩", note: "轮流上场，一局几分钟", games: [
+    ["fruit-salad", "水果沙拉店", "小厨师和大厨轮流切水果，凑满三碗沙拉", "🥗", "#e3f3dc", "手臂肩膀 手眼反应"],
+  ]},
   { title: "动动手和脸", note: "坐着也能玩", games: [
     ["", "接纸条", "用手势接住克里扔下来的纸条", "💌", "#ffe0e6", "手眼反应"],
     ["gesture-challenge", "比手势挑战", "照着题目快速比出手势", "✌️", "#fff1cf", "手眼反应"],
@@ -199,6 +202,7 @@ const BEST = {
   "twist-runner": () => fastest("keli-runner-best-"),
   "ski-slalom": () => fastest("keli-ski-best-"),
   "balloon-post": () => { const n = ["sunrise", "snow", "seaside"].filter((m) => readObj("keli-balloon-best-" + m + "-normal") || readObj("keli-balloon-best-" + m + "-easy")).length; return n ? `送完 ${n} 张地图` : ""; },
+  "fruit-salad": () => { const n = readNum("fruit-salad-days"); return n > 0 ? `开店 ${n} 次` : ""; },
   "beat-walk": () => pts(readNum("ft-best-walk")),
   "conductor": () => pts(maxOf("ft-best-cond-")),
   "echo-duel": () => pts(maxOf("ft-best-echo-")),
