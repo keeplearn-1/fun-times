@@ -1,0 +1,5 @@
+node_modules/
+out.js
+*.npz
+blender/scene_generated.py
+__pycache__/

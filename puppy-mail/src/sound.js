@@ -1,0 +1,17 @@
+// 全部现场合成：虫鸣、夜风、脚步、灯铃、小狗
+let ac, out, on = true; const g = (v, to) => { const x = ac.createGain(); x.gain.value = v; x.connect(to); return x; }, f = (ty, fr, q, to) => { const x = ac.createBiquadFilter(); x.type = ty; x.frequency.value = fr; x.Q.value = q; x.connect(to); return x; };
+let nb; function noise() { if (nb) return nb; nb = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate); const d = nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return nb; }
+const src = (loop) => { const s = ac.createBufferSource(); s.buffer = noise(); s.loop = loop; return s; };
+export function start() {
+  const A = window.AudioContext || window.webkitAudioContext; if (!A || ac) return; ac = new A(); out = g(0, ac.destination); out.gain.linearRampToValueAtTime(on ? 0.8 : 0, ac.currentTime + 2.5);
+  const w = src(true); w.connect(f('lowpass', 380, 0.4, g(0.035, out))); w.start();
+  for (const [fr, rate, v] of [[4300, 17, 0.0045], [3700, 13, 0.0035], [4900, 21, 0.0025]]) { const o = ac.createOscillator(); o.frequency.value = fr; const a = g(0, g(v, out)), l = ac.createOscillator(); l.type = 'square'; l.frequency.value = rate; const la = g(0.5, a.gain); l.connect(la); a.gain.value = 0.5; const sl = ac.createOscillator(); sl.frequency.value = 0.13 + rate / 200; const mg = g(0.5, out); mg.disconnect(); o.connect(a); o.start(); l.start(); sl.start(); }
+  tune();
+}
+let ti = 0; const pent = [392, 440, 523.3, 587.3, 659.3, 784, 880]; function tune() { if (!ac) return; if (Math.random() < 0.72) { bell(pent[(Math.random() * 7) | 0] / (Math.random() < 0.4 ? 2 : 1), 0.022, 2.6); if (Math.random() < 0.35) setTimeout(() => bell(pent[(Math.random() * 7) | 0] / 2, 0.018, 3), 420); } ti = setTimeout(tune, 1100 + Math.random() * 1500); }
+function bell(fr, v, len) { if (!ac) return; const t = ac.currentTime; for (const [m, a] of [[1, 1], [2.0, 0.3], [3.01, 0.12], [5.4, 0.05]]) { const o = ac.createOscillator(), x = g(0, out); o.frequency.value = fr * m; x.gain.linearRampToValueAtTime(v * a, t + 0.006); x.gain.exponentialRampToValueAtTime(0.00005, t + len / Math.sqrt(m)); o.connect(x); o.start(t); o.stop(t + len); } }
+export const chime = (i) => { [0, 2, 4].forEach((k, j) => setTimeout(() => bell(pent[(i + k) % 7] * (j === 2 ? 2 : 1), 0.06, 2.2), j * 110)); };
+export function stepS(hard) { if (!ac) return; const s = src(false), x = g(0, out), t = ac.currentTime; x.gain.linearRampToValueAtTime(hard ? 0.05 : 0.032, t + 0.006); x.gain.exponentialRampToValueAtTime(0.0002, t + (hard ? 0.05 : 0.10)); s.connect(f('bandpass', hard ? 1500 : 2600, hard ? 2.5 : 0.8, x)); s.start(t, Math.random() * 2, 0.14); }
+export function bark() { if (!ac) return; [0, 0.17].forEach((d) => { const t = ac.currentTime + d + 0.02, o = ac.createOscillator(), x = g(0, f('bandpass', 1050, 1.1, out)); o.type = 'sawtooth'; o.frequency.setValueAtTime(430, t); o.frequency.exponentialRampToValueAtTime(760, t + 0.035); o.frequency.exponentialRampToValueAtTime(360, t + 0.12); x.gain.setValueAtTime(0, t); x.gain.linearRampToValueAtTime(0.17, t + 0.015); x.gain.exponentialRampToValueAtTime(0.0005, t + 0.13); o.connect(x); o.start(t); o.stop(t + 0.15); }); }
+export function slot() { stepS(true); setTimeout(() => stepS(true), 70); setTimeout(() => [0, 1, 2, 4, 5].forEach((k, j) => setTimeout(() => bell(pent[k], 0.06, 3), j * 130)), 350); }
+export function toggle() { on = !on; if (ac) { ac.resume(); out.gain.cancelScheduledValues(ac.currentTime); out.gain.setTargetAtTime(on ? 0.8 : 0, ac.currentTime, 0.1); } return on; }
