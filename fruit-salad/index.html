@@ -33,7 +33,7 @@
   .screen { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 16px 16px calc(env(safe-area-inset-bottom, 0px) + 20px); overflow-y: auto; touch-action: pan-y; }
   .screen.dim { justify-content: center; background: rgba(69,40,58,.55); }
   .title { position: fixed; left: 0; right: 0; top: 11vh; text-align: center; pointer-events: none; }
-  .title h1 { display: inline-block; margin: 0; font: 400 clamp(46px, 14vw, 78px)/1.1 var(--title); color: var(--paper); paint-order: stroke fill; -webkit-text-stroke: 12px var(--ink); }
+  .title h1 { display: inline-block; margin: 0; font: 400 clamp(46px, 14vw, 78px)/1.1 var(--title); color: var(--paper); paint-order: stroke fill; -webkit-text-stroke: 12px var(--ink); stroke-linejoin: round; }
   .panel { width: min(420px, 100%); background: var(--paper); border: 3.5px solid var(--ink); border-radius: 26px; padding: 18px 18px 16px; text-align: center; }
   h2 { font: 400 34px/1.2 var(--title); margin: 0 0 8px; }
   p { margin: 6px 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
@@ -130,7 +130,7 @@
 
   function resize() {
     const d = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0);
-    game.resize(W, H, d); $("toast").style.top = game.L.zone.top + 6 + "px"; placePip();
+    game.resize(W, H, d); game.perch = $("startScreen").hidden ? 0 : $("startScreen").querySelector(".panel").getBoundingClientRect().top; $("toast").style.top = game.L.zone.top + 6 + "px"; placePip();
   }
   function placePip() { const vw = video.videoWidth || 3, vh = video.videoHeight || 4, area = Math.min(innerWidth * 0.24, innerHeight * 0.15, 130), k = area / Math.max(vw, vh) * 1.12, w = Math.round(vw * k), h = Math.round(vh * k); pip.width = w * 2; pip.height = h * 2; pip.style.width = w + "px"; pip.style.height = h + "px"; pip.style.left = "10px"; pip.style.bottom = "calc(env(safe-area-inset-bottom, 0px) + 10px)"; }
   addEventListener("resize", resize); video.addEventListener("resize", placePip); resize();
@@ -205,7 +205,7 @@
   requestAnimationFrame(loop);
   if (TEST) { window.__salad = game; window.__det = det; }
   // test only: run ahead to a given second and hold the picture still
-  addEventListener("load", () => { if (!window.__stop && !window.__free && !window.__feed) return; if (window.__free) orders = false; if (!Sound.muted) Sound.mute(true); begin(false); if (!window.__stop) return; let t = performance.now(); for (let i = 0; i < window.__stop * 60 && game.phase !== "end"; i++) { t += 1000 / 60; track(t); game.update(1 / 60, t); if (i % 3 === 0) game.draw(g, t, det.pts); } game.draw(g, t, det.pts); paused = true; game.draw = () => {}; });
+  addEventListener("load", () => { if (!window.__feed) return; if (window.__free) orders = false; if (!Sound.muted) Sound.mute(true); begin(false); if (!window.__when) return; let t = performance.now(); for (let i = 0, hit = -1; i < 60 * 400 && game.phase !== "end"; i++) { if (hit < 0 && window.__when(game, i / 60)) hit = i; if (hit >= 0 && i - hit >= window.__after * 60) break; t += 1000 / 60; track(t); game.update(1 / 60, t); if (i % 3 === 0) game.draw(g, t, det.pts); } game.draw(g, t, det.pts); paused = true; game.draw = () => {}; });
 </script>
 </body>
 </html>

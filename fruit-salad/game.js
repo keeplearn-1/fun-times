@@ -161,7 +161,7 @@
 
     // ---------- update ----------
     G.update = (dt, now) => {
-      G.T += dt; if (!G.L) return; const hs = hands(now), touched = now - (mouse.used || -1e9) < 2500, seen = G.touch || touched || det.seen(now);
+      G.T += dt; G.now = now; if (!G.L) return; const hs = hands(now), touched = now - (mouse.used || -1e9) < 2500, seen = G.touch || touched || det.seen(now);
       for (const p of pend.splice(0)) { p.t -= G.frozen ? 0 : dt; if (p.seq !== seq) continue; p.t <= 0 ? p.fn() : pend.push(p); }
       for (const w of words) w.t += dt; words = words.filter((w) => w.t < w.l); if (shake > 0) shake -= dt; G.seen = seen;
       const d = dt * slow; for (const p of drops) { p.t += d; p.vy += 900 * d; p.x += p.vx * d; p.y += p.vy * d; } drops = drops.filter((p) => p.t < p.l); for (const s of splash) s.t += d; splash = splash.filter((s) => s.t < 4);
@@ -194,7 +194,7 @@
       const cy = L.counterY, ps = pupS(), k = bg.height / H;
       const front = () => g.drawImage(bg, 0, (cy - 4) * k, bg.width, bg.height - (cy - 4) * k, 0, cy - 4, W, H - cy + 4);
       if (G.phase === "idle") { drawAttract(g, t); g.restore(); return; }
-      if (pose && !G.touch && (G.phase === "turn" || G.phase === "melon" || G.phase === "swap")) drawShadow(g, pose);
+      if (pose && !G.touch && (G.phase === "turn" || G.phase === "melon" || G.phase === "swap")) drawChef(g, pose, t);
       if (serve) { const up = ease(serve.t / 0.6) * (1 - ease((serve.t - 2.9) / 0.5)), s = Math.min(W * 0.19, H * 0.12); Art.customer(g, serve.who, W / 2, cy + s * 2.4 - up * s * 3.9, s, { t, body: true, happy: serve.t > 1, mouth: serve.t > 1 ? 0.5 + Math.sin(t * 14) * 0.4 : 0 }); if (serve.t > 1) for (let i = 0; i < 5; i++) heart(g, W / 2 + Math.sin(i * 2.4 + t) * s * 1.8, cy - s * 1.2 - ((serve.t * 60 + i * 40) % 150), s * 0.2, 1 - ((serve.t * 60 + i * 40) % 150) / 150); }
       if (pup) drawPup(g, t, ps); front();
       // bowl on the counter; it flies up to the customer when served
@@ -229,8 +229,18 @@
     function drawHands(g, now) {
       trails.forEach((tr, k) => { if (!tr.length) return; const c = COL[G.role]; g.lineCap = "round"; for (let i = 1; i < tr.length; i++) { const u = i / tr.length, a = tr[i - 1], b = tr[i]; if (Math.hypot(a.x - b.x, a.y - b.y) > G.L.zone.hw * 1.6) continue; g.globalAlpha = 0.5 * u; g.strokeStyle = c; g.lineWidth = 30 * u; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.globalAlpha = 0.95 * u; g.strokeStyle = "#fff"; g.lineWidth = 11 * u; g.stroke(); } g.globalAlpha = 1; const p = tr[tr.length - 1]; if (k < 2) mitt(g, p.x, p.y, G.role === "kid" ? 27 : 22, c, k ? -1 : 1); });
     }
-    // her own soft shadow behind the counter, so she can tell where her arms are
-    function drawShadow(g, P) { const at = (n) => n && toScreen(n), u = G.L.zone.hw * 0.42, hd = at(P.nose), a = at(P.ls), b = at(P.rs); g.save(); g.globalAlpha = 0.5; g.strokeStyle = g.fillStyle = "#fffaf0"; g.lineCap = g.lineJoin = "round"; g.lineWidth = u * 0.3; const hs = det.hands; [[a, P.le, 0], [b, P.re, 1]].forEach(([s, e, k]) => { const h = hs[k]; g.beginPath(); g.moveTo(s.x, s.y); if (e) { const q = at(e); g.lineTo(q.x, q.y); } if (h && performance.now() - h.at < 400) { const q = at(h); g.lineTo(q.x, q.y); } g.stroke(); }); const mx = (a.x + b.x) / 2, w = Math.max(u * 0.5, Math.abs(a.x - b.x) / 2 + u * 0.1); g.beginPath(); g.moveTo(mx - w, a.y); g.quadraticCurveTo(mx, Math.min(a.y, b.y) - u * 0.25, mx + w, b.y); g.lineTo(mx + w * 0.9, G.L.counterY); g.lineTo(mx - w * 0.9, G.L.counterY); g.closePath(); g.fill(); g.beginPath(); g.arc(hd.x, hd.y, u * 0.42, 0, TAU); g.fill(); g.restore(); g.save(); g.globalAlpha = 0.8; Art.chefHat(g, hd.x, hd.y - u * 0.3, u * 0.85); g.restore(); }
+    // the player as a little chef behind the counter, arms follow the real ones
+    function limb(g, pts, w, c) { for (const [lw, col] of [[w + 7, INK], [w, c]]) { g.lineWidth = lw; g.strokeStyle = col; g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.stroke(); } }
+    function drawChef(g, P, t) {
+      const at = (n) => toScreen(n), kid = G.role === "kid", u = Math.min(G.L.zone.hw * 0.42, G.H * 0.115), a = at(P.ls), b = at(P.rs), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, w = clamp(Math.abs(a.x - b.x) / 2, u * 0.5, u * 0.9), r = u * (kid ? 0.56 : 0.46), hx = mx + clamp(at(P.nose).x - mx, -u * 0.5, u * 0.5), hy = my - r * 1.15, sg = Math.sign(a.x - b.x) || -1, cy = G.L.counterY + 6, shirt = "#fffaf0";
+      g.save(); g.lineCap = g.lineJoin = "round"; g.lineWidth = 3.5; g.strokeStyle = INK;
+      g.fillStyle = shirt; g.beginPath(); g.moveTo(mx - w, my + u * 0.12); g.quadraticCurveTo(mx - w, my - u * 0.12, mx - w * 0.6, my - u * 0.12); g.lineTo(mx + w * 0.6, my - u * 0.12); g.quadraticCurveTo(mx + w, my - u * 0.12, mx + w, my + u * 0.12); g.lineTo(mx + w * 0.92, cy); g.lineTo(mx - w * 0.92, cy); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = COL[G.role]; g.beginPath(); g.moveTo(mx - w * 0.52, my + u * 0.34); g.lineTo(mx + w * 0.52, my + u * 0.34); g.lineTo(mx + w * 0.66, cy); g.lineTo(mx - w * 0.66, cy); g.closePath(); g.fill(); g.stroke();
+      [[P.le, 0, sg], [P.re, 1, -sg]].forEach(([e, k, d]) => { const h = det.hands[k], s = { x: mx + d * w * 0.86, y: my + u * 0.06 }; if (!h || G.now - h.at > 500) { limb(g, [s, { x: s.x + d * u * 0.12, y: my + u }], u * 0.27, shirt); return; } const q = at(h), m = e ? at(e) : { x: (s.x + q.x) / 2, y: (s.y + q.y) / 2 + u * 0.12 }; limb(g, [s, m, q], u * 0.27, shirt); });
+      g.lineWidth = 3.5; g.strokeStyle = INK; g.fillStyle = "#ffdcbf"; g.beginPath(); g.ellipse(hx, hy, r, r * 0.94, 0, 0, TAU); g.fill(); g.stroke(); g.fillStyle = "rgba(240,90,100,.4)"; for (const k of [-1, 1]) { g.beginPath(); g.ellipse(hx + k * r * 0.58, hy + r * 0.34, r * 0.17, r * 0.11, 0, 0, TAU); g.fill(); }
+      g.fillStyle = INK; for (const k of [-1, 1]) { g.beginPath(); g.ellipse(hx + k * r * 0.34, hy + r * 0.06, r * 0.08, (t % 3.1) < 0.12 ? r * 0.02 : r * 0.12, 0, 0, TAU); g.fill(); } g.fillStyle = "#8c2f3c"; g.beginPath(); g.moveTo(hx - r * 0.2, hy + r * 0.4); g.quadraticCurveTo(hx, hy + r * 0.78, hx + r * 0.2, hy + r * 0.4); g.closePath(); g.fill();
+      Art.chefHat(g, hx, hy - r * 0.42, r * 2.15); g.restore();
+    }
     function drawHint(g, f, t) { const u = (t % 1.5) / 1.5, x = f.x + f.r * (1.5 - 3 * ease(u)), y = f.y + f.r * (-0.9 + 1.8 * ease(u)); g.save(); g.globalAlpha = u > 0.8 ? (1 - u) * 5 : 0.95; g.strokeStyle = "#fff"; g.lineWidth = 8; g.lineCap = "round"; g.beginPath(); g.moveTo(f.x + f.r * 1.5, f.y - f.r * 0.9); g.lineTo(x, y); g.stroke(); mitt(g, x, y, 28, "#fff", -1); g.restore(); }
     function drawMelon(g, t) {
       const m = melon; g.save(); const jx = m.hurt > 0 ? rand(-8, 8) : 0; g.translate(m.x + jx, m.y);
@@ -255,7 +265,7 @@
     // swap cue: the chef's hat hops over, big words, a short countdown
     function drawSwap(g, t) { const { W, H, L } = G, z = L.zone, u = clamp(swap.t / 0.7, 0, 1), left = Math.ceil(swap.len - swap.t), mid = (z.top + z.bot) / 2, from = G.role === "kid" ? W + 80 : -80, hx = from + (W / 2 - from) * ease(u), hy = mid - 58 - Math.abs(Math.sin(u * Math.PI * 2.5)) * 60 * (1 - u), w = Math.min(W * (G.role === "kid" ? 0.26 : 0.34), 150);
       g.fillStyle = "rgba(69,40,58,.45)"; g.fillRect(0, z.top - 4, W, z.bot - z.top + 8); Art.chefHat(g, hx, hy, w); label(g, G.role === "kid" ? "小厨师上场" : "大厨上场", W / 2, mid, Math.min(54, W * 0.13)); if (u >= 1) { const r = 34, y = mid + 72; g.lineWidth = 9; g.strokeStyle = "rgba(255,255,255,.3)"; g.beginPath(); g.arc(W / 2, y, r, 0, TAU); g.stroke(); g.strokeStyle = COL[G.role]; g.lineCap = "round"; g.beginPath(); g.arc(W / 2, y, r, -1.57, -1.57 + TAU * (1 - swap.t / swap.len)); g.stroke(); g.fillStyle = "#fff"; g.font = `900 34px ${NUM}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(String(Math.max(1, left)), W / 2, y + 2); } }
-    function drawAttract(g, t) { const { W, H, L } = G, s = Math.min(W * 0.15, H * 0.085), cy = Math.min(L.counterY, H * 0.5); ["orange", "strawberry", "banana", "grape", "apple"].forEach((k, i) => { const u = ((t * 0.22 + i / 5) % 1), x = W * (0.12 + ((i * 2) % 5) * 0.19), y = H * 0.47 - Math.sin(u * Math.PI) * H * 0.2; if (u > 0.04 && u < 0.96) Art.fruit(g, k, x, y, s * 0.55, t * 0.8 + i); }); }
+    function drawAttract(g, t) { const { W, H, L } = G, s = Math.min(W * 0.15, H * 0.085), cy = Math.min(L.counterY, H * 0.5); ["orange", "strawberry", "banana", "grape", "apple"].forEach((k, i) => { const u = ((t * 0.22 + i / 5) % 1), x = W * (0.12 + ((i * 2) % 5) * 0.19), y = H * 0.47 - Math.sin(u * Math.PI) * H * 0.2; if (u > 0.04 && u < 0.96) Art.fruit(g, k, x, y, s * 0.55, t * 0.8 + i); }); if (G.perch) { const y = G.perch + s * 0.35, r = s * 0.62; Pup.front(g, W * 0.76, y, r, { ...Pup.KELI, t, blush: 1, look: [Math.sin(t * 0.8) * 0.8, -0.6], mouth: 0.3 + Math.sin(t * 3) * 0.2 }); Art.chefHat(g, W * 0.76, y - r * 3.05, r * 1.6); } }
     G.debug = () => ({ fruits, halves, flying, pup, melon, turn, swap, serve });
     return G;
   }

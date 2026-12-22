@@ -1,4 +1,4 @@
-// 只在网址带 #test-bot 时用：假骨架自己玩。#test-bot&stop=12 快进到第 12 秒停住；&free=1 不点单；&close=1 站得近；&lazy=1 小厨师常漏掉
+// 只在网址带 #test-bot 时用：假骨架自己玩。#test-bot&stop=12 快进到第 12 秒停住（或 at=事件）；&free=1 不点单；&close=1 站得近；&lazy=1 小厨师常漏掉
 (() => {
   "use strict";
   const q = new URLSearchParams(location.hash.slice(1)), near = !q.has("close"), lazy = q.has("lazy"), vw = 480, vh = 640, hands = [{ x: -1, y: 1.4 }, { x: 1, y: 1.4 }];
@@ -14,5 +14,7 @@
     [[13, 15, 17, 19, -1], [14, 16, 18, 20, 1]].forEach(([e, w, p, i, s], k) => { const X = P.x + hands[k].x * P.sw, Y = P.y + hands[k].y * P.sw, ok = X > 0 && X < vw && Y > 0 && Y < vh ? 0.9 : 0.1; lm[e] = pt((X + P.x + s * P.sw / 2) / 2 + s * 8, (Y + P.y) / 2 + 14); lm[w] = lm[p] = lm[i] = pt(X, Y, ok); });
     return { lm, vw, vh };
   };
-  window.__stop = +q.get("stop") || 0; window.__free = q.has("free");
+  // stop=秒，或者 at=steal/catch/flee/wet/serve/swap/melon/big/burst/still（可加 n=第几碗 0-2），再加 d=之后几秒
+  const at2 = q.get("at"), n = q.get("n"); window.__free = q.has("free"); window.__after = +q.get("d") || 0;
+  if (at2 || q.has("stop")) window.__when = (G, sec) => { if (!at2) return sec >= +q.get("stop"); if (n != null && G.bowlNo !== +n) return false; const d = G.debug(); return (d.pup && d.pup.mode === at2) || (d.melon && d.melon.step === at2 && G.phase === "melon") || (at2 === "melon" && G.phase === "melon") || G.phase === at2 || (at2 === "bigturn" && G.phase === "turn" && G.role === "big") || (at2 === "kidturn" && G.phase === "turn" && G.role === "kid"); };
 })();
