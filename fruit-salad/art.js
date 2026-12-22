@@ -106,7 +106,7 @@
   const CUST = { bear: { name: "小熊", b: "#b9793f", d: "#8f5829", m: "#f2d3a4" }, bunny: { name: "小兔子", b: "#fff5f0", d: "#e6c9c4", m: "#ffd9dc" }, panda: { name: "小熊猫", b: "#e0733a", d: "#a44720", m: "#fff3e2" } };
   function customer(g, kind, x, y, s, o = {}) {
     const C = CUST[kind], t = o.t || 0; g.save(); g.translate(x, y + Math.sin(t * 3) * s * 0.03); g.scale(s, s); g.lineWidth = 0.07; g.strokeStyle = INK; g.lineJoin = g.lineCap = "round";
-    if (o.body) { g.fillStyle = C.b; g.beginPath(); g.ellipse(0, 1.9, 1.05, 1.2, 0, 0, TAU); g.fill(); g.stroke(); g.fillStyle = C.m; g.beginPath(); g.ellipse(0, 2.0, 0.66, 0.9, 0, 0, TAU); g.fill(); }
+    if (o.body) { g.fillStyle = C.b; g.beginPath(); g.ellipse(0, 2.5, 1.08, 1.85, 0, 0, TAU); g.fill(); g.stroke(); g.fillStyle = C.m; g.beginPath(); g.ellipse(0, 2.7, 0.68, 1.5, 0, 0, TAU); g.fill(); }
     if (kind === "bunny") for (const k of [-1, 1]) { g.save(); g.translate(k * 0.42, -0.75); g.rotate(k * (0.16 + Math.sin(t * 2.2 + k) * 0.05)); g.fillStyle = C.b; g.beginPath(); g.ellipse(0, -0.62, 0.27, 0.78, 0, 0, TAU); g.fill(); g.stroke(); g.fillStyle = "#ffb3bd"; g.beginPath(); g.ellipse(0, -0.58, 0.13, 0.55, 0, 0, TAU); g.fill(); g.restore(); }
     else for (const k of [-1, 1]) { g.fillStyle = kind === "panda" ? C.m : C.b; circ(g, 0.36, k * 0.72, -0.66); g.fill(); g.stroke(); g.fillStyle = kind === "panda" ? C.d : C.m; circ(g, 0.19, k * 0.72, -0.64); g.fill(); }
     g.fillStyle = C.b; g.beginPath(); g.ellipse(0, 0, 1.03, 0.94, 0, 0, TAU); g.fill(); g.stroke();
@@ -161,8 +161,8 @@
     g.strokeStyle = INK; g.lineWidth = 6; g.beginPath(); g.moveTo(300, 100); g.lineTo(330, 190); g.moveTo(780, 100); g.lineTo(750, 190); g.stroke();
     g.fillStyle = "#fffaf0"; g.beginPath(); g.roundRect(230, 185, 620, 210, 34); g.fill(); g.lineWidth = 8; g.stroke(); g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#ef5a4c"; g.font = `92px ${FONT}`; g.fillText("今日沙拉", 540, 268); g.fillStyle = INK; g.font = `40px ${FONT}`; g.fillText(o.date + "　做完打烊", 540, 348);
     // the three customers behind, puppy in the middle
-    ["bear", "bunny", "panda"].forEach((k, i) => { const x = [215, 865, 540][i], y = [650, 650, 585][i]; customer(g, k, x, y, 105, { happy: true, body: true, t: 1 + i }); });
-    if (window.Pup) { Pup.front(g, 540, 1090, 92, { ...Pup.KELI, t: 1, mood: "happy", mouth: 0.6, blush: 1, pawL: 0.7, pawR: 0.7 }); chefHat(g, 540, 1090 - 92 * 3.1, 150); }
+    ["bear", "bunny", "panda"].forEach((k, i) => { const x = [215, 865, 540][i], y = [690, 700, 610][i]; customer(g, k, x, y, 105, { happy: true, body: true, t: 1 + i }); });
+    if (window.Pup) { Pup.front(g, 540, 1100, 84, { ...Pup.KELI, t: 1, mood: "happy", mouth: 0.6, blush: 1, pawL: 0.7, pawR: 0.7 }); chefHat(g, 540, 1100 - 84 * 3.1, 138); }
     g.drawImage(shop(W, H, L, 3), 0, 1036, W, H - 1036, 0, 1036, W, H - 1036);
     // melon wedges line the counter, bowls in front
     for (const x of [70, 385, 695, 1010]) fruit(g, "melon", x, 1050, 62, 0, "slice");
