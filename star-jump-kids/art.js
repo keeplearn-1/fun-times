@@ -3,8 +3,8 @@
   "use strict";
   const INK = "#3b2a3f", COL = { hand: ["#8cc4ff", "#e6f2ff", "#4f8fe0"], jump: ["#ffd86b", "#fff6cf", "#e0a020"], big: ["#ffd86b", "#fffbe6", "#e88a3c"] }, TINY = ["#ffd86b", "#8cc4ff", "#ff9ec0", "#8ff0c4", "#c9a7ff"];
   const D = Math.min(2, window.devicePixelRatio || 1), cache = new Map();
-  function sprite(key, size, fn) { const s = Math.ceil(size / 6) * 6, k = key + s; if (cache.has(k)) return cache.get(k); if (cache.size > 90) cache.clear(); const c = document.createElement("canvas"); c.width = c.height = Math.ceil(s * D); const g = c.getContext("2d"); g.scale(D, D); g.translate(s / 2, s / 2); fn(g, s); c.s = s; cache.set(k, c); return c; }
-  function put(g, c, x, y, size, rot = 0) { g.save(); g.translate(x, y); if (rot) g.rotate(rot); g.drawImage(c, -size / 2, -size / 2, size, size); g.restore(); }
+  function sprite(key, size, fn) { const q = size > 100 ? 40 : 12, s = Math.max(q, Math.ceil(size / q) * q), k = key + s; if (cache.has(k)) return cache.get(k); if (cache.size > 90) cache.clear(); const c = document.createElement("canvas"); c.width = c.height = Math.ceil(s * D); const g = c.getContext("2d"); g.scale(D, D); g.translate(s / 2, s / 2); fn(g, s); c.s = s; cache.set(k, c); return c; }
+  function put(g, c, x, y, size, rot = 0) { if (!(size > 0.5)) return; g.save(); g.translate(x, y); if (rot) g.rotate(rot); g.drawImage(c, -size / 2, -size / 2, size, size); g.restore(); }
   function starShape(g, r, inner = 0.56) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5 - Math.PI / 2, q = i % 2 ? r * inner : r; g[i ? "lineTo" : "moveTo"](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); }
   function plump(g, r, col) { g.lineJoin = "round"; g.strokeStyle = col[2]; g.lineWidth = r * 0.44; starShape(g, r * 0.8); g.stroke(); const f = g.createRadialGradient(-r * 0.25, -r * 0.3, 1, 0, 0, r); f.addColorStop(0, col[1]); f.addColorStop(1, col[0]); g.fillStyle = f; g.strokeStyle = f; g.lineWidth = r * 0.3; g.stroke(); g.fill(); }
   function face(g, r, shut) {
