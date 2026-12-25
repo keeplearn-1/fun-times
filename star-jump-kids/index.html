@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' data: blob:; worker-src 'self' blob:">
+<meta name="theme-color" content="#1d1840">
+<title>跳跳接星星 小朋友版</title>
+<style>
+  @font-face { font-family: "KuaiLe"; src: url("../lib/kuaile.woff2") format("woff2"); font-display: swap; font-weight: 100 900; unicode-range: U+2014-2026, U+3000-303F, U+4E00-9FFF, U+FF00-FFEF; }
+  :root { --ink: #3b2a3f; --paper: #fff8ec; --gold: #ffd86b; --rose: #ff7aa2; --blue: #8cc4ff; --soft: #f6e6f3; --panel: rgba(38, 26, 58, .84); --line: rgba(255, 224, 138, .35);
+    --body: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; --title: "KuaiLe", var(--body); color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: #1d1840; color: var(--soft); font-family: var(--body); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; overscroll-behavior: none; }
+  [hidden] { display: none !important; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { position: fixed; width: 2px; height: 2px; opacity: 0; pointer-events: none; }
+  button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  .icons { position: fixed; z-index: 4; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px); display: flex; gap: 8px; }
+  .icon { width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); display: grid; place-items: center; padding: 0; }
+  .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .tip { position: fixed; z-index: 4; left: 14px; right: 118px; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); display: flex; pointer-events: none; }
+  .tip span { background: rgba(255, 248, 236, .92); color: var(--ink); border-radius: 22px 22px 6px 22px; padding: 10px 18px; font: 400 clamp(21px, 5.6vw, 32px)/1.3 var(--title); margin-left: auto; opacity: 0; transition: opacity .2s; }
+  .tip.show span { opacity: 1; }
+  .lost { position: fixed; z-index: 4; left: 50%; top: 40%; transform: translate(-50%, -50%); background: var(--paper); color: var(--ink); border-radius: 24px; padding: 18px 24px; font: 400 clamp(26px, 7.4vw, 40px)/1.35 var(--title); text-align: center; width: max-content; max-width: 86vw; white-space: pre-line; pointer-events: none; }
+  .screen { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 18px); overflow-y: auto; touch-action: pan-y; }
+  .screen.dim { background: rgba(30, 20, 48, .6); }
+  .col { width: min(430px, 100%); margin: auto; text-align: center; }
+  h1 { margin: 0 0 16px; font: 400 clamp(42px, 13vw, 66px)/1.1 var(--title); color: var(--gold); text-shadow: 0 4px 0 rgba(30, 18, 50, .55); }
+  h2 { margin: 0 0 8px; font: 400 32px/1.25 var(--title); color: var(--paper); }
+  p { margin: 6px 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
+  .small { font-size: 14px; opacity: .85; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mode { border: 0; border-radius: 26px; padding: 10px 8px 14px; color: var(--ink); display: flex; flex-direction: column; align-items: center; background: linear-gradient(180deg, #e6f2ff, var(--blue)); box-shadow: 0 6px 0 rgba(20, 12, 40, .5); }
+  .mode.wild { background: linear-gradient(160deg, #ffe58a, #ff9ec0 60%, #c9a7ff); }
+  .mode:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(20, 12, 40, .5); }
+  .mode canvas { width: 100%; max-width: 150px; height: auto; aspect-ratio: 1; display: block; }
+  .mode b { font: 400 27px/1.2 var(--title); } .mode small { font-size: 14px; line-height: 1.35; margin-top: 3px; }
+  .panel { width: min(430px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 18px; text-align: center; }
+  .sw { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: none; font-size: 16px; padding: 6px 10px; margin-top: 12px; }
+  .sw i { flex: none; width: 48px; height: 28px; border-radius: 99px; background: rgba(255,255,255,.22); position: relative; transition: background .2s; } .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .sw[aria-checked=true] i { background: #4fb98a; } .sw[aria-checked=true] i::after { left: 23px; }
+  .link { background: none; border: 0; min-height: 44px; padding: 6px 12px; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
+  .btn { display: block; width: 100%; min-height: 56px; margin-top: 12px; border: 0; border-radius: 999px; background: linear-gradient(135deg, var(--gold), var(--rose)); color: var(--ink); font: 400 24px/1.2 var(--title); }
+  #err { color: #ffc2c9; font-weight: 600; }
+  #endScreen { justify-content: flex-end; }
+  .hold { position: relative; overflow: hidden; width: 100%; min-height: 52px; border: 1px solid var(--line); border-radius: 99px; background: transparent; font-size: 16px; margin-top: 10px; touch-action: none; }
+  .hold span { position: relative; } .hold::before { content: ""; position: absolute; inset: 0; background: rgba(255, 216, 107, .4); transform: scaleX(0); transform-origin: left; transition: transform .15s; } .hold.on::before { transform: scaleX(1); transition: transform 1.2s linear; }
+  .spin { width: 44px; height: 44px; margin: 4px auto 10px; border-radius: 50%; border: 5px solid rgba(255,255,255,.2); border-top-color: var(--gold); animation: sp .9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  @media (max-height: 560px) { h1 { font-size: 38px; margin-bottom: 8px; } .mode { flex-direction: row; justify-content: center; gap: 10px; text-align: left; padding: 8px; } .mode canvas { width: 84px; } .mode small { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<video id="cam" playsinline muted></video>
+<div class="icons" id="icons" hidden>
+  <button class="icon" id="muteBtn" aria-label="声音"></button>
+  <button class="icon" id="pauseBtn" aria-label="暂停"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+</div>
+<div class="tip" id="tip" role="status"><span></span></div>
+<div class="lost" id="lost" hidden></div>
+
+<div class="screen" id="startScreen">
+  <div class="col">
+    <h1>跳跳接星星</h1>
+    <div class="modes">
+      <button class="mode" id="calmBtn"><canvas width="300" height="300"></canvas><b>正常模式</b><small>一颗一颗接</small></button>
+      <button class="mode wild" id="wildBtn"><canvas width="300" height="300"></canvas><b>疯子模式</b><small>越疯星星越多</small></button>
+    </div>
+    <p id="err" hidden></p>
+    <p class="small" style="margin-top:16px">手机立稳，人离开两三步，头顶留点空。旁边别放东西，穿不滑的鞋或者光脚。</p>
+    <p class="small" id="noVoice" hidden>这台手机没有中文语音，请大人念给小朋友听。</p>
+    <button class="sw" id="jumpSw" role="switch" aria-checked="false"><i></i><span>不跳，只用手接</span></button><br>
+    <button class="link" id="touchBtn">不开摄像头，用手指点</button>
+    <p class="small">画面只在手机里识别，不会上传。</p>
+  </div>
+</div>
+<div class="screen dim" id="loadScreen" hidden><div class="panel" style="margin:auto"><div class="spin"></div><p id="loadText"></p></div></div>
+<div class="screen dim" id="pauseScreen" hidden><div class="panel" style="margin:auto"><h2>歇一下</h2><button class="btn" id="goOn">继续</button><button class="link" id="quitBtn">今天先不玩了</button></div></div>
+<div class="screen" id="endScreen" hidden>
+  <div class="panel"><h2 id="endTitle"></h2><p id="endText"></p><button class="hold" id="againBtn"><span>大人长按，再玩一次</span></button></div>
+</div>
+
+<script src="../lib/beat.js"></script>
+<script src="voice.js?v=1"></script>
+<script src="sound.js?v=1"></script>
+<script src="art.js?v=1"></script>
+<script src="track.js?v=1"></script>
+<script src="game.js?v=1"></script>
+<script>if (location.hash.startsWith("#test-bot")) { const s = document.createElement("script"); s.src = "test.js?v=1"; s.async = false; document.body.appendChild(s); }</script>
+<script type="module">
+  const $ = (id) => document.getElementById(id), cv = $("cv"), g = cv.getContext("2d"), video = $("cam");
+  const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a);
+  const ICON = { on: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l4 5M21 9.5l-4 5"/></svg>' };
+  let W = 0, H = 0, safe = 0, paused = false, stream = null, landmarker = null, lastV = -1, lock = null, picNo = +get("star-kids-count", "0") || 0, endT = 0, tipT = 0, lateT = 0;
+  let flights = [], sparks = [], pops = [], lit = 0;
+
+  const track = KidTrack.create();
+  function tip(text) { const e = $("tip"); if (!text) { e.classList.remove("show"); return; } e.firstElementChild.textContent = text; e.classList.add("show"); clearTimeout(tipT); tipT = setTimeout(() => e.classList.remove("show"), 1600 + text.length * 170); }
+  const card = () => { const s = Math.min(92, H * 0.22); return { x: 12, y: safe + 10, s }; };
+  const game = StarKids.create({
+    track, sfx: (n, k) => { KidSound.play(n, k); if (n === "tiny" || n === "boom") return; },
+    say: (t, p) => { Voice.say(t, p); if (p > 1 || !$("tip").classList.contains("show")) tip(t); },
+    onLight: (i, s) => { const c = card(), d = KidArt.dot(picNo, i, c.x + 6, c.y + 6, c.s - 12); flights.push({ x0: s.x, y0: s.y, x1: d.x, y1: d.y, r: s.r, look: s.look, t: 0, i }); burst(s.x, s.y, s.look === "big" ? 60 : 18, s.look === "hand" ? "#8cc4ff" : "#ffd86b"); if (navigator.vibrate) try { navigator.vibrate(18); } catch {} },
+    onYay: () => { for (let i = 0; i < 6; i++) setTimeout(() => burst(rnd(0.12, 0.88) * W, rnd(0.12, 0.55) * H, 26, KidArt.TINY[i % 5]), i * 130); },
+    onEnd: finish,
+  });
+
+  function resize() {
+    const d = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0);
+    safe = parseFloat(getComputedStyle($("icons")).top) - 10 || 0; game.resize(W, H, safe + 6); track.reset();
+  }
+  addEventListener("resize", resize); resize();
+
+  // ---------- 开始页 ----------
+  let noJump = get("star-kids-nojump", "0") === "1"; const paintSw = () => $("jumpSw").setAttribute("aria-checked", String(noJump)); paintSw();
+  $("jumpSw").onclick = () => { noJump = !noJump; put("star-kids-nojump", noJump ? "1" : "0"); paintSw(); };
+  const paintVoice = () => ($("noVoice").hidden = !Voice.none()); paintVoice(); setTimeout(paintVoice, 1500); try { speechSynthesis.addEventListener("voiceschanged", paintVoice); } catch {}
+  const icon = () => ($("muteBtn").innerHTML = Voice.muted ? ICON.off : ICON.on); icon(); $("muteBtn").onclick = () => { KidSound.mute(!Voice.muted); icon(); };
+  Voice.onBlocked = () => { if (!$("icons").hidden && !Voice.muted && !Voice.none()) tip("点一下屏幕，打开声音"); };
+
+  // ---------- 摄像头 ----------
+  const fail = (t) => { $("loadScreen").hidden = true; $("startScreen").hidden = false; $("err").hidden = false; $("err").textContent = t; Voice.hush(); };
+  async function openCamera() {
+    $("err").hidden = true; $("startScreen").hidden = true; $("loadScreen").hidden = false; $("loadText").textContent = "正在打开摄像头";
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); video.srcObject = stream; await video.play(); }
+    catch { stopCamera(); fail("摄像头没打开。允许摄像头后再点一次，或者用手指点。"); return false; }
+    if (landmarker) return true; $("loadText").textContent = "星星马上就来";
+    try {
+      const base = new URL("../mp/", location.href).href, vision = await import(base + "vision_bundle.mjs"), files = await vision.FilesetResolver.forVisionTasks(base.replace(/\/$/, "")), buf = new Uint8Array(await (await fetch(base + "pose_model.wasm")).arrayBuffer());
+      const opt = (delegate) => ({ baseOptions: { modelAssetBuffer: buf, delegate }, runningMode: "VIDEO", numPoses: 1, minPoseDetectionConfidence: 0.45, minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.35 });
+      try { landmarker = await vision.PoseLandmarker.createFromOptions(files, opt("GPU")); } catch { landmarker = await vision.PoseLandmarker.createFromOptions(files, opt("CPU")); }
+      return true;
+    } catch (e) { console.error(e); stopCamera(); fail("识别没加载成功。刷新再试，或者用手指点。"); return false; }
+  }
+  function stopCamera() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+  const mapper = (vw, vh) => { const s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s; return (p) => ({ x: (W - dw) / 2 + (1 - p.x) * dw, y: (H - dh) / 2 + p.y * dh }); };
+  function look(now) {
+    if (window.__feed) { const f = window.__feed(now); if (f) track.feed(f.lm, mapper(f.vw, f.vh), now); return; } // 测试用的假骨架
+    if (!stream || !landmarker || video.readyState < 2 || video.currentTime === lastV) return; lastV = video.currentTime;
+    let r; try { r = landmarker.detectForVideo(video, now); } catch { return; } const lm = r.landmarks && r.landmarks[0]; if (lm) track.feed(lm, mapper(video.videoWidth, video.videoHeight), now);
+  }
+
+  // ---------- 开始 / 结束 ----------
+  async function keepAwake() { try { lock = await navigator.wakeLock.request("screen"); } catch {} }
+  let wildNow = false, touchNow = false;
+  function begin() { for (const k of ["startScreen", "loadScreen", "endScreen", "pauseScreen"]) $(k).hidden = true; $("icons").hidden = false; paused = false; flights = []; sparks = []; lit = 0; endT = 0; clearTimeout(lateT); track.reset(); KidSound.start(); keepAwake(); game.start({ wild: wildNow, touch: touchNow, noJump }); }
+  async function go(wild, touch) { wildNow = wild; touchNow = touch; Beat.init(); Voice.say(wild ? "疯起来咯！" : "跳跳接星星！", 3); if (touch || window.__feed || await openCamera()) begin(); }
+  let touchPick = false; const setTouch = (v) => { touchPick = v; $("touchBtn").textContent = v ? "改回用摄像头" : "不开摄像头，用手指点"; };
+  $("calmBtn").onclick = () => go(false, touchPick); $("wildBtn").onclick = () => go(true, touchPick); $("touchBtn").onclick = () => setTouch(!touchPick);
+  function leave() { game.stop(); Voice.hush(); KidSound.stop(); stopCamera(); tip(""); $("icons").hidden = $("lost").hidden = true; $("endScreen").hidden = $("pauseScreen").hidden = true; $("startScreen").hidden = false; paused = false; endT = 0; try { lock && lock.release(); } catch {} }
+  function finish() {
+    endT = 0.001; $("lost").hidden = true; $("icons").hidden = true; stopCamera(); KidSound.play("end"); const S = KidArt.SKY[picNo % KidArt.SKY.length], n = picNo + 1; put("star-kids-count", n);
+    Voice.say(`看，${S.name}亮起来啦！你真棒！`, 3); tip(""); const first = picNo;
+    setTimeout(() => { if (endT && picNo === first) Voice.say("星星要睡觉啦。我们也歇一歇，喝口水吧。拜拜！", 3); }, 4600);
+    lateT = setTimeout(() => { $("endTitle").textContent = `${S.name}亮起来啦`; $("endText").textContent = [`这是第 ${n} 个星座`, game.small ? `还接了 ${game.small} 颗小星星` : ""].filter(Boolean).join("，"); $("endScreen").hidden = false; try { lock && lock.release(); } catch {} }, 5200);
+  }
+  // 长按才能再来：小手指点一下不会又开一局
+  let holdT = 0; const again = $("againBtn"), up = () => { clearTimeout(holdT); again.classList.remove("on"); }, reopen = () => { up(); picNo = +get("star-kids-count", "0") || 0; lit = 0; leave(); };
+  again.addEventListener("pointerdown", () => { again.classList.add("on"); holdT = setTimeout(reopen, 1200); }); for (const e of ["pointerup", "pointerleave", "pointercancel"]) again.addEventListener(e, up); again.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.repeat) reopen(); });
+  function pause(on) { if (on && ($("icons").hidden || paused || !$("loadScreen").hidden)) return; paused = on; $("pauseScreen").hidden = !on; if (on) { Voice.hush(); Beat.pause(); } else { Beat.resume(); keepAwake(); } }
+  $("pauseBtn").onclick = () => pause(true); $("goOn").onclick = () => { pause(false); Voice.say(game.tip, 2); }; $("quitBtn").onclick = () => { Beat.resume(); leave(); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { pause(true); Voice.hush(); } });
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  addEventListener("pointerdown", (e) => { if (Voice.blocked && !$("icons").hidden && !paused) Voice.say(game.tip, 3); if (e.target === cv && !$("icons").hidden) game.tap(e.clientX, e.clientY); });
+  cv.addEventListener("pointermove", (e) => { if (game.touch && game.wild && e.buttons) game.tap(e.clientX, e.clientY); });
+
+  // ---------- 画 ----------
+  function burst(x, y, n, c) { for (let i = 0; i < n && sparks.length < 260; i++) { const a = rnd(0, 7), v = rnd(80, 320); sparks.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, t: 0, life: rnd(0.5, 1.1), c: Math.random() < 0.3 ? "#fff" : c, r: rnd(2, 5) }); } }
+  const twinkle = Array.from({ length: 46 }, () => ({ x: Math.random(), y: Math.random() * 0.75, s: rnd(0.5, 1.9), p: rnd(0, 6) }));
+  let hue = 0, E = 0;
+  function draw(t, dt) {
+    const live = game.phase !== "idle" && game.phase !== "end"; E += ((live && game.wild ? game.energy : 0) - E) * Math.min(1, dt * 3); hue = (hue + dt * (10 + E * 50)) % 360;
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#1d1840"); bg.addColorStop(0.55, "#4b3a7d"); bg.addColorStop(1, "#c4789e"); g.globalAlpha = 1; g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    if (live && video.readyState >= 2 && video.srcObject) { const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s; g.save(); g.globalAlpha = 0.55; g.translate(W, 0); g.scale(-1, 1); g.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); g.restore(); g.fillStyle = "rgba(40, 25, 80, .22)"; g.fillRect(0, 0, W, H); }
+    if (E > 0.03) { const a = g.createLinearGradient(0, 0, W, H); for (let i = 0; i <= 4; i++) a.addColorStop(i / 4, `hsla(${(hue + i * 60) % 360}, 90%, 65%, ${0.34 * E})`); g.fillStyle = a; g.fillRect(0, 0, W, H); } // 越疯，天空越彩
+    g.fillStyle = "#fff4c9"; for (const s of twinkle) { g.globalAlpha = 0.35 + 0.35 * Math.sin(t * 0.0015 + s.p); g.beginPath(); g.arc(s.x * W, s.y * H, s.s, 0, 7); g.fill(); } g.globalAlpha = 1;
+    if (live) drawPlay(t, dt); else if (game.phase === "end") drawEnd(t, dt); else if (!$("startScreen").hidden) { KidArt.bunny(g, W * 0.12, H + 6, Math.min(110, H * 0.14), "wave", t); }
+    sparks = sparks.filter((p) => (p.t += dt) < p.life); for (const p of sparks) { p.vy += 340 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = 1 - p.t / p.life; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); } g.globalAlpha = 1;
+  }
+  function drawPlay(t, dt) {
+    const seen = track.seen(t, 500), b = track.b;
+    if (seen && b && !game.touch) {
+      g.lineCap = "round"; g.lineWidth = Math.max(5, b.sw * 0.09); g.strokeStyle = game.wild ? `hsla(${hue}, 95%, 82%, .55)` : "rgba(255,240,250,.38)"; for (const [p, q] of track.lines) { g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(q.x, q.y); g.stroke(); }
+      for (const k of ["hl", "hr", "fl", "fr"]) { const p = track.parts[k]; if (!p || t - p.t > 260) continue; const r = clamp(b.sw * 0.3, 22, 48), foot = k[0] === "f", q = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, r); q.addColorStop(0, "rgba(255,255,255,.95)"); q.addColorStop(0.4, foot ? "rgba(143,240,196,.6)" : "rgba(140,196,255,.6)"); q.addColorStop(1, "rgba(140,196,255,0)"); g.fillStyle = q; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill(); if (game.wild && p.moved > 0.5 && sparks.length < 160) { sparks.push({ x: p.x, y: p.y, vx: rnd(-40, 40), vy: rnd(-60, 10), t: 0, life: 0.5, c: KidArt.TINY[Math.floor(Math.random() * 5)], r: rnd(2, 4.5) }); } }
+    }
+    for (const q of game.rings) { g.globalAlpha = 1 - q.t / 0.42; g.strokeStyle = "#fff6cf"; g.lineWidth = 9 * (1 - q.t / 0.45) + 2; g.beginPath(); g.arc(q.x, q.y, q.r, 0, 7); g.stroke(); g.globalAlpha = 1; }
+    for (const s of game.tiny) { if (s.got != null) { const k = clamp(s.got / 0.3, 0, 1); g.globalAlpha = 1 - k; KidArt.tiny(g, { ...s, r: Math.round(s.r * (1 + k * 1.2)) }, t); if (s.got > 0 && !s.spark) { s.spark = 1; burst(s.x, s.y, 5, KidArt.TINY[s.c]); } g.globalAlpha = 1; } else KidArt.tiny(g, game.frozen ? { ...s, x: s.x + Math.sin(t / 90 + s.spin) * 1.2 } : s, game.frozen ? 0 : t); }
+    for (const s of game.stars) { const a = Math.min(1, s.t / 0.3), pop = 1 + 0.35 * Math.sin(a * Math.PI) * (a < 1 ? 1 : 0), bob = s.kind === "jump" ? Math.sin(t / 260) * s.r * 0.1 : 0; g.globalAlpha = a; KidArt.star(g, { ...s, y: s.y + bob, r: s.r * a * pop }, t); g.globalAlpha = 1; if (s.kind === "jump") arrows(s.x, s.y + s.r * 1.75, s.r, t); }
+    const B = game.big; if (B) { const r = B.r * (1 + B.n * 0.07) * (1 + B.bump * 0.18) * Math.min(1, B.t / 0.5); KidArt.star(g, { x: B.x, y: B.y, r, look: "big" }, t); for (let i = 0; i < B.max; i++) { const x = B.x + (i - (B.max - 1) / 2) * r * 0.32, y = B.y + r * 1.5; g.fillStyle = i < B.n ? "#ffd86b" : "rgba(255,255,255,.4)"; g.beginPath(); g.arc(x, y, r * 0.11, 0, 7); g.fill(); } }
+    // 左上角：正在点亮的星座
+    const c = card(); g.fillStyle = "rgba(38,26,58,.62)"; g.beginPath(); g.roundRect(c.x, c.y, c.s, c.s, 18); g.fill(); KidArt.sky(g, picNo, c.x + 6, c.y + 6, c.s - 12, lit, t);
+    fly(dt, t);
+    const bs = clamp(H * 0.15, 78, 124); KidArt.bunny(g, W - bs * 0.46, H - 16 - parseFloat(getComputedStyle($("tip")).bottom) + 18, bs, game.guide, t);
+    const low = !game.touch && game.unseen > 1.2; if ($("lost").hidden === low) { $("lost").hidden = !low; } if (low) { const s = game.unseen > 10 ? "往后退一点，\n让头和手都露出来" : "我看不到你啦"; if ($("lost").textContent !== s) $("lost").textContent = s; }
+  }
+  function arrows(x, y, r, t) { g.strokeStyle = "#ffd86b"; g.lineWidth = r * 0.16; g.lineCap = g.lineJoin = "round"; for (let i = 0; i < 2; i++) { const k = (t / 700 + i / 2) % 1; g.globalAlpha = Math.sin(k * Math.PI) * 0.9; const yy = y + r * 0.7 * (1 - k); g.beginPath(); g.moveTo(x - r * 0.3, yy + r * 0.22); g.lineTo(x, yy); g.lineTo(x + r * 0.3, yy + r * 0.22); g.stroke(); } g.globalAlpha = 1; }
+  function fly(dt, t) { for (const f of flights) { f.t += dt / 0.75; const k = Math.min(1, f.t), e = k * k * (3 - 2 * k), x = f.x0 + (f.x1 - f.x0) * e, y = f.y0 + (f.y1 - f.y0) * e - Math.sin(e * Math.PI) * 60; KidArt.star(g, { x, y, r: f.r * (1 - e) + 5, look: f.look }, t); if (k >= 1) { lit = Math.max(lit, f.i + 1); burst(f.x1, f.y1, 5, "#fff6cf"); } } flights = flights.filter((f) => f.t < 1); }
+  function drawEnd(t, dt) {
+    endT += dt; const n = KidArt.SKY[picNo % KidArt.SKY.length].pts.length, c = card(), room = $("endScreen").hidden ? H * 0.74 : $("endScreen").firstElementChild.getBoundingClientRect().top - 14, s1 = Math.min(W * 0.8, room * 0.84, 460), k = clamp((endT - 0.7) / 1.1, 0, 1), e = k * k * (3 - 2 * k), s = c.s + (s1 - c.s) * e, x = c.x + ((W - s1) / 2 - c.x) * e, y = c.y + (safe + 12 + (room - safe - 12 - s1) / 2 - c.y) * e;
+    fly(dt, t); KidArt.sky(g, picNo, x + s * 0.06, y + s * 0.06, s * 0.88, endT > 0.75 ? n : lit, t, clamp((endT - 1.9) / 0.8, 0, 1)); if (endT > 1.9 && !flights.boom) { flights.boom = 1; for (let i = 0; i < 4; i++) burst(rnd(0.2, 0.8) * W, rnd(0.1, 0.5) * H, 22, KidArt.TINY[i]); }
+    if ($("endScreen").hidden) KidArt.bunny(g, W / 2, H - 24, clamp(H * 0.17, 90, 140), endT > 4.6 ? "sleep" : "party", t);
+  }
+
+  // 开始页两个按钮上的小画
+  for (const [id, mode] of [["calmBtn", "jump"], ["wildBtn", "party"]]) { const c = $(id).firstElementChild, q = c.getContext("2d"); q.scale(3, 3); if (mode === "jump") { KidArt.star(q, { x: 24, y: 40, r: 11, look: "hand" }, 0); KidArt.star(q, { x: 74, y: 24, r: 13, look: "jump" }, 0); KidArt.bunny(q, 48, 97, 62, "jump", 330); } else { [[12, 22, 0], [32, 10, 2], [58, 14, 3], [84, 12, 1], [90, 38, 2], [10, 52, 4], [88, 66, 0], [14, 80, 3]].forEach(([x, y, i]) => KidArt.tiny(q, { x, y, r: 6.5, c: i, spin: i }, 0)); KidArt.bunny(q, 50, 95, 74, "party", 200); } }
+
+  try { document.fonts.load("40px KuaiLe", "跳跳接星星"); } catch {}
+  let last = performance.now();
+  const mood = () => (game.phase === "wild" ? "wild" : game.phase === "freeze" ? (game.frozen ? "frozen" : "wild") : game.phase === "rest" || game.phase === "end" ? "calm" : "play");
+  function frame(now, dt) { look(now); game.update(dt, now); if (game.unseen > 75) leave(); }
+  function loop(now) { const dt = clamp((now - last) / 1000, 0, 0.05); last = now; if (!paused) { frame(now, dt); if (game.phase !== "idle" && $("startScreen").hidden) KidSound.pump(mood()); } draw(now, paused ? 0 : dt); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+  if (window.__bot) window.__bot({ game, track, frame, draw, go, begin, set: (o) => { if (o.pic != null) picNo = o.pic; if (o.paused != null) paused = o.paused; }, stopLoop: () => { paused = true; draw = () => {}; }, setMode: (w, tch) => { wildNow = w; touchNow = tch; } });
+</script>
+</body>
+</html>
