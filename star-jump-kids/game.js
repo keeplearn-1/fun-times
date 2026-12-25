@@ -183,7 +183,7 @@
       } else if (G.phase === "rest") {
         tinyMove(dt, false); if (step.t > step.len) next();
       } else if (G.phase === "big") {
-        const B = G.big; B.t += dt; B.idle += dt; B.cool -= dt; B.bump = Math.max(0, B.bump - dt * 3); help = Math.max(help, B.idle > 4 ? 0.6 : 0.3); T.easy = Math.max(help, clamp((B.idle - 3) / 3, 0, 1));
+        tinyMove(dt, hop); const B = G.big; B.t += dt; B.idle += dt; B.cool -= dt; B.bump = Math.max(0, B.bump - dt * 3); help = Math.max(help, B.idle > 4 ? 0.6 : 0.3); T.easy = Math.max(help, clamp((B.idle - 3) / 3, 0, 1));
         const r = B.r * (1 + B.n * 0.07); B.x += (clamp(b.x, r + 6, G.W - r - 6) - B.x) * Math.min(1, dt * 2); const y = Math.max(G.top + r * 1.05 + 4, headTop(b) - r - b.sw * 0.12); B.y += (y - B.y) * Math.min(1, dt * 2.2);
         if (B.cool <= 0 && (hop || touched({ x: B.x, y: B.y, r, kind: "big" }) || (B.idle > (B.auto ? 3 : 11) && (B.auto = 1)))) {
           B.n = Math.min(B.max, B.n + (B.t > 20 ? 2 : 1)); B.cool = G.wild ? 0.34 : 0.5; B.idle = 0; B.bump = 1; h.sfx("big", B.n); if (B.n < B.max) say(`${CNT[B.n]}！`, 3);

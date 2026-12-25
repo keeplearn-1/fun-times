@@ -114,6 +114,7 @@ footer { margin:30px 4px 0; color:var(--dim); font-size:13px; text-align:center;
 const GROUPS = [
   { title: "给小朋友玩", note: "一局两三分钟，做完自己打烊", games: [
     ["fruit-salad", "水果沙拉店", "挥手切水果，做满三碗沙拉", "🥗", "#e3f3dc", "手臂肩膀 手眼反应"],
+    ["star-jump-kids", "跳跳接星星 小朋友版", "跳一跳、抓一抓，点亮一个星座，会说话", "🐰", "#e6e4ff", "腿 心肺 手眼反应"],
   ]},
   { title: "全身动起来", note: "开摄像头，人站远一点", games: [
     ["punch-bubbles", "拳击打泡泡", "出拳打破四面飞来的泡泡", "🥊", "#ffe0d9", "手臂肩膀 心肺 手眼反应"],
@@ -192,6 +193,7 @@ const BEST = {
   "gesture-challenge": () => pts(readNum("keli-gesture-best")),
   "reach-stars": () => pts(readNum("keli-stars-best")),
   "one-leg-balance": () => pts(maxOf("keli-balance-best")),
+  "star-jump-kids": () => { const n = readNum("star-kids-count"); return n > 0 ? `点亮 ${n} 个星座` : ""; },
   "star-jump": () => pts(maxOf("keli-starjump2-best", "keli-starjump-rhythm-")),
   "archery": () => pts(maxOf("keli-archery-best-")),
   "naughty-cat": () => { const n = readNum("naughtyCatBest"); return n > 0 ? "最好 " + Math.round(n) + "%" : ""; },
