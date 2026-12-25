@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), HOLD = 260;
-  const VIEW = { w: 5.4, h: 6.6 }; // how much of the room the screen shows, in shoulder widths
+  const VIEW = { w: 5.2, h: 7.6 }; // how much of the room the screen shows, in shoulder widths
   const PARTS = ["lh", "rh", "lf", "rf", "lk", "rk", "le", "re", "head", "hip"];
   function create() {
     const T = { parts: {}, sw: 0, view: null, c: null, seenAt: -1e9 };
