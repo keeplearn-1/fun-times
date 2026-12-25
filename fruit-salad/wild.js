@@ -60,7 +60,7 @@
       f.gone = true; G.stat.cut++; combo = G.T - comboT < 0.7 ? combo + 1 : 1; comboT = G.T; pup.wow = 0.4; juice(f.x, f.y, f.gold ? "#ffd334" : JUICE(f.kind), 13, 380);
       if (G.T - sliceT > 0.05) { sliceT = G.T; S.sfx.slice(); S.sfx.count(Math.min(combo, 14)); }
       for (const s of [-1, 1]) if (halves.length < 60) halves.push({ kind: f.kind, r: f.r, x: f.x, y: f.y, ang, rot: f.rot, s, t: 0, vx: -Math.sin(ang) * s * 240 + rand(-60, 60), vy: Math.cos(ang) * s * 200 - 220, spin: s * rand(1, 4) });
-      if (combo >= 3) { const w = words.find((q) => q.combo); if (w) Object.assign(w, { text: combo + " 连切！", x: clamp(f.x, 90, G.W - 90), y: f.y, t: Math.min(w.t, 0.12), size: Math.min(64, 34 + combo * 2) }); else { word(f.x, f.y, combo + " 连切！", "#ffe27a", 40); words[words.length - 1].combo = true; } }
+      if (combo >= 3) { const w = words.find((q) => q.combo); if (w) Object.assign(w, { text: combo + " 连切！", x: clamp(f.x, 175, G.W - 175), y: f.y, t: Math.min(w.t, 0.12), size: Math.min(64, 34 + combo * 2) }); else { word(clamp(f.x, 175, G.W - 175), f.y, combo + " 连切！", "#ffe27a", 40); words[words.length - 1].combo = true; } }
       if (f.gold) { S.sfx.multi(); for (let i = 0; i < 3; i++) if (fruits.length < TUNE.max + 6) fruits.push(make(pick(KINDS), { x: f.x, y: f.y, vx: rand(-200, 200), vy: -G.H * rand(0.55, 0.8), g: G.H * 0.9, up: true, safe: 0.35 })); }
       if (G.stat.cut % 30 === 0) speak(pick(["哇，好厉害！", "切得好快！", "太疯啦！"]), 6);
     }
