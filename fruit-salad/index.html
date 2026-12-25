@@ -41,7 +41,7 @@
   .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); transition: left .2s; }
   .sw[aria-checked=true] i { background: var(--teal); } .sw[aria-checked=true] i::after { left: 27px; background: #fff; }
   .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .mode { border: 3.5px solid var(--ink); border-radius: 20px; background: #fff; padding: 10px 6px 11px; min-height: 84px; font: 400 23px/1.25 var(--title); opacity: .62; } .mode small { display: block; margin-top: 3px; font: 400 13px/1.4 var(--body); }
+  .mode { border: 3.5px solid var(--ink); border-radius: 20px; background: #fff; padding: 10px 6px 11px; min-height: 84px; font: 400 23px/1.25 var(--title); opacity: .78; } .mode small { display: block; margin-top: 3px; font: 400 13px/1.4 var(--body); }
   .mode[aria-checked=true] { background: var(--sun); opacity: 1; box-shadow: 0 4px 0 var(--ink); }
   .btn { display: block; width: 100%; min-height: 58px; margin-top: 12px; border: 3.5px solid var(--ink); border-radius: 999px; background: var(--coral); color: #fff; font: 400 26px/1.2 var(--title); box-shadow: 0 5px 0 var(--ink); }
   .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); }
@@ -104,14 +104,14 @@
 </div>
 
 <script src="../lib/pup.js"></script>
-<script src="art.js?v=060006"></script>
-<script src="sound.js?v=060006"></script>
-<script src="detect.js?v=060006"></script>
-<script src="swipe.js?v=060006"></script>
-<script src="game.js?v=060006"></script>
-<script src="body.js?v=060006"></script>
-<script src="wild.js?v=060006"></script>
-<script>if (location.hash.startsWith("#test-bot")) { const s = document.createElement("script"); s.src = "test.js?v=060006"; s.async = false; document.body.appendChild(s); }</script>
+<script src="art.js?v=060350"></script>
+<script src="sound.js?v=060350"></script>
+<script src="detect.js?v=060350"></script>
+<script src="swipe.js?v=060350"></script>
+<script src="game.js?v=060350"></script>
+<script src="body.js?v=060350"></script>
+<script src="wild.js?v=060350"></script>
+<script>if (location.hash.startsWith("#test-bot")) { const s = document.createElement("script"); s.src = "test.js?v=060350"; s.async = false; document.body.appendChild(s); }</script>
 <script type="module">
   const $ = (id) => document.getElementById(id), cv = $("cv"), g = cv.getContext("2d"), pip = $("pip"), pg = pip.getContext("2d"), video = $("cam");
   const ICON = { on: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l4 5M21 9.5l-4 5"/></svg>' };
