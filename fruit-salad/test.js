@@ -1,6 +1,27 @@
 // 只在网址带 #test-bot 时用：假骨架自己玩。#test-bot&stop=12 快进到第 12 秒停住（或 at=事件）；&free=1 不点单；&close=1 站得近；&lazy=1 常漏掉
+// #test-bot&wild=1 是抽风模式：who=crazy/slow/still/nolegs，at=freeze/held/fall/boom/bang/play/end
 (() => {
   "use strict";
+  // a whole-body fake child. o: move 0..1 (how wild), shake (tracker trembling), legs, obey (stops when the puppy looks), drop (how often the camera loses her)
+  window.__kid = (now, G, o) => {
+    const vw = o.vw || 480, vh = o.vh || 640, sw = o.sw || 62, frozen = G.phase === "freeze" && G.debug().ph > 1.9 && o.obey, st = window.__kid.s || (window.__kid.s = { t: 0, last: now, m: 1 }); st.m += ((frozen ? o.wob || 0 : 1) - st.m) * 0.12; st.t += (now - st.last) / 1000 * (frozen ? 0.35 : 1); st.last = now;
+    if (o.drop && Math.random() < o.drop * st.m) return null; const m = o.move * st.m, t = st.t, S = (f, p = 0) => Math.sin(t * f + p), n = () => (Math.random() + Math.random() - 1) * (o.shake || 0.02) * sw;
+    const jump = Math.abs(S(5.2)) * m * 0.9, spin = Math.max(0.12, 1 - Math.max(0, S(0.9)) * 1.1 * m), cx = vw / 2 + S(0.7, 1) * m * vw * 0.2 + (o.x || 0), cy = vh * (o.y || 0.4) - jump * sw, lm = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.05 }));
+    const put = (i, u, v, vis = 0.95) => { const x = cx + u * sw + n(), y = cy + v * sw + n(); lm[i] = { x: 1 - x / vw, y: y / vh, visibility: x < 0 || x > vw || y < 0 || y > vh ? 0.15 : vis }; };
+    for (const i of [0, 7, 8]) put(i, 0.12 * S(3) * m, -0.75);
+    const arm = (e, w, p, i, d, ph) => { const A = 1.25 + (S(7.5, ph) * 1.25 + S(3.1, ph) * 0.4) * m, ux = d * (0.5 * spin + Math.sin(A) * 0.75), uy = Math.cos(A) * 0.75, hx = ux + d * Math.sin(A + 0.5 * S(9, ph) * m) * 0.75, hy = uy + Math.cos(A + 0.5 * S(9, ph) * m) * 0.75; put(e, ux, uy, 0.85); put(w, hx, hy, 0.85); put(p, hx + d * 0.15, hy + 0.15, 0.8); put(i, hx + d * 0.15, hy + 0.15, 0.8); };
+    put(11, 0.5 * spin, 0); put(12, -0.5 * spin, 0); arm(13, 15, 17, 19, 1, 0); arm(14, 16, 18, 20, -1, 1.9);
+    if (o.legs !== false) { put(23, 0.33 * spin, 1.5); put(24, -0.33 * spin, 1.5); [[25, 27, 31, 1, 0], [26, 28, 32, -1, 3.1]].forEach(([k, a, f, d, ph]) => { const K = Math.max(0, S(4.3, ph)) * m, kx = d * (0.35 + K * 0.6), ky = 2.4 - K * 0.7; put(k, kx, ky); put(a, kx + d * K * 0.8, ky + 0.95 - K * 0.6); put(f, kx + d * (0.2 + K * 0.9), ky + 1.05 - K * 0.7); }); }
+    return { lm, vw, vh };
+  };
+  if (!location.hash.startsWith("#test-bot")) return;
+  const Q = new URLSearchParams(location.hash.slice(1));
+  if (Q.has("wild")) {
+    const who = { crazy: { move: 1, obey: 1, drop: 0.08 }, slow: { move: 0.22, obey: 1 }, still: { move: 0 }, nolegs: { move: 0.8, legs: false, sw: 130, y: 0.6, obey: 1 } }[Q.get("who") || "crazy"], at = Q.get("at"); let last = -1; window.__after = +Q.get("d") || 0;
+    window.__feed = (now) => { const G = window.__salad; if (!G || now - last < 40) return null; last = now; return window.__kid(now, G, who); };
+    if (at || Q.has("stop")) window.__when = (G, sec) => { const d = G.debug(), n = +(Q.get("n") || 1); if (!at) return sec >= +Q.get("stop"); return { freeze: G.phase === "freeze" && d.round === n, held: G.phase === "freeze" && d.still > 1, fall: G.stat.falls >= n, boom: G.phase === "boom", bang: !!(d.big && d.big.done), play: G.phase === "play" && d.round === n - 1, end: G.phase === "end" }[at]; };
+    return;
+  }
   const q = new URLSearchParams(location.hash.slice(1)), near = !q.has("close"), lazy = q.has("lazy"), vw = 480, vh = 640, hands = [{ x: -1, y: 1.4 }, { x: 1, y: 1.4 }];
   const P = near ? { x: 240, y: 430, sw: 118 } : { x: 220, y: 480, sw: 190 };
   let at = -1;
