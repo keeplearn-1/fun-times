@@ -14,7 +14,7 @@
     [[13, 15, 17, 19, -1], [14, 16, 18, 20, 1]].forEach(([e, w, p, i, s], k) => { const X = P.x + hands[k].x * P.sw, Y = P.y + hands[k].y * P.sw, ok = X > 0 && X < vw && Y > 0 && Y < vh ? 0.9 : 0.1; lm[e] = pt((X + P.x + s * P.sw / 2) / 2 + s * 8, (Y + P.y) / 2 + 14); lm[w] = lm[p] = lm[i] = pt(X, Y, ok); });
     return { lm, vw, vh };
   };
-  // stop=秒，或者 at=steal/catch/flee/wet/ready/turn/serve/chop/last/burst（可加 n=第几碗 0-2），再加 d=之后几秒
+  // stop=秒，或者 at=steal/catch/flee/wet/ready/turn/serve/chop/last/burst/hard/miss/top/side/pop/up（可加 n=第几碗 0-2），再加 d=之后几秒
   const at2 = q.get("at"), n = q.get("n"); window.__free = q.has("free"); window.__after = +q.get("d") || 0;
-  if (at2 || q.has("stop")) window.__when = (G, sec) => { if (!at2) return sec >= +q.get("stop"); if (n != null && G.bowlNo !== +n) return false; const d = G.debug(); return (d.pup && d.pup.mode === at2) || (d.melon && d.melon.step === at2 && G.phase === "melon") || (at2 === "melon" && G.phase === "melon") || G.phase === at2; };
+  if (at2 || q.has("stop")) window.__when = (G, sec) => { if (!at2) return sec >= +q.get("stop"); if (n != null && G.bowlNo !== +n) return false; const d = G.debug(); const F = d.fruits; if (at2 === "hard") return F.some((f) => f.hard && f.hits.length); if (at2 === "miss") return F.some((f) => f.scratch); if (["top", "side", "pop", "up"].includes(at2)) return F.some((f) => f.way === at2 && f.t > 1 && f.y > 0); return (d.pup && d.pup.mode === at2) || (d.melon && d.melon.step === at2 && G.phase === "melon") || (at2 === "melon" && G.phase === "melon") || G.phase === at2; };
 })();

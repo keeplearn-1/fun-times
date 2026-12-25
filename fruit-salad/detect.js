@@ -34,14 +34,19 @@
       [[15, 17, 19], [16, 18, 20]].forEach(([w, p, i], k) => {
         if (vis(w) < 0.22) return;
         const W = P(w), A = P(p), I = P(i), kx = (A.x + I.x) / 2, ky = (A.y + I.y) / 2, hx = W.x + (kx - W.x) * 1.5, hy = W.y + (ky - W.y) * 1.5;
-        T.hand(k, (hx - C.cx) / C.sw, (hy - C.sy) / C.sw, now);
+        // a hand below or beside the picture is only a guess, so it may be drawn but it cannot cut
+        const out = lm[w].y > 1 || lm[w].y < 0 || lm[w].x > 1 || lm[w].x < 0;
+        T.hand(k, (hx - C.cx) / C.sw, (hy - C.sy) / C.sw, now); if (T.hands[k]) T.hands[k].out = out;
       });
       return true;
     };
     // body units -> -1..1 inside the play area, 0 = shoulder line / body middle
     T.norm = (u, v) => ({ x: clamp(u < 0 ? u / T.reach.l : u / T.reach.r, -1.25, 1.25), y: clamp(v < 0 ? v / T.reach.up : v / T.reach.dn, -1.25, 1.5) });
     T.hand = (k, u, v, now) => {
-      const n = T.norm(u, v), h = T.hands[k];
+      const h = T.hands[k];
+      // steady the hand when it rests (trackers tremble a little), follow it exactly when it swings
+      if (h && now - h.at < HOLD && Math.hypot(u - h.u, v - h.v) < 2.6) { const q = Math.min(1, 0.4 + Math.hypot(u - h.u, v - h.v) / Math.max(0.02, (now - h.at) / 1000) * 0.22); u = h.u + (u - h.u) * q; v = h.v + (v - h.v) * q; }
+      const n = T.norm(u, v);
       if (h && now - h.at < HOLD + 60) {
         const dt = Math.max(0.012, (now - h.at) / 1000), step = Math.hypot(u - h.u, v - h.v), jump = step > 2.6 || step / dt > 24;
         h.speed = jump ? 0 : Math.max(step / dt, h.speed * 0.55); h.path = jump ? 0 : step; h.px = h.x; h.py = h.y; h.x = n.x; h.y = n.y; h.u = u; h.v = v; h.at = now; h.fresh = !jump; h.jump = jump;
