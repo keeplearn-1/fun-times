@@ -19,8 +19,6 @@
   button { font-family: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
   button:focus-visible, a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
   .bar { position: fixed; z-index: 4; left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 8px); display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
-  .who { background: var(--paper); border: 3px solid var(--ink); border-radius: 999px; padding: 5px 16px 6px; font: 400 22px/1.2 var(--title); }
-  .who.kid { background: var(--sun); } .who.big { background: #ff9c80; }
   .icons { display: flex; gap: 8px; pointer-events: auto; }
   .icon { width: 46px; height: 46px; border-radius: 50%; border: 3px solid var(--ink); background: var(--paper); display: grid; place-items: center; padding: 0; }
   .icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -61,7 +59,6 @@
 <canvas id="pip" hidden></canvas>
 
 <div class="bar" id="bar" hidden>
-  <div class="who" id="who"></div>
   <div class="dots" id="dots" aria-label="做好的沙拉"><i></i><i></i><i></i></div>
   <div class="icons">
     <button class="icon" id="muteBtn" aria-label="声音"></button>
@@ -74,9 +71,9 @@
 <div class="screen" id="startScreen">
   <div class="title"><h1>水果沙拉店</h1></div>
   <div class="panel">
-    <p>小厨师先切，大厨再补。三碗做完就打烊。</p>
+    <p>切水果，做三碗沙拉，就打烊。</p>
     <button class="sw" id="orderSw" role="switch" aria-checked="true"><span><b>客人点单</b><span id="orderNote"></span></span><i></i></button>
-    <p class="small">手机立在桌上，一次一个人。露出肩膀和手就行。</p>
+    <p class="small">手机立在桌上，露出肩膀和手就行。</p>
     <p id="err" hidden></p>
     <button class="btn" id="startBtn">开店</button>
     <button class="link" id="touchBtn">不开摄像头，用手指切</button>
@@ -101,11 +98,11 @@
 </div>
 
 <script src="../lib/pup.js"></script>
-<script src="art.js?v=022852"></script>
-<script src="sound.js?v=022852"></script>
-<script src="detect.js?v=022852"></script>
-<script src="game.js?v=022852"></script>
-<script>if (location.hash.startsWith("#test-bot")) { const s = document.createElement("script"); s.src = "test.js?v=022852"; s.async = false; document.body.appendChild(s); }</script>
+<script src="art.js?v=053125"></script>
+<script src="sound.js?v=053125"></script>
+<script src="detect.js?v=053125"></script>
+<script src="game.js?v=053125"></script>
+<script>if (location.hash.startsWith("#test-bot")) { const s = document.createElement("script"); s.src = "test.js?v=053125"; s.async = false; document.body.appendChild(s); }</script>
 <script type="module">
   const $ = (id) => document.getElementById(id), cv = $("cv"), g = cv.getContext("2d"), pip = $("pip"), pg = pip.getContext("2d"), video = $("cam");
   const ICON = { on: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/></svg>', off: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l4 5M21 9.5l-4 5"/></svg>' };
@@ -119,14 +116,13 @@
   let paused = false, stream = null, landmarker = null, lastV = -1, lastPip = 0, photo = null, lock = null;
   const game = SaladGame.create({
     sound: Sound, detect: det, toast,
-    onSwap: (role) => { setWho(role); $("dots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", game.allDone || i < game.bowlNo)); },
+    onBowl: () => { $("dots").querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", game.allDone || i < game.bowlNo)); },
     hud: (G, unseen) => {
       const el = $("lost"), show = unseen > 0.9; if (el.hidden === show) el.hidden = !show;
       if (show) { const t = unseen > 9 ? "也可以直接在屏幕上用手指切" : unseen > 4.5 ? "往后退一点，露出肩膀。\n看不到的话，把手机往下斜一点" : "我看不到你啦，回到镜头前"; if (el.textContent !== t) { el.textContent = t; el.style.whiteSpace = "pre-line"; } }
     },
     onEnd: (o) => finish(o),
   });
-  function setWho(role) { const w = $("who"); w.className = "who " + role; w.textContent = role === "kid" ? "小厨师" : "大厨"; }
 
   function resize() {
     const d = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0);
@@ -174,9 +170,9 @@
   function finish(o) {
     Sound.music(false); stopCamera(); $("bar").hidden = true; $("lost").hidden = true; try { lock && lock.release(); } catch {}
     const n = +get("fruit-salad-days", "0") + 1; put("fruit-salad-days", n); const d = new Date();
-    photo = Art.photo({ bowls: o.bowls, kid: o.kid, big: o.big, date: `${d.getMonth() + 1}月${d.getDate()}日` });
+    photo = Art.photo({ bowls: o.bowls, cut: o.cut, date: `${d.getMonth() + 1}月${d.getDate()}日` });
     photo.toBlob((b) => { photo.blob = b; $("shot").src = URL.createObjectURL(b); }, "image/png");
-    $("endText").textContent = [n > 1 ? `第 ${n} 次开店` : "", o.rescue ? `大厨补上了 ${o.rescue} 个` : "", o.shoo ? `赶走小狗 ${o.shoo} 次` : ""].filter(Boolean).join("，") || "今天辛苦啦"; $("endScreen").hidden = false;
+    $("endText").textContent = [n > 1 ? `第 ${n} 次开店` : "", o.shoo ? `赶走小狗 ${o.shoo} 次` : ""].filter(Boolean).join("，") || "今天辛苦啦"; $("endScreen").hidden = false;
   }
   $("saveBtn").onclick = async () => {
     if (!photo || !photo.blob) return; const d = new Date(), name = `今日沙拉-${d.getMonth() + 1}月${d.getDate()}日.png`, file = new File([photo.blob], name, { type: "image/png" });
@@ -196,7 +192,7 @@
   const icon = () => ($("muteBtn").innerHTML = Sound.muted ? ICON.off : ICON.on); icon(); $("muteBtn").onclick = () => { Sound.mute(); icon(); };
   document.addEventListener("contextmenu", (e) => { if (e.target.id !== "shot") e.preventDefault(); });
 
-  cv.addEventListener("pointerdown", (e) => { game.skipSwap(); game.pointer(e.clientX, e.clientY, true, performance.now()); });
+  cv.addEventListener("pointerdown", (e) => { game.skipReady(); game.pointer(e.clientX, e.clientY, true, performance.now()); });
   cv.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons || e.pressure > 0) game.pointer(e.clientX, e.clientY, false, performance.now()); });
 
   try { document.fonts.load('40px KuaiLe', "水果沙拉店"); } catch {}

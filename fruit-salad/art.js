@@ -167,7 +167,7 @@
     // melon wedges line the counter, bowls in front
     for (const x of [70, 385, 695, 1010]) fruit(g, "melon", x, 1050, 62, 0, "slice");
     o.bowls.forEach((b, i) => bowl(g, [205, 540, 875][i], 1240, 310, b));
-    g.fillStyle = "#fffaf0"; g.beginPath(); g.roundRect(70, 1290, 940, 112, 30); g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); g.fillStyle = INK; g.font = `44px ${FONT}`; g.fillText(`小厨师切了 ${o.kid} 个　大厨切了 ${o.big} 个`, 540, 1348);
+    g.fillStyle = "#fffaf0"; g.beginPath(); g.roundRect(70, 1290, 940, 112, 30); g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke(); g.fillStyle = INK; g.font = `44px ${FONT}`; g.fillText(`今天切了 ${o.cut} 个水果`, 540, 1348);
     return c;
   }
   window.Art = { F, CUST, INK, FONT, NUM, fruit, half, bowl, customer, chefHat, shop, photo, sprite };

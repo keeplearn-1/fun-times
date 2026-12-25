@@ -112,6 +112,9 @@ footer { margin:30px 4px 0; color:var(--dim); font-size:13px; text-align:center;
 <script>
 // 新游戏加在这里：[文件夹, 名字, 一句话, 图标, 底色, 练的部位（空格隔开，从 PARTS 里选）]
 const GROUPS = [
+  { title: "给小朋友玩", note: "一局两三分钟，做完自己打烊", games: [
+    ["fruit-salad", "水果沙拉店", "挥手切水果，做满三碗沙拉", "🥗", "#e3f3dc", "手臂肩膀 手眼反应"],
+  ]},
   { title: "全身动起来", note: "开摄像头，人站远一点", games: [
     ["punch-bubbles", "拳击打泡泡", "出拳打破四面飞来的泡泡", "🥊", "#ffe0d9", "手臂肩膀 心肺 手眼反应"],
     ["boxing-combo", "克里拳馆", "跟着卡片打直拳、勾拳和组合拳", "🥋", "#ffe6cf", "手臂肩膀 核心 心肺"],
@@ -136,9 +139,6 @@ const GROUPS = [
     ["snowman-yard", "堆雪人", "下蹲铲雪、侧弓步滚雪球、肘碰膝叠起来，接客人点单", "⛄", "#e4eeff", "腿 核心"],
     ["ski-slalom", "滑雪大回转", "侧弓步拐弯绕旗门，蹲低加速，肘碰膝跳雪坡", "⛷️", "#dcecff", "腿 核心 心肺"],
     ["balloon-post", "热气球邮差", "踮脚升、下蹲降，找对方向的风把信送到小镇", "🎈", "#ffe6dc", "腿 上背 核心"],
-  ]},
-  { title: "和小朋友一起玩", note: "轮流上场，一局几分钟", games: [
-    ["fruit-salad", "水果沙拉店", "小厨师和大厨轮流切水果，凑满三碗沙拉", "🥗", "#e3f3dc", "手臂肩膀 手眼反应"],
   ]},
   { title: "动动手和脸", note: "坐着也能玩", games: [
     ["", "接纸条", "用手势接住克里扔下来的纸条", "💌", "#ffe0e6", "手眼反应"],
@@ -246,7 +246,7 @@ function rng(seedText) {
 function pickRx(st) {
   const r = rng(st.date + "#" + st.roll);
   const pick = (list) => list[Math.floor(r() * list.length)];
-  const body = GROUPS[0].games.map((g) => g[0]);
+  const body = GROUPS.find((x) => x.title === "全身动起来").games.map((g) => g[0]);
   const a = pick(body.filter((d) => tagsOf(d).includes("心肺")));
   const aTags = tagsOf(a);
   const bPool = body.filter((d) => d !== a && !tagsOf(d).includes("心肺") && !aTags.includes(tagsOf(d)[0]));

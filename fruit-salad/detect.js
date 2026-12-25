@@ -3,12 +3,12 @@
 (() => {
   "use strict";
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  // how far (in shoulder widths) each player has to reach to touch the edge of the play area
-  const REACH = { kid: { x: 1.45, up: 1.2, dn: 0.9 }, big: { x: 1.95, up: 1.6, dn: 1.05 } };
+  // how far (in shoulder widths) the player has to reach to touch the edge of the play area
+  const REACH = { x: 1.45, up: 1.2, dn: 0.9 };
   const HOLD = 260;
   function create() {
-    const T = { body: null, hands: [null, null], pts: null, seenAt: -1e9, role: "kid", odd: 0, reach: { ...REACH.kid, l: 1.45, r: 1.45 } };
-    T.reset = (role) => { T.role = role; T.body = null; T.hands = [null, null]; T.pts = null; T.odd = 0; const R = REACH[role]; T.reach = { l: R.x, r: R.x, up: R.up, dn: R.dn }; };
+    const T = { body: null, hands: [null, null], pts: null, seenAt: -1e9, odd: 0, reach: { l: REACH.x, r: REACH.x, up: REACH.up, dn: REACH.dn } };
+    T.reset = () => { T.body = null; T.hands = [null, null]; T.pts = null; T.odd = 0; const R = REACH; T.reach = { l: R.x, r: R.x, up: R.up, dn: R.dn }; };
     // lm = 33 pose points (0..1), vw/vh = camera frame size
     T.feed = (lm, vw, vh, now) => {
       const vis = (i) => (lm[i].visibility == null ? 1 : lm[i].visibility);
@@ -25,7 +25,7 @@
         else { B.cx += (cx - B.cx) * 0.14; B.sy += (sy - B.sy) * 0.14; B.sw += (sw - B.sw) * (sw > B.sw ? 0.12 : 0.04); } // turning sideways shouldn't shrink the ruler at once
       }
       T.seenAt = now;
-      const C = T.body, R = REACH[T.role], fit = (v, max, min) => clamp(v - 0.12, min, max), q = T.reach;
+      const C = T.body, R = REACH, fit = (v, max, min) => clamp(v - 0.12, min, max), q = T.reach;
       // close to the phone the frame ends before the arm does: use what the camera can see
       const want = { l: fit(C.cx / C.sw, R.x, 0.75), r: fit((vw - C.cx) / C.sw, R.x, 0.75), up: fit(C.sy / C.sw, R.up, 0.7), dn: fit((vh - C.sy) / C.sw, R.dn, 0.5) };
       for (const k in want) q[k] += (want[k] - q[k]) * (gone || !B ? 1 : 0.08);
