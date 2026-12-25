@@ -117,7 +117,7 @@
       if (f.hard) {
         f.hits.push({ a: ang - f.rot, o: rand(-0.3, 0.3) }); f.hang = 0; f.wob = 0.35; const n = f.hits.length; S.sfx.crack(); juice(f.x, f.y, D.juice, 16, 300, ang);
         if (n < f.hard) { G.part[f.kind] = f.hits; word(f.x, f.y - f.r * 0.5, CN[n] + "刀！", "#fff", 46, 0.9); S.say(CN[n] + "刀！"); return false; }
-        delete G.part[f.kind]; juice(f.x, f.y, D.juice, 40, 520); shake = 0.2;
+        delete G.part[f.kind]; words = words.filter((w) => !w.text.endsWith("刀！")); juice(f.x, f.y, D.juice, 40, 520); shake = 0.2;
       }
       f.cut = true; S.sfx.slice(); juice(f.x, f.y, D.juice, 22, 330, ang);
       const good = isNeeded(f.kind);
@@ -138,7 +138,7 @@
     function checkCuts(hs, now) {
       for (const h of hs) { const s = h.sw; if (!s) continue; let hit = 0;
         if (s.ended) for (const [f, rec] of s.ended) if (f.kind && !rec.done && !f.cut && !f.gone && !f.leave && rec.max > f.r * 0.15 && s.len > 0.27) nearMiss(f, rec.a);
-        for (const f of fruits) { if (f.cut || f.leave) continue;
+        for (const f of fruits) { if (f.cut || f.leave || f.x < 0 || f.x > G.W) continue; // still coming in from the side
           if (!s.on) { if (Math.hypot(h.x - f.x, h.y - f.y) < f.r * 0.9 && G.T - (f.touchT || -9) > 0.8) { f.touchT = G.T; f.wob = Math.max(f.wob, 0.25); } continue; } // just touching: it only jiggles
           const rec = SW.pass(s, f, f.x, f.y, f.r + 4); if (!rec || rec.done || s.len < Math.max(0.3, TUNE.far * G.ease) || rec.max < f.r * TUNE.thru * G.ease) continue; rec.done = true; if (cut(f, rec.a)) hit++; }
         if (hit) { h.src.streak = (now - (h.src.lastHit || 0) < 380 ? h.src.streak || 0 : 0) + hit; h.src.lastHit = now; if (h.src.streak === 2) { G.stat.multi++; S.sfx.multi(); word(h.x, h.y - 40, "一刀两个！", "#ffe27a", 30); } } }
@@ -242,7 +242,7 @@
       const B = L.bowl; let bx = B.x, by = B.y, bw = B.w; if (serve) { const m = ease((serve.t - 0.3) / 0.7), out = ease((serve.t - 2.9) / 0.5); bx += (W / 2 - bx) * m; by += (cy + 8 - by) * m + out * H * 0.5; bw *= 1 + 0.12 * Math.sin(Math.min(1, serve.t / 0.9) * Math.PI); if (out < 1) Art.bowl(g, bx, by, bw, G.bowls[G.bowlNo]); }
       else if (G.allDone) { const n = Math.min(W * 0.27, 190); G.bowls.forEach((b, i) => Art.bowl(g, W / 2 + (i - 1) * n * 1.12, B.y, n, b)); } else Art.bowl(g, bx, by, bw, G.bowls[G.bowlNo], pop);
       if (melon) drawMelon(g, t);
-      for (const f of fruits) { const sq = f.squash > 0 ? Math.sin(f.squash * 12) * 0.16 : 0, wob = f.wob > 0 ? Math.sin(f.wob * 42) * f.wob * 0.5 : 0; g.save(); g.translate(f.x + wob * f.r * 0.25, f.y); g.scale(1 + sq, 1 - sq); g.rotate(f.rot + wob); if (f.chute) chute(g, f); if (f.way === "pop" && f.t < 0.3) { const z = 0.2 + f.t / 0.3 * 0.8 + Math.sin(f.t / 0.3 * Math.PI) * 0.2; g.scale(z, z); } Art.fruit(g, f.kind, 0, 0, f.r * (f.still ? 1 + Math.sin(f.t * 5) * 0.05 : 1), 0); if (f.hard) cracks(g, f.hits, f.r, INNER[f.kind]); if (f.scratch) { g.globalAlpha = Math.min(1, f.scratch.t * 2); g.rotate(f.scratch.a); g.strokeStyle = "#fff"; g.lineWidth = 5; g.lineCap = "round"; g.beginPath(); g.moveTo(-f.r * 0.4, 0); g.quadraticCurveTo(0, -f.r * 0.12, f.r * 0.4, 0); g.stroke(); g.globalAlpha = 1; } g.restore(); if (f.hard && f.hover) pips(g, f); if (f.still) drawHint(g, f, t); }
+      for (const f of fruits) { const sq = f.squash > 0 ? Math.sin(f.squash * 12) * 0.16 : 0, wob = f.wob > 0 ? Math.sin(f.wob * 42) * f.wob * 0.5 : 0; g.save(); g.translate(f.x + wob * f.r * 0.25, f.y); g.scale(1 + sq, 1 - sq); g.rotate(f.rot + wob); if (f.chute) { const a = f.hard ? clamp(1 - (f.t - 1.6) * 2, 0, 1) : 1; if (a > 0) { g.globalAlpha = a; chute(g, f); g.globalAlpha = 1; } } if (f.way === "pop" && f.t < 0.3) { const z = 0.2 + f.t / 0.3 * 0.8 + Math.sin(f.t / 0.3 * Math.PI) * 0.2; g.scale(z, z); } Art.fruit(g, f.kind, 0, 0, f.r * (f.still ? 1 + Math.sin(f.t * 5) * 0.05 : 1), 0); if (f.hard) cracks(g, f.hits, f.r, INNER[f.kind]); if (f.scratch) { g.globalAlpha = Math.min(1, f.scratch.t * 2); g.rotate(f.scratch.a); g.strokeStyle = "#fff"; g.lineWidth = 5; g.lineCap = "round"; g.beginPath(); g.moveTo(-f.r * 0.4, 0); g.quadraticCurveTo(0, -f.r * 0.12, f.r * 0.4, 0); g.stroke(); g.globalAlpha = 1; } g.restore(); if (f.hard && (f.t > 0.8 || f.hits.length)) pips(g, f); if (f.still) drawHint(g, f, t); }
       front2(g, front, fruits); for (const h of halves) Art.half(g, h.kind, h.x, h.y, h.r, h.ang, h.rot, h.s, h.s * h.t * 1.6);
       for (const p of flying) { const u = clamp((p.t - p.w) / 0.55, 0, 1), tx = p.good ? B.x : pup ? pup.x : W, ty = p.good ? B.y - B.w * 0.5 : cy - ps * 1.5, e = u * u * (3 - 2 * u), x = p.x0 + (tx - p.x0) * e, y = p.y0 + (ty - p.y0) * e - Math.sin(u * Math.PI) * H * 0.07; Art.fruit(g, p.kind, x, y, p.r + ((p.good ? B.w * 0.1 : ps * 0.35) - p.r) * e, u * 5, "slice"); }
       for (const p of drops) { g.globalAlpha = 1 - p.t / p.l; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.s, 0, TAU); g.fill(); } g.globalAlpha = 1;
