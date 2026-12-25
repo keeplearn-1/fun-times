@@ -179,7 +179,7 @@
     if (live && video.readyState >= 2 && video.srcObject) { const vw = video.videoWidth, vh = video.videoHeight, s = Math.max(W / vw, H / vh), dw = vw * s, dh = vh * s; g.save(); g.globalAlpha = 0.55; g.translate(W, 0); g.scale(-1, 1); g.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh); g.restore(); g.fillStyle = "rgba(40, 25, 80, .22)"; g.fillRect(0, 0, W, H); }
     if (E > 0.03) { const a = g.createLinearGradient(0, 0, W, H); for (let i = 0; i <= 4; i++) a.addColorStop(i / 4, `hsla(${(hue + i * 60) % 360}, 90%, 65%, ${0.34 * E})`); g.fillStyle = a; g.fillRect(0, 0, W, H); } // 越疯，天空越彩
     g.fillStyle = "#fff4c9"; for (const s of twinkle) { g.globalAlpha = 0.35 + 0.35 * Math.sin(t * 0.0015 + s.p); g.beginPath(); g.arc(s.x * W, s.y * H, s.s, 0, 7); g.fill(); } g.globalAlpha = 1;
-    if (live) drawPlay(t, dt); else if (game.phase === "end") drawEnd(t, dt); else if (!$("startScreen").hidden) { KidArt.bunny(g, W * 0.12, H + 6, Math.min(110, H * 0.14), "wave", t); }
+    if (live) drawPlay(t, dt); else if (game.phase === "end") drawEnd(t, dt);
     sparks = sparks.filter((p) => (p.t += dt) < p.life); for (const p of sparks) { p.vy += 340 * dt; p.x += p.vx * dt; p.y += p.vy * dt; g.globalAlpha = 1 - p.t / p.life; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); } g.globalAlpha = 1;
   }
   function drawPlay(t, dt) {
@@ -215,7 +215,7 @@
   function frame(now, dt) { look(now); game.update(dt, now); if (game.unseen > 75) leave(); }
   function loop(now) { const dt = clamp((now - last) / 1000, 0, 0.05); last = now; if (!paused) { frame(now, dt); if (game.phase !== "idle" && $("startScreen").hidden) KidSound.pump(mood()); } draw(now, paused ? 0 : dt); requestAnimationFrame(loop); }
   requestAnimationFrame(loop);
-  if (window.__bot) window.__bot({ game, track, frame, draw, go, begin, set: (o) => { if (o.pic != null) picNo = o.pic; if (o.paused != null) paused = o.paused; }, stopLoop: () => { paused = true; draw = () => {}; }, setMode: (w, tch) => { wildNow = w; touchNow = tch; } });
+  addEventListener("load", () => { if (window.__bot) window.__bot({ game, track, frame, draw, go, begin, set: (o) => { if (o.pic != null) picNo = o.pic; if (o.paused != null) paused = o.paused; }, stopLoop: () => { paused = true; draw = () => {}; }, setMode: (w, tch) => { wildNow = w; touchNow = tch; } }); });
 </script>
 </body>
 </html>
