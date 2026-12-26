@@ -38,6 +38,10 @@
   .mode:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(20, 12, 40, .5); }
   .mode canvas { width: 100%; max-width: 150px; height: auto; aspect-ratio: 1; display: block; }
   .mode b { font: 400 27px/1.2 var(--title); } .mode small { font-size: 14px; line-height: 1.35; margin-top: 3px; }
+  .paces { display: grid; gap: 14px; }
+  .pace { flex-direction: row; gap: 14px; padding: 10px 18px 10px 12px; min-height: 104px; text-align: left; }
+  .pace canvas { flex: none; width: 108px; height: 90px; aspect-ratio: auto; } .pace b { display: block; font-size: 32px; } .pace small { display: block; font-size: 16px; }
+  .pace.p1 { background: linear-gradient(160deg, #fff0b0, #ffd06b); } .pace.p2 { background: linear-gradient(160deg, #ffc0a0, #ff86ac); }
   .panel { width: min(430px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 18px; text-align: center; }
   .sw { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; border: 0; background: none; font-size: 16px; padding: 6px 10px; margin-top: 12px; }
   .sw i { flex: none; width: 48px; height: 28px; border-radius: 99px; background: rgba(255,255,255,.22); position: relative; transition: background .2s; } .sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: left .2s; }
@@ -50,7 +54,7 @@
   .hold span { position: relative; } .hold::before { content: ""; position: absolute; inset: 0; background: rgba(255, 216, 107, .4); transform: scaleX(0); transform-origin: left; transition: transform .15s; } .hold.on::before { transform: scaleX(1); transition: transform 1.2s linear; }
   .spin { width: 44px; height: 44px; margin: 4px auto 10px; border-radius: 50%; border: 5px solid rgba(255,255,255,.2); border-top-color: var(--gold); animation: sp .9s linear infinite; }
   @keyframes sp { to { transform: rotate(360deg); } }
-  @media (max-height: 560px) { h1 { font-size: 38px; margin-bottom: 8px; } .mode { flex-direction: row; justify-content: center; gap: 10px; text-align: left; padding: 8px; } .mode canvas { width: 84px; } .mode small { display: none; } }
+  @media (max-height: 560px) { h1 { font-size: 38px; margin-bottom: 8px; } .mode { flex-direction: row; justify-content: center; gap: 10px; text-align: left; padding: 8px; } .mode canvas { width: 84px; } .mode small { display: none; } .paces { gap: 8px; } .pace { min-height: 72px; } .pace canvas { width: 72px; height: 60px; } }
 </style>
 </head>
 <body>
@@ -67,7 +71,7 @@
   <div class="col">
     <h1>跳跳接星星</h1>
     <div class="modes">
-      <button class="mode" id="calmBtn"><canvas width="300" height="300"></canvas><b>正常模式</b><small>一颗一颗接</small></button>
+      <button class="mode" id="calmBtn"><canvas width="300" height="300"></canvas><b>正常模式</b><small>可以选快慢</small></button>
       <button class="mode wild" id="wildBtn"><canvas width="300" height="300"></canvas><b>疯子模式</b><small>越疯星星越多</small></button>
     </div>
     <p id="err" hidden></p>
@@ -78,6 +82,17 @@
     <p class="small">画面只在手机里识别，不会上传。</p>
   </div>
 </div>
+<div class="screen" id="paceScreen" hidden>
+  <div class="col">
+    <h1>要多快？</h1>
+    <div class="paces">
+      <button class="mode pace"><canvas width="324" height="270"></canvas><span><b>慢慢来</b><small>一颗一颗接</small></span></button>
+      <button class="mode pace p1"><canvas width="324" height="270"></canvas><span><b>快一点</b><small>两三颗一起来</small></span></button>
+      <button class="mode pace p2"><canvas width="324" height="270"></canvas><span><b>超级快</b><small>好多颗一起飞</small></span></button>
+    </div>
+    <button class="link" id="paceBack">回去</button>
+  </div>
+</div>
 <div class="screen dim" id="loadScreen" hidden><div class="panel" style="margin:auto"><div class="spin"></div><p id="loadText"></p></div></div>
 <div class="screen dim" id="pauseScreen" hidden><div class="panel" style="margin:auto"><h2>歇一下</h2><button class="btn" id="goOn">继续</button><button class="link" id="quitBtn">今天先不玩了</button></div></div>
 <div class="screen" id="endScreen" hidden>
@@ -85,12 +100,12 @@
 </div>
 
 <script src="../lib/beat.js"></script>
-<script src="voice.js?v=4"></script>
-<script src="sound.js?v=4"></script>
-<script src="art.js?v=4"></script>
-<script src="track.js?v=4"></script>
-<script src="game.js?v=4"></script>
-<script>if (location.hash.startsWith("#test-bot")) { const s = document.createElement("script"); s.src = "test.js?v=4"; s.async = false; document.body.appendChild(s); }</script>
+<script src="voice.js?v=5"></script>
+<script src="sound.js?v=5"></script>
+<script src="art.js?v=5"></script>
+<script src="track.js?v=5"></script>
+<script src="game.js?v=5"></script>
+<script>if (location.hash.startsWith("#test-bot")) { const s = document.createElement("script"); s.src = "test.js?v=5"; s.async = false; document.body.appendChild(s); }</script>
 <script type="module">
   const $ = (id) => document.getElementById(id), cv = $("cv"), g = cv.getContext("2d"), video = $("cam");
   const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -147,11 +162,13 @@
 
   // ---------- 开始 / 结束 ----------
   async function keepAwake() { try { lock = await navigator.wakeLock.request("screen"); } catch {} }
-  let wildNow = false, touchNow = false;
-  function begin() { for (const k of ["startScreen", "loadScreen", "endScreen", "pauseScreen"]) $(k).hidden = true; $("icons").hidden = false; paused = false; flights = []; sparks = []; lit = 0; endT = 0; clearTimeout(lateT); track.reset(); KidSound.start(); keepAwake(); game.start({ wild: wildNow, touch: touchNow, noJump }); }
-  async function go(wild, touch) { wildNow = wild; touchNow = touch; Beat.init(); Voice.say(wild ? "疯起来咯！" : "跳跳接星星！", 3); if (touch || window.__feed || await openCamera()) begin(); }
+  let wildNow = false, touchNow = false, paceNow = 0;
+  function begin() { for (const k of ["startScreen", "paceScreen", "loadScreen", "endScreen", "pauseScreen"]) $(k).hidden = true; $("icons").hidden = false; paused = false; flights = []; sparks = []; lit = 0; endT = 0; clearTimeout(lateT); track.reset(); KidSound.start(); keepAwake(); game.start({ wild: wildNow, touch: touchNow, noJump, pace: paceNow }); }
+  async function go(wild, touch, pace = 0) { wildNow = wild; touchNow = touch; paceNow = pace; $("paceScreen").hidden = true; Beat.init(); Voice.say(wild ? "疯起来咯！" : ["慢慢来，跳跳接星星！", "快一点，跳跳接星星！", "超级快！准备好咯！"][pace], 3); if (touch || window.__feed || await openCamera()) begin(); }
   let touchPick = false; const setTouch = (v) => { touchPick = v; $("touchBtn").textContent = v ? "改回用摄像头" : "不开摄像头，用手指点"; };
-  $("calmBtn").onclick = () => go(false, touchPick); $("wildBtn").onclick = () => go(true, touchPick); $("touchBtn").onclick = () => setTouch(!touchPick);
+  $("calmBtn").onclick = () => { $("startScreen").hidden = true; $("paceScreen").hidden = false; Beat.init(); Voice.say("要多快？慢慢来，快一点，还是超级快？", 3); };
+  document.querySelectorAll(".pace").forEach((e, i) => (e.onclick = () => go(false, touchPick, i))); $("paceBack").onclick = () => { Voice.hush(); $("paceScreen").hidden = true; $("startScreen").hidden = false; };
+  $("wildBtn").onclick = () => go(true, touchPick); $("touchBtn").onclick = () => setTouch(!touchPick);
   function leave() { game.stop(); Voice.hush(); KidSound.stop(); stopCamera(); tip(""); $("icons").hidden = $("lost").hidden = true; $("endScreen").hidden = $("pauseScreen").hidden = true; $("startScreen").hidden = false; paused = false; endT = 0; try { lock && lock.release(); } catch {} }
   function finish() {
     endT = 0.001; $("lost").hidden = true; $("icons").hidden = true; stopCamera(); KidSound.play("end"); const S = KidArt.SKY[picNo % KidArt.SKY.length], n = picNo + 1; put("star-kids-count", n);
@@ -209,13 +226,19 @@
   // 开始页两个按钮上的小画
   for (const [id, mode] of [["calmBtn", "jump"], ["wildBtn", "party"]]) { const c = $(id).firstElementChild, q = c.getContext("2d"); q.scale(3, 3); if (mode === "jump") { KidArt.star(q, { x: 24, y: 40, r: 11, look: "hand" }, 0); KidArt.star(q, { x: 74, y: 24, r: 13, look: "jump" }, 0); KidArt.bunny(q, 48, 97, 62, "jump", 330); } else { [[12, 22, 0], [32, 10, 2], [58, 14, 3], [84, 12, 1], [90, 38, 2], [10, 52, 4], [88, 66, 0], [14, 80, 3]].forEach(([x, y, i]) => KidArt.tiny(q, { x, y, r: 6.5, c: i, spin: i }, 0)); KidArt.bunny(q, 50, 95, 74, "party", 200); } }
 
+  // 三档速度：一颗、三颗、一大群拖着尾巴飞
+  [[[56, 46, 24]], [[30, 58, 17], [66, 30, 18], [88, 66, 15]], [[26, 26, 13], [58, 18, 14], [92, 30, 13], [40, 56, 15], [76, 60, 16], [24, 76, 11], [98, 78, 10]]].forEach((L, n) => {
+    const q = document.querySelectorAll(".pace canvas")[n].getContext("2d"); q.scale(3, 3); q.lineCap = "round"; q.strokeStyle = "rgba(255,255,255,.75)";
+    L.forEach(([x, y, r], i) => { if (n) { q.lineWidth = r * 0.3; for (const k of [-0.5, 0.5]) { q.beginPath(); q.moveTo(x - r * 0.8, y + k * r); q.lineTo(x - r * (1.2 + n * 0.45), y + k * r); q.stroke(); } } KidArt.star(q, { x, y, r, look: i % 3 === 1 ? "jump" : "hand" }, 0); });
+  });
+
   try { document.fonts.load("40px KuaiLe", "跳跳接星星"); } catch {}
   let last = performance.now();
   const mood = () => (game.phase === "wild" ? "wild" : game.phase === "freeze" ? (game.frozen ? "frozen" : "wild") : game.phase === "rest" || game.phase === "end" ? "calm" : "play");
   function frame(now, dt) { look(now); game.update(dt, now); if (game.unseen > 75) leave(); }
   function loop(now) { requestAnimationFrame(loop); const dt = clamp((now - last) / 1000, 0, 0.05); last = now; if (!paused) { frame(now, dt); if (game.phase !== "idle" && $("startScreen").hidden) KidSound.pump(mood()); } draw(now, paused ? 0 : dt); }
   requestAnimationFrame(loop);
-  addEventListener("load", () => { if (window.__bot) window.__bot({ game, track, frame, draw, go, begin, set: (o) => { if (o.pic != null) picNo = o.pic; if (o.paused != null) paused = o.paused; }, stopLoop: () => { paused = true; draw = () => {}; }, setMode: (w, tch) => { wildNow = w; touchNow = tch; } }); });
+  addEventListener("load", () => { if (window.__bot) window.__bot({ game, track, frame, draw, go, begin, set: (o) => { if (o.pic != null) picNo = o.pic; if (o.paused != null) paused = o.paused; }, stopLoop: () => { paused = true; draw = () => {}; }, setMode: (w, tch, p = 0) => { wildNow = w; touchNow = tch; paceNow = p; } }); });
 </script>
 </body>
 </html>

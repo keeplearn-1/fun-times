@@ -1,6 +1,7 @@
 // 两种玩法，都是接满就点亮一个星座：
 // 正常模式：一颗一颗来，蓝星星伸手抓，兔子星星跳起来接。疯子模式：星星一直下，动得越疯下得越多，中间玩木头人。
 // 身体哪里碰到都算（手、头、手肘、膝盖、脚），但要在动；放着不动不会自己得分。
+// 正常模式有三档速度（PACES）：慢慢来是一颗一颗接；快一点、超级快一开始就好几颗一起来，飞得也快，星星更多。
 // 不会输，也不会卡住：等久了星星自己靠过来，再等就自己飞回家。
 (() => {
   "use strict";
@@ -15,7 +16,15 @@
     wild: { len: 19, over: 8, per: 4, quota: [4, 9, 14], hits: 8, count: 2.3, hold: 2.6, still: 2.1 }, // 疯子模式：每场几秒，接几颗亮一颗星，三场各亮到第几颗；木头人数多久、定多久、动多快算动了
   };
   const WAVES = [["hand", "hand", "hand", "hand", "hand"], ["jump", "jump", "jump", "jump"], ["fly", "jump", "hand", "jump", "fly"]];
+  // up：三波里同时最多几颗；every：隔多久冒下一颗；gap：接到以后隔多久；rest：两波之间；fly：飞多快；home：几秒没接到自己飞回家（最少 low）；rain：流星雨多密、掉多快；hits：大星星跳几下
+  const row = (s) => [...s].map((c) => ({ h: "hand", j: "jump", f: "fly" })[c]);
+  const PACES = [
+    { waves: WAVES, up: [1, 1, 2], every: 1.6, gap: TUNE.gap, rest: 1.3, fly: 1, home: TUNE.home, low: 8, rain: [0.13, 1, 34], hits: TUNE.hits },
+    { many: true, waves: ["hhhhhfhh", "jhhjhfjh", "fjhfhjfh"].map(row), up: [2, 3, 3], every: 0.75, gap: 0.35, rest: 0.9, fly: 1.7, home: 11, low: 7, rain: [0.1, 1.25, 38], hits: 6 },
+    { many: true, waves: ["hhhfhhfhhfhh", "jhfhjhfhjfhh", "fjhffjhffjhf"].map(row), up: [3, 4, 5], every: 0.35, gap: 0.12, rest: 0.6, fly: 2.6, home: 8, low: 6, rain: [0.075, 1.5, 42], hits: 8 },
+  ];
   const TOTAL = 15, NUM = ["", "一", "两", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二", "十三", "十四", "十五"], CNT = ["", "一", "二", "三", "四", "五", "六", "七", "八"];
+  const num = (n) => NUM[n] || `${n < 20 ? "" : CNT[Math.floor(n / 10)]}十${CNT[n % 10]}`;
   const PRAISE = ["好棒！", "接到啦！", "真厉害！", "哇！", "好快呀！"], JUMPS = ["跳得好高！", "小兔子跳！", "蹦！"];
   const TELL = { hand: "蓝星星，用小手抓！", jump: "兔子星星来啦，跳起来！", fly: "星星会飞，快抓住它！", high: "星星在上面，小手举高高！" };
   const AGAIN = { hand: "伸出小手，抓一抓！", jump: "跳一跳，就接到啦！", fly: "挥挥小手，抓住它！", high: "小手举高，够一够！" };
@@ -28,7 +37,7 @@
   function create(h) { // h: { track, say(text, pri), sfx(name, n), onLight(i, star), onEnd() }
     const T = h.track;
     const G = { phase: "idle", lit: 0, total: TOTAL, stars: [], tiny: [], small: 0, big: null, W: 390, H: 800, top: 10, noJump: false, touch: false, time: 0, guide: "wave", unseen: 0, tip: "", hops: 0, wild: false, energy: 0, rings: [], frozen: 0 };
-    let plan = [], step = null, B0 = 5, wait = 0, patience = TUNE.home, told = {}, lostNext = 1, help = 0, closeT = 0, closeSaid = -99, hopNow = false, wave = null, tapAt = null, tinyT = 0;
+    let plan = [], step = null, B0 = 5, wait = 0, patience = TUNE.home, told = {}, lostNext = 1, help = 0, closeT = 0, closeSaid = -99, hopNow = false, wave = null, tapAt = null, tinyT = 0, P = PACES[0], all = 14, got = 0, calm = 0, homeSaid = -99;
     const say = (t, p = 2) => { if (p > 1) G.tip = t; h.say(t, p); };
 
     // 没有摄像头（手指玩）时，用屏幕中间当身体
@@ -44,6 +53,7 @@
         const s = i % 2 ? 1 : -1; let p;
         if (kind === "jump") p = { x: b.x + rnd(-0.3, 0.3) * b.sw, y: headTop(b) - r - b.sw * 0.22 };
         else if (kind === "high") p = { x: b.x + s * rnd(0.6, 1) * b.sw, y: headTop(b) + rnd(-0.1, 0.3) * b.sw };
+        else if (P.many) p = { x: b.x + s * rnd(0.95, 1.9) * b.sw, y: b.base + rnd(-1.3, 0.5) * b.sw }; // 好几颗一起来，撒开一点
         else p = { x: b.x + s * rnd(0.95, 1.5) * b.sw, y: b.base + rnd(-0.95, 0.1) * b.sw };
         box(p, r); let d = 1e9; for (const [, q] of parts) d = Math.min(d, Math.hypot(q.x - p.x, q.y - p.y)); for (const q of G.stars) d = Math.min(d, Math.hypot(q.x - p.x, q.y - p.y) * 0.6);
         if (d > bd) { bd = d; best = p; } if (d > r + b.sw * 0.75) break;
@@ -53,7 +63,7 @@
     function spawn(kind) {
       if (kind === "jump" && G.noJump) kind = "high";
       const r = R(), p = place(kind, r), s = { ...p, r, kind, t: 0, spin: Math.random() * 6, look: kind === "high" || kind === "fly" ? "hand" : kind };
-      if (kind === "fly") { s.vx = (p.x < G.W / 2 ? 1 : -1) * body().sw * 0.55; }
+      if (kind === "fly") { s.vx = (p.x < G.W / 2 ? 1 : -1) * body().sw * 0.55 * P.fly; }
       G.stars.push(s); G.guide = kind === "jump" ? "jump" : "reach";
       if (!told[kind]) { told[kind] = 1; say(TELL[kind], 3); } h.sfx("come");
     }
@@ -66,29 +76,29 @@
       return null;
     }
     function light(s, self) {
-      s.done = true; G.lit++; h.onLight(G.lit - 1, s);
-      if (self) { patience = Math.max(8, patience - 3); say("它自己飞回家啦。", 2); h.sfx("home"); return; }
-      patience = TUNE.home; h.sfx(s.kind === "jump" ? "jumpStar" : "star", G.lit);
-      const n = G.lit; if (n >= TOTAL) return;
-      if (n % 5 === 0) say(`${NUM[n]}颗星星啦！真厉害！`, 2);
-      else if (n % 3 === 0) say(`${NUM[n]}颗！${pick(s.kind === "jump" ? JUMPS : PRAISE)}`, 1); else say(`${NUM[n]}颗！`, 1);
+      s.done = true; got++; calm = 0; G.lit = Math.ceil((got * (TOTAL - 1)) / all); h.onLight(G.lit - 1, s); // 快的两档星星多，几颗点亮一颗
+      if (self) { patience = Math.max(P.low, patience - 3); if (!P.many || G.time - homeSaid > 9) { homeSaid = G.time; say("它自己飞回家啦。", 2); } h.sfx("home"); return; }
+      patience = P.home; h.sfx(s.kind === "jump" ? "jumpStar" : "star", G.lit);
+      const n = got;
+      if (n % 5 === 0) say(`${num(n)}颗星星啦！真厉害！`, 2);
+      else if (n % 3 === 0) say(`${num(n)}颗！${pick(s.kind === "jump" ? JUMPS : PRAISE)}`, 1); else say(`${num(n)}颗！`, 1);
     }
 
     function next() {
       step = plan.shift(); if (!step) return; const k = step.k; G.phase = k; step.t = 0; G.stars = [];
       if (k === "look") { say(G.touch ? "用手指点一点星星！" : "往后退几步，让我看见你！", 3); G.guide = "wave"; step.said = 0; }
-      if (k === "wave") { wave = step.list.slice(); wait = step.first ? 0.5 : 1.3; }
+      if (k === "wave") { wave = step.list.slice(); calm = 0; wait = step.first ? 0.5 : P.rest; }
       if (k === "shower") { say("下流星雨啦！跳呀，抓呀！", 3); G.guide = "party"; tinyT = 0; h.sfx("shower"); }
       if (k === "wild") { say(ROUNDS[step.n], 3); G.guide = "party"; tinyT = 0; h.sfx("shower"); step.shout = 5; step.got = G.small; }
       if (k === "freeze") { say("一，二，三，木头人！", 3); G.guide = "freeze"; step.mv = 0; step.fr = 0; }
       if (k === "rest") { say("歇一歇。深深吸一口气，呼——", 3); G.guide = "breath"; }
-      if (k === "big") { const b = body(), r = Math.min(b.sw * 0.85, G.W * 0.2, G.H * 0.16); G.big = { x: b.x, y: 0, r, n: 0, t: 0, idle: 0, cool: 1.2, bump: 0 }; box(G.big, r); B0 = G.wild ? T0.hits : TUNE.hits; G.big.max = B0; say(`最后一颗大星星！${G.noJump || G.touch ? "用手拍它" : G.wild ? "使劲跳" : "一起跳"}${CNT[B0]}下！`, 3); G.guide = G.noJump ? "reach" : "jump"; }
+      if (k === "big") { const b = body(), r = Math.min(b.sw * 0.85, G.W * 0.2, G.H * 0.16); G.big = { x: b.x, y: 0, r, n: 0, t: 0, idle: 0, cool: 1.2, bump: 0 }; box(G.big, r); B0 = G.wild ? T0.hits : P.hits; G.big.max = B0; say(`最后一颗大星星！${G.noJump || G.touch ? "用手拍它" : G.wild ? "使劲跳" : "一起跳"}${CNT[B0]}下！`, 3); G.guide = G.noJump ? "reach" : "jump"; }
       if (k === "end") { G.guide = "sleep"; h.onEnd(); }
     }
     G.start = (o = {}) => {
-      Object.assign(G, { lit: 0, stars: [], tiny: [], small: 0, big: null, time: 0, unseen: 0, hops: 0, noJump: !!o.noJump, touch: !!o.touch, wild: !!o.wild, energy: 0, rings: [], tip: "" }); told = {}; patience = TUNE.home; lostNext = 1; closeSaid = -99; closeT = 0; T.easy = help = 0; hopNow = false; tapAt = null;
+      Object.assign(G, { lit: 0, stars: [], tiny: [], small: 0, big: null, time: 0, unseen: 0, hops: 0, noJump: !!o.noJump, touch: !!o.touch, wild: !!o.wild, energy: 0, rings: [], tip: "" }); told = {}; P = PACES[(!o.wild && o.pace) || 0]; all = P.waves.flat().length; got = calm = 0; homeSaid = -99; patience = P.home; lostNext = 1; closeSaid = -99; closeT = 0; T.easy = help = 0; hopNow = false; tapAt = null;
       const W = (n) => ({ k: "wild", n, len: T0.len }), F = { k: "freeze" };
-      plan = G.wild ? [{ k: "look" }, W(0), { ...F }, W(1), { ...F, n: 1 }, W(2), { k: "big" }, { k: "rest", len: 6 }, { k: "end" }] : [{ k: "look" }, { k: "wave", list: WAVES[0], first: true }, { k: "wave", list: WAVES[1] }, { k: "wave", list: WAVES[2], two: true }, { k: "shower", len: TUNE.shower }, { k: "rest", len: 5.5 }, { k: "big" }, { k: "end" }];
+      plan = G.wild ? [{ k: "look" }, W(0), { ...F }, W(1), { ...F, n: 1 }, W(2), { k: "big" }, { k: "rest", len: 6 }, { k: "end" }] : [{ k: "look" }, ...P.waves.map((list, i) => ({ k: "wave", list, first: !i, up: P.up[i] })), { k: "shower", len: TUNE.shower }, { k: "rest", len: 5.5 }, { k: "big" }, { k: "end" }];
       next();
     };
     G.stop = () => { G.phase = "idle"; plan = []; G.stars = []; G.tiny = []; G.big = null; G.rings = []; G.frozen = 0; };
@@ -96,8 +106,8 @@
     G.tap = (x, y) => { tapAt = { x, y }; };
     T.onHop = () => { hopNow = true; G.hops++; if (G.phase !== "idle" && G.phase !== "end") h.sfx("hop"); };
 
-    function drop(b, way = 0) { // 一颗小流星：0 从上面落，1 从地上蹦起来，2 从旁边飞过来
-      const c = clamp(Math.random() < 0.6 ? b.x + rnd(-2, 2) * b.sw : rnd(0, G.W), 14, G.W - 14), s = { x: c, y: -20, r: rnd(0.75, 1.15) * clamp(b.sw * 0.17, 13, 24), vy: G.H * rnd(0.2, 0.34), vx: rnd(-0.03, 0.03) * G.W, ay: 0, c: Math.floor(Math.random() * 5), t: 0, spin: rnd(0, 6) };
+    function drop(b, way = 0, v = 1) { // 一颗小流星：0 从上面落，1 从地上蹦起来，2 从旁边飞过来
+      const c = clamp(Math.random() < 0.6 ? b.x + rnd(-2, 2) * b.sw : rnd(0, G.W), 14, G.W - 14), s = { x: c, y: -20, r: rnd(0.75, 1.15) * clamp(b.sw * 0.17, 13, 24), vy: G.H * rnd(0.2, 0.34) * v, vx: rnd(-0.03, 0.03) * G.W, ay: 0, c: Math.floor(Math.random() * 5), t: 0, spin: rnd(0, 6) };
       if (way === 1) { s.y = G.H + 20; s.ay = G.H * 0.62; s.vy = -Math.sqrt(2 * s.ay * G.H * rnd(0.55, 0.95)); }
       if (way === 2) { const d = Math.random() < 0.5 ? 1 : -1; s.x = d > 0 ? -20 : G.W + 20; s.y = rnd(0.12, 0.7) * G.H; s.vx = d * G.W * rnd(0.4, 0.62); s.vy = -G.H * rnd(0.02, 0.14); s.ay = G.H * 0.1; }
       G.tiny.push(s);
@@ -139,28 +149,29 @@
         else if (step.found) { if (step.t - step.found > 1.9) next(); }
         else if (ready && (G.touch || step.t > 2.4)) { step.found = step.t; if (!G.touch) say("看见你啦！星星来咯！", 3); }
       } else if (G.phase === "wave") {
-        wait -= dt; const up = G.stars.filter((s) => !s.done), room = step.two && step.t > 5 ? 2 : 1;
-        if (wave.length && wait <= 0 && up.length < room && !(wave[0] === "jump" && up.some((s) => s.kind === "jump"))) { spawn(wave.shift()); wait = 1.6; }
+        wait -= dt; calm += dt; const up = G.stars.filter((s) => !s.done), room = P.many || step.t > 5 ? step.up : 1, lead = up.find((s) => s.kind !== "jump");
+        if (P.many && wave[0] === "jump" && up.some((s) => s.kind === "jump")) { const i = wave.findIndex((k) => k !== "jump"); if (i > 0) wave.unshift(...wave.splice(i, 1)); } // 头顶上一次只有一颗，别的先来
+        if (wave.length && wait <= 0 && up.length < room && !(wave[0] === "jump" && up.some((s) => s.kind === "jump"))) { spawn(wave.shift()); wait = P.every; }
         let slow = 0;
         for (const s of up) {
-          s.t += dt; slow = Math.max(slow, s.t);
+          s.t += dt; if (!P.many || s.kind === "jump") slow = Math.max(slow, s.t);
           if (s.kind === "jump") { const tx = clamp(b.x, s.r + 6, G.W - s.r - 6), v = b.sw * (Math.abs(tx - s.x) > b.sw ? 2.6 : 1) * dt; s.x += clamp(tx - s.x, -v, v); const q = box({ x: s.x, y: headTop(b) - s.r - b.sw * (s.t > 5 ? 0.08 : 0.22) }, s.r); s.y += (q.y - s.y) * Math.min(1, dt * 2.5); }
           else if (s.vx && s.t < 9) { s.x += s.vx * dt; s.y += Math.sin(s.t * 2.2) * b.sw * 0.25 * dt; const lo = Math.max(s.r + 6, b.x - 1.9 * b.sw), hi = Math.min(G.W - s.r - 6, b.x + 1.9 * b.sw); if (s.x < lo) { s.x += Math.min(lo - s.x, b.sw * dt * 2); s.vx = Math.abs(s.vx); } if (s.x > hi) { s.x -= Math.min(s.x - hi, b.sw * dt * 2); s.vx = -Math.abs(s.vx); } }
-          else if (!G.touch && s.t > TUNE.drift) { // 靠过来，停在差一点点的地方：还是要动一下才接得到
+          else if (!G.touch && s.t > TUNE.drift && (!P.many || s === lead)) { // 靠过来，停在差一点点的地方：还是要动一下才接得到
             let near = null, nd = 1e9; for (const [k, p] of live()) if (k[0] === "h" && k !== "hd") { const d = Math.hypot(p.x - s.x, p.y - s.y); if (d < nd) { nd = d; near = p; } }
             if (!near) { near = { x: b.x, y: b.base }; nd = Math.hypot(near.x - s.x, near.y - s.y); } const stop = reach("hl", s, b) + b.sw * 0.32; if (nd > stop) { const v = Math.min(b.sw * (nd > 2.2 * b.sw ? 1.6 : 0.5) * dt, nd - stop); s.x += (near.x - s.x) / nd * v; s.y += (near.y - s.y) / nd * v; box(s, s.r); }
           }
           if (s.t < 0.35) continue;
           if (touched(s) || (s.kind === "jump" && hop && Math.abs(s.x - b.cx) < b.sw * 1.35)) light(s);
           else if (s.t > patience) light(s, true);
-          else if (s.t > TUNE.nudge && !s.told) { s.told = 1; say(AGAIN[s.kind], 3); G.guide = s.kind === "jump" ? "jump" : "reach"; }
-          if (s.done) wait = Math.max(wait > 1 ? 0 : wait, TUNE.gap);
+          else if (s.t > TUNE.nudge && !s.told && (!P.many || calm > 4)) { s.told = 1; say(AGAIN[s.kind], 3); G.guide = s.kind === "jump" ? "jump" : "reach"; }
+          if (s.done) wait = P.many ? Math.max(wait, P.gap) : Math.max(wait > 1 ? 0 : wait, P.gap);
         }
         help = Math.max(help, slow > 6 ? 0.5 : 0, slow > 10 ? 1 : 0); T.easy = Math.max(help, clamp((slow - 5) / 3, 0, 1)); // 跳得低的小朋友，跳一点点也算
         G.stars = G.stars.filter((s) => !s.done);
         if (!wave.length && !G.stars.length) { if (wait <= 0) next(); }
       } else if (G.phase === "shower") {
-        tinyT -= dt; if (step.t > 0.8 && step.t < step.len - 1.5 && tinyT <= 0 && G.tiny.length < 34) { drop(b); if (Math.random() < 0.5) drop(b); tinyT = 0.13; }
+        tinyT -= dt; if (step.t > 0.8 && step.t < step.len - 1.5 && tinyT <= 0 && G.tiny.length < P.rain[2]) { drop(b, 0, P.rain[1]); if (Math.random() < 0.5) drop(b, 0, P.rain[1]); tinyT = P.rain[0]; }
         tinyMove(dt, hop);
         if (step.t > step.len * 0.5 && !step.mid) { step.mid = 1; say(G.small > 12 ? "哇，接到好多好多！" : "挥挥手，跳一跳！", 2); }
         if (step.t > step.len + 1.6) next();
@@ -195,5 +206,5 @@
     G.debug = () => ({ step, wave, patience, R: R() });
     return G;
   }
-  window.StarKids = { create, TUNE, TOTAL };
+  window.StarKids = { create, TUNE, PACES, TOTAL };
 })();

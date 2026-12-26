@@ -1,4 +1,4 @@
-// 只在网址带 #test-bot 时用：假骨架自己玩。&wild=1 疯子模式；&at=wave|shower|big|rest|wild|freeze|end 快进到那一段，再走 &d=几秒停住；&n=第几场；&kid=wild|slow|still|tiny；&pic=0-5
+// 只在网址带 #test-bot 时用：假骨架自己玩。&wild=1 疯子模式；&pace=0|1|2 正常模式的快慢；&at=wave|shower|big|rest|wild|freeze|end 快进到那一段，再走 &d=几秒停住；&n=第几场；&kid=wild|slow|still|tiny；&pic=0-5
 (() => {
   "use strict";
   // 一个会动的小朋友：站的位置、肩宽，加上不同的性格。返回 33 个点
@@ -24,6 +24,6 @@
   const q = new URLSearchParams(location.hash.slice(1)), wild = q.has("wild"), kid = Kid(q.get("kid") || (wild ? "wild" : "slow"), { vw: 720, vh: 1280, steady: 1, sw: +q.get("sw") || 118 }); let G = null, at = -1;
   const toCam = (p) => { const s = Math.max(innerWidth / 720, innerHeight / 1280); return { x: (p.x - (innerWidth - 720 * s) / 2) / s, y: (p.y - (innerHeight - 1280 * s) / 2) / s }; };
   window.__feed = (now) => { if (now - at < 45) return null; const dt = Math.min(0.1, at < 0 ? 0.05 : (now - at) / 1000); at = now; const lm = kid.step(dt, G && (G.stars[0] || (G.big && { kind: "big" })), toCam); return lm ? { lm, vw: 720, vh: 1280 } : null; };
-  window.__bot = (A) => { G = A.game; if (q.has("pic")) A.set({ pic: +q.get("pic") }); if (!q.has("at")) return; Voice.say = () => {}; A.setMode(wild, false); A.begin(); let t = performance.now(), hit = 0; const want = q.get("at"), n = +q.get("n") || 0, d = +q.get("d") || 1; let seen = -1, prev = "";
+  window.__bot = (A) => { G = A.game; if (q.has("pic")) A.set({ pic: +q.get("pic") }); if (!q.has("at")) return; Voice.say = () => {}; A.setMode(wild, false, +q.get("pace") || 0); A.begin(); let t = performance.now(), hit = 0; const want = q.get("at"), n = +q.get("n") || 0, d = +q.get("d") || 1; let seen = -1, prev = "";
     for (let i = 0; i < 60 * 300; i++) { t += 1000 / 60; A.frame(t, 1 / 60); if (i % 3 === 0) A.draw(t, 1 / 20); const st = G.debug().step; if (st !== prev) { prev = st; if (G.phase === want) seen++; } if (seen >= n && G.phase === want && (hit += 1 / 60) >= d) break; } A.draw(t, 1 / 60); A.stopLoop(); document.title = "ready"; };
 })();
